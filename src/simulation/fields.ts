@@ -296,38 +296,29 @@ export class AirFields {
           if (Math.random() < 0.03) onLeak?.(tx, ty);
         }
 
-        // Upwind advection using incoming velocities (so hot air at ty+1 with vy<0 rises into ty!)
+        // Upwind advection using incoming velocities
         const vxInL = !this.sealedMask[ti - 1] ? Math.max(0, this.airVelX[ti - 1]) : 0;
         const vxInR = !this.sealedMask[ti + 1] ? Math.max(0, -this.airVelX[ti + 1]) : 0;
         const vyInD = !this.sealedMask[ti + TILES_W] ? Math.max(0, -this.airVelY[ti + TILES_W]) : 0;
         const vyInU = !this.sealedMask[ti - TILES_W] ? Math.max(0, this.airVelY[ti - TILES_W]) : 0;
 
         let tAdv = tCur;
-        if (vxInL > 0.05) {
-          tAdv += (this.airTempGrid[ti - 1] - tAdv) * Math.min(0.5, vxInL * 0.25);
+        if (vxInL > 0.05) tAdv += (this.airTempGrid[ti - 1] - tAdv) * Math.min(0.45, vxInL * 0.22);
+        if (vxInR > 0.05) tAdv += (this.airTempGrid[ti + 1] - tAdv) * Math.min(0.45, vxInR * 0.22);
+        if (vyInD > 0.05) tAdv += (this.airTempGrid[ti + TILES_W] - tAdv) * Math.min(0.5, vyInD * 0.28);
+        if (vyInU > 0.05) tAdv += (this.airTempGrid[ti - TILES_W] - tAdv) * Math.min(0.4, vyInU * 0.2);
+
+        // Energy-conserving buoyant rise: hot air parcel moves UP into cooler air above
+        if (!this.sealedMask[ti + TILES_W] && tBelow > tAbove + 0.5) {
+          const riseFrac = Math.min(0.48, (tBelow - tCur) * 0.018);
+          if (riseFrac > 0) tAdv += (tBelow - tCur) * riseFrac;
         }
-        if (vxInR > 0.05) {
-          tAdv += (this.airTempGrid[ti + 1] - tAdv) * Math.min(0.5, vxInR * 0.25);
-        }
-        if (vyInD > 0.05) {
-          tAdv += (this.airTempGrid[ti + TILES_W] - tAdv) * Math.min(0.55, vyInD * 0.3);
-        }
-        if (vyInU > 0.05) {
-          tAdv += (this.airTempGrid[ti - TILES_W] - tAdv) * Math.min(0.45, vyInU * 0.22);
+        if (!this.sealedMask[ti - TILES_W] && tCur > tAbove + 0.5) {
+          const leaveFrac = Math.min(0.48, (tCur - tAbove) * 0.018);
+          tAdv -= (tCur - tAbove) * leaveFrac;
         }
 
-        // Buoyant convection: if air below is hotter, warm air rises up & cool air sinks down
-        if (!this.sealedMask[ti + TILES_W] && tBelow > tAdv + 0.5) {
-          const rise = (tBelow - tAdv) * 0.22;
-          tAdv += rise;
-        }
-        if (!this.sealedMask[ti - TILES_W] && tAdv > tAbove + 0.5) {
-          // Heat leaves this cell as it rises into the cooler cell above
-          const leave = (tAdv - tAbove) * 0.16;
-          tAdv -= leave;
-        }
-
-        // Insulated neighbor thermal diffusion (skip sealed walls so chambers hold heat)
+        // Mix and give heat off to adjacent open air blocks
         let tSum = 0;
         let tCount = 0;
         for (const ni of [ti - 1, ti + 1, ti - TILES_W, ti + TILES_W]) {
@@ -337,12 +328,13 @@ export class AirFields {
           }
         }
         if (tCount > 0) {
-          tAdv += (tSum / tCount - tAdv) * 0.08;
+          tAdv += (tSum / tCount - tAdv) * 0.18;
         }
 
-        // Subtle adiabatic compression/expansion
-        if (pC > 25 && speed < 0.4) tAdv += 0.05;
-        else if (speed > 1.8) tAdv -= 0.02;
+        // Open-air cooling/dissipation toward ambient temperature (outside high-pressure chambers)
+        if (pC < 8 && m.type !== MachineType.BLOWER && m.type !== MachineType.BURNER) {
+          tAdv += (ambient - tAdv) * 0.015;
+        }
 
         this.airTempNext[ti] = Math.max(-45, Math.min(600, tAdv));
 
