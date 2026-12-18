@@ -1,4 +1,6 @@
 import { SandEngine } from '../simulation/engine';
+import { createDefaultWaterBrushConfig, WaterBrushConfig } from '../simulation/waterBrush';
+import { createDefaultInventory, InventorySystem } from './inventory';
 import {
   CostMap,
   FilterMode,
@@ -38,6 +40,7 @@ export type ToolId =
   | 'PURIFICATION_PYLON'
   | 'AIR_CANNON'
   | 'LASER_TURRET'
+  | 'WATER_BRUSH'
   | 'DEMOLISH';
 
 export type OverlayMode = 'NONE' | 'PRESSURE' | 'HEAT' | 'WIND';
@@ -212,6 +215,8 @@ export class GameState {
 
   economy = new EconomyManager();
   climate = new ClimateSystem();
+  bag: InventorySystem = createDefaultInventory();
+  waterBrush: WaterBrushConfig = createDefaultWaterBrushConfig();
   research: ResearchItem[] = createInitialResearch();
   floatingTexts: FloatingText[] = [];
   undoStack: UndoAction[] = [];
@@ -231,6 +236,15 @@ export class GameState {
 
   showHint = true;
 
+  selectHotbarSlot(index: number): void {
+    this.bag.selectHotbarSlot(index);
+    const item = this.bag.getActiveHotbarItem();
+    if (item?.toolId) {
+      this.activeTool = item.toolId as ToolId;
+      this.waterBrush.enabled = this.activeTool === 'WATER_BRUSH';
+    }
+  }
+
   isToolUnlocked(tool: ToolId): boolean {
     if (this.economy.godMode) return true;
     const starter: ToolId[] = [
@@ -249,6 +263,7 @@ export class GameState {
       'PURIFICATION_PYLON',
       'AIR_CANNON',
       'LASER_TURRET',
+      'WATER_BRUSH',
       'DEMOLISH',
     ];
     if (starter.includes(tool)) {

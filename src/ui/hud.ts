@@ -80,12 +80,15 @@ export class GameHUD {
   private godBtn!: HTMLButtonElement;
   private pressureBtn!: HTMLButtonElement;
   private heatBtn!: HTMLButtonElement;
+  private waterBrushBtn!: HTMLButtonElement;
+  private bagBtn!: HTMLButtonElement;
   private pauseBtn!: HTMLButtonElement;
   private speedBtn!: HTMLButtonElement;
   private inspectorTitleEl!: HTMLElement;
   private inspectorSubEl!: HTMLElement;
   private inspectorCostEl!: HTMLElement;
   private hintBoxEl!: HTMLElement;
+  private inventoryBarEl!: HTMLElement;
   private hotbarEl!: HTMLElement;
   private filterBarEl!: HTMLElement;
   private modalContainer!: HTMLElement;
@@ -140,6 +143,8 @@ export class GameHUD {
     rightGroup.className = 'pill-group hud-interactive';
     rightGroup.innerHTML = `
       <button class="btn btn-god" id="btn-godmode" title="Unlock all research & infinite materials">Godmode</button>
+      <button class="btn" id="btn-water-brush" title="God Mode Water Brush (L-Click: Place, R-Click: Erase)">Water Brush</button>
+      <button class="btn" id="btn-bag" title="Toggle Compact Inventory (Tab / I)">Bag (Tab)</button>
       <button class="btn" id="btn-pressure" title="Show Air Pressure & Airflow Differences">Pressure</button>
       <button class="btn" id="btn-heat" title="Show Temperature Differences">Temp</button>
       <button class="btn" id="btn-pause" title="P">Pause</button>
@@ -205,15 +210,23 @@ export class GameHUD {
     filterBar.className = 'filter-bar hud-interactive';
     filterBar.style.display = 'none';
 
+    const inventoryBar = document.createElement('div');
+    inventoryBar.className = 'filter-bar hud-interactive';
+    inventoryBar.style.display = 'none';
+    inventoryBar.style.flexDirection = 'column';
+    inventoryBar.style.gap = '6px';
+    inventoryBar.style.padding = '8px';
+
     const hotbar = document.createElement('div');
     hotbar.className = 'hotbar hud-interactive';
 
     const legend = document.createElement('div');
     legend.className = 'controls-mini';
     legend.textContent =
-      'A/D: Move • W/Space: Jump & Jetpack • L-Click: Dig/Place • R-Click: Dump/Salvage (90%) • Ctrl+Z: Undo • R: Flip • T: Overlay • P: Pause • U: Research';
+      '1-0: Hotbar • Tab/I: Bag • Drag/Drop or R-Click Split • A/D: Move • W/Space: Jump • L-Click: Use/Place • R-Click: Erase/Salvage • R: Flip';
 
     bottomWrap.appendChild(filterBar);
+    bottomWrap.appendChild(inventoryBar);
     bottomWrap.appendChild(hotbar);
     bottomWrap.appendChild(legend);
 
@@ -238,6 +251,8 @@ export class GameHUD {
     this.scoopTextEl = topBar.querySelector('#hud-scoop-text')!;
     this.scoopFillEl = topBar.querySelector('#hud-scoop-fill')!;
     this.godBtn = topBar.querySelector('#btn-godmode')!;
+    this.waterBrushBtn = topBar.querySelector('#btn-water-brush')!;
+    this.bagBtn = topBar.querySelector('#btn-bag')!;
     this.pressureBtn = topBar.querySelector('#btn-pressure')!;
     this.heatBtn = topBar.querySelector('#btn-heat')!;
     this.pauseBtn = topBar.querySelector('#btn-pause')!;
@@ -246,15 +261,39 @@ export class GameHUD {
     this.inspectorSubEl = inspector.querySelector('#hud-insp-sub')!;
     this.inspectorCostEl = inspector.querySelector('#hud-insp-cost')!;
     this.hintBoxEl = hintBox;
+    this.inventoryBarEl = inventoryBar;
     this.hotbarEl = hotbar;
     this.filterBarEl = filterBar;
     this.modalContainer = modalContainer;
     this.titleOverlay = titleOverlay;
 
+    this.hotbarEl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.state.selectHotbarSlot((this.state.bag.activeHotbarIndex + (e.deltaY > 0 ? 1 : -1) + 10) % 10);
+      this.renderHotbar();
+      this.syncTopBar();
+    });
+
     this.godBtn.onclick = () => {
       this.state.activateGodMode();
       this.sfx.playUnlock();
       this.renderHotbar();
+      this.syncTopBar();
+    };
+    this.waterBrushBtn.onclick = () => {
+      if (this.state.activeTool === 'WATER_BRUSH') {
+        this.state.waterBrush.enabled = false;
+        this.state.selectHotbarSlot(0);
+      } else {
+        this.state.activeTool = 'WATER_BRUSH';
+        this.state.waterBrush.enabled = true;
+      }
+      this.renderHotbar();
+      this.syncTopBar();
+    };
+    this.bagBtn.onclick = () => {
+      this.state.bag.toggleInventory();
+      this.renderInventory();
       this.syncTopBar();
     };
     this.pressureBtn.onclick = () => {
@@ -349,34 +388,152 @@ export class GameHUD {
     }
   }
 
+  private createSlotButton(slotIdx: number, isHotbar: boolean): HTMLButtonElement {
+    const item = this.state.bag.slots[slotIdx];
+    const isActive = isHotbar && this.state.bag.activeHotbarIndex === slotIdx;
+    const keyLabel = isHotbar ? (slotIdx === 9 ? '0' : String(slotIdx + 1)) : '';
+    const slot = document.createElement('button');
+    slot.className = `tool-slot${isActive ? ' active' : ''}`;
+    slot.style.minWidth = '62px';
+    slot.style.position = 'relative';
+    slot.draggable = Boolean(item);
+    slot.title = item
+      ? `${item.name}${item.stackCount > 1 ? ` (x${item.stackCount})` : ''}${isHotbar ? ` [${keyLabel}]` : ' — Drag to Hotbar or Click'}`
+      : isHotbar
+        ? `Empty Hotbar Slot [${keyLabel}]`
+        : 'Empty Bag Slot';
+
+    slot.innerHTML = item
+      ? `
+        ${isHotbar ? `<span class="tool-key">${keyLabel}</span>` : ''}
+        <span style="font-size:15px;line-height:1;">${item.icon}</span>
+        <span style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58px;">${item.name}</span>
+        ${item.stackCount > 1 ? `<span style="position:absolute;bottom:2px;right:4px;font-size:9px;color:#fde047;font-weight:700;">${item.stackCount}</span>` : ''}
+      `
+      : `
+        ${isHotbar ? `<span class="tool-key">${keyLabel}</span>` : ''}
+        <span style="font-size:11px;opacity:0.35;">—</span>
+      `;
+
+    slot.ondragstart = (e) => {
+      if (!item) return;
+      e.dataTransfer?.setData('text/plain', String(slotIdx));
+    };
+    slot.ondragover = (e) => {
+      e.preventDefault();
+    };
+    slot.ondrop = (e) => {
+      e.preventDefault();
+      const raw = e.dataTransfer?.getData('text/plain');
+      const fromIdx = raw !== undefined ? Number(raw) : NaN;
+      if (Number.isInteger(fromIdx) && fromIdx >= 0) {
+        this.state.bag.moveOrSwapSlot(fromIdx, slotIdx);
+        if (isHotbar && this.state.bag.activeHotbarIndex === slotIdx) {
+          this.state.selectHotbarSlot(slotIdx);
+        }
+        this.renderHotbar();
+        this.renderInventory();
+        this.syncTopBar();
+      }
+    };
+
+    slot.onclick = () => {
+      if (this.state.bag.inventoryOpen) {
+        if (this.state.bag.heldItem || !isHotbar) {
+          this.state.bag.leftClickSlot(slotIdx);
+          if (isHotbar && this.state.bag.activeHotbarIndex === slotIdx) {
+            this.state.selectHotbarSlot(slotIdx);
+          }
+          this.renderHotbar();
+          this.renderInventory();
+          this.syncTopBar();
+          return;
+        }
+      }
+      if (isHotbar) {
+        this.state.selectHotbarSlot(slotIdx);
+        this.renderHotbar();
+        this.syncTopBar();
+      }
+    };
+
+    slot.oncontextmenu = (e) => {
+      e.preventDefault();
+      if (!this.state.bag.inventoryOpen) return;
+      this.state.bag.rightClickSlot(slotIdx);
+      this.renderHotbar();
+      this.renderInventory();
+    };
+
+    return slot;
+  }
+
+  renderInventory(): void {
+    if (!this.state.bag.inventoryOpen) {
+      this.inventoryBarEl.style.display = 'none';
+      this.inventoryBarEl.innerHTML = '';
+      return;
+    }
+
+    this.inventoryBarEl.style.display = 'flex';
+    this.inventoryBarEl.innerHTML = '';
+
+    const header = document.createElement('div');
+    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#cbd5e1;width:100%;';
+    const heldText = this.state.bag.heldItem
+      ? `Holding: ${this.state.bag.heldItem.icon} ${this.state.bag.heldItem.name} (x${this.state.bag.heldItem.stackCount})`
+      : 'Drag items to 10-slot Hotbar • L-Click: Pick/Swap • R-Click: Split';
+    header.innerHTML = `<span style="font-weight:700;color:#38bdf8;">Compact Inventory (2×10)</span><span>${heldText}</span>`;
+    this.inventoryBarEl.appendChild(header);
+
+    for (let row = 0; row < 2; row++) {
+      const rowEl = document.createElement('div');
+      rowEl.style.cssText = 'display:flex;gap:4px;';
+      for (let col = 0; col < 10; col++) {
+        const slotIdx = 10 + row * 10 + col;
+        rowEl.appendChild(this.createSlotButton(slotIdx, false));
+      }
+      this.inventoryBarEl.appendChild(rowEl);
+    }
+  }
+
   renderHotbar(): void {
     this.hotbarEl.innerHTML = '';
-    for (const tool of HOTBAR_TOOLS) {
-      const unlocked = this.state.isToolUnlocked(tool.id);
-      const unaffordable =
-        unlocked && tool.machineType ? !this.state.economy.canAfford(tool.machineType) : false;
-      const slot = document.createElement('button');
-      slot.className = `tool-slot${this.state.activeTool === tool.id ? ' active' : ''}${unlocked ? '' : ' locked'}${unaffordable ? ' unaffordable' : ''}`;
-      slot.title = unlocked ? `${tool.label} (${tool.key})` : `${tool.label} — Unlock in Research (U)`;
-      slot.innerHTML = `
-        <span class="tool-key">${tool.key}</span>
-        ${tool.directional ? `<span class="tool-dir">${this.state.placeDir === 1 ? '→' : '←'}</span>` : ''}
-        <span class="tool-swatch" style="background:${tool.color}"></span>
-        <span>${tool.label}</span>
-      `;
-      if (unlocked) {
-        slot.onclick = () => {
-          this.state.activeTool = tool.id;
-          this.renderHotbar();
-          this.renderFilterBar();
-        };
-      }
-      this.hotbarEl.appendChild(slot);
+    for (let i = 0; i < 10; i++) {
+      this.hotbarEl.appendChild(this.createSlotButton(i, true));
     }
+    this.renderInventory();
     this.renderFilterBar();
   }
 
   private renderFilterBar(): void {
+    if (this.state.activeTool === 'WATER_BRUSH') {
+      this.filterBarEl.style.display = 'flex';
+      this.filterBarEl.innerHTML = `
+        <span style="color:#38bdf8;font-weight:700;">God Water Brush:</span>
+        <label style="font-size:12px;">Radius
+          <input id="wb-radius" type="number" min="1" max="20" value="${this.state.waterBrush.brushRadius}" style="width:46px;margin-left:4px;" />
+        </label>
+        <label style="font-size:12px;">Temp °C
+          <input id="wb-temp" type="number" min="-30" max="200" value="${this.state.waterBrush.temperatureC}" style="width:54px;margin-left:4px;" />
+        </label>
+        <button class="btn ${this.state.waterBrush.allowSolidOverride ? 'btn-accent' : ''}" id="wb-override">
+          Solid Override: ${this.state.waterBrush.allowSolidOverride ? 'ON' : 'OFF'}
+        </button>
+      `;
+      this.filterBarEl.querySelector('#wb-radius')!.addEventListener('change', (e) => {
+        this.state.waterBrush.brushRadius = Math.max(1, Math.min(20, Number((e.target as HTMLInputElement).value) || 4));
+      });
+      this.filterBarEl.querySelector('#wb-temp')!.addEventListener('change', (e) => {
+        this.state.waterBrush.temperatureC = Math.max(-30, Math.min(200, Number((e.target as HTMLInputElement).value) || 20));
+      });
+      this.filterBarEl.querySelector('#wb-override')!.addEventListener('click', () => {
+        this.state.waterBrush.allowSolidOverride = !this.state.waterBrush.allowSolidOverride;
+        this.renderFilterBar();
+      });
+      return;
+    }
+
     if (this.state.activeTool !== 'FILTER') {
       this.filterBarEl.style.display = 'none';
       return;
@@ -424,6 +581,8 @@ export class GameHUD {
 
     this.godBtn.textContent = this.state.economy.godMode ? 'Godmode: ON' : 'Godmode';
     this.godBtn.className = `btn btn-god${this.state.economy.godMode ? ' active' : ''}`;
+    this.waterBrushBtn.className = `btn${this.state.activeTool === 'WATER_BRUSH' ? ' btn-accent' : ''}`;
+    this.bagBtn.className = `btn${this.state.bag.inventoryOpen ? ' btn-accent' : ''}`;
     this.pressureBtn.className = `btn${this.state.overlayMode === 'PRESSURE' ? ' btn-accent' : ''}`;
     this.heatBtn.className = `btn${this.state.overlayMode === 'HEAT' ? ' btn-accent' : ''}`;
     this.pauseBtn.textContent = this.state.paused ? 'Resume' : 'Pause';

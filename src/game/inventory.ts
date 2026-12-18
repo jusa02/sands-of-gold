@@ -1,0 +1,272 @@
+export type ItemCategory = 'block' | 'pipe' | 'machine' | 'tool' | 'resource' | 'god';
+
+export interface InventoryItem {
+  itemId: string;
+  name: string;
+  icon: string;
+  stackCount: number;
+  maxStack: number;
+  category: ItemCategory;
+  /** Optional linked ToolId in GameState */
+  toolId?: string;
+}
+
+export const HOTBAR_SIZE = 10;
+export const BAG_ROWS = 2;
+export const BAG_COLS = 10;
+export const BAG_SIZE = BAG_ROWS * BAG_COLS; // 20 slots
+export const TOTAL_SLOTS = HOTBAR_SIZE + BAG_SIZE; // 30 slots total (compact Terraria-style)
+
+export function cloneItem(item: InventoryItem): InventoryItem {
+  return { ...item };
+}
+
+export class InventorySystem {
+  /** Slots 0..9 = Persistent 10-slot Hotbar; Slots 10..29 = 2x10 Compact Bag */
+  readonly slots: (InventoryItem | null)[] = new Array(TOTAL_SLOTS).fill(null);
+  activeHotbarIndex = 0; // 0..9
+  inventoryOpen = false;
+  heldItem: InventoryItem | null = null;
+
+  getActiveHotbarItem(): InventoryItem | null {
+    return this.slots[this.activeHotbarIndex] ?? null;
+  }
+
+  selectHotbarSlot(index: number): number {
+    if (!Number.isFinite(index)) return this.activeHotbarIndex;
+    const clamped = Math.max(0, Math.min(HOTBAR_SIZE - 1, Math.floor(index)));
+    this.activeHotbarIndex = clamped;
+    return this.activeHotbarIndex;
+  }
+
+  /** Key '1'..'9' -> 0..8, '0' -> 9 */
+  selectByNumberKey(key: string): number | null {
+    if (key >= '1' && key <= '9') {
+      return this.selectHotbarSlot(Number(key) - 1);
+    }
+    if (key === '0') {
+      return this.selectHotbarSlot(9);
+    }
+    return null;
+  }
+
+  cycleHotbarSlot(delta: number): number {
+    const step = delta >= 0 ? 1 : -1;
+    this.activeHotbarIndex = (this.activeHotbarIndex + step + HOTBAR_SIZE) % HOTBAR_SIZE;
+    return this.activeHotbarIndex;
+  }
+
+  toggleInventory(force?: boolean): boolean {
+    this.inventoryOpen = force !== undefined ? force : !this.inventoryOpen;
+    return this.inventoryOpen;
+  }
+
+  /**
+   * Adds an item stack into the inventory (bag or hotbar), stacking into matching
+   * items up to maxStack first, then placing into empty slots.
+   * Returns leftover count that could not fit (0 if all added).
+   */
+  addItem(item: InventoryItem): number {
+    if (!item || item.stackCount <= 0) return 0;
+    const maxStack = Math.max(1, item.maxStack);
+    let remaining = Math.floor(item.stackCount);
+
+    // 1. Fill existing matching stacks
+    for (let i = 0; i < TOTAL_SLOTS && remaining > 0; i++) {
+      const slot = this.slots[i];
+      if (slot && slot.itemId === item.itemId && slot.stackCount < slot.maxStack) {
+        const space = slot.maxStack - slot.stackCount;
+        const add = Math.min(space, remaining);
+        slot.stackCount += add;
+        remaining -= add;
+      }
+    }
+
+    // 2. Place into empty slots
+    for (let i = 0; i < TOTAL_SLOTS && remaining > 0; i++) {
+      if (!this.slots[i]) {
+        const add = Math.min(maxStack, remaining);
+        this.slots[i] = { ...item, maxStack, stackCount: add };
+        remaining -= add;
+      }
+    }
+
+    return remaining;
+  }
+
+  /**
+   * Direct drag-and-drop between two slots:
+   * - Stacks identical items up to maxStack (leaving remainder in fromIdx)
+   * - Otherwise swaps the two slots cleanly.
+   */
+  moveOrSwapSlot(fromIdx: number, toIdx: number): void {
+    if (
+      fromIdx < 0 ||
+      fromIdx >= TOTAL_SLOTS ||
+      toIdx < 0 ||
+      toIdx >= TOTAL_SLOTS ||
+      fromIdx === toIdx
+    ) {
+      return;
+    }
+
+    const from = this.slots[fromIdx];
+    const to = this.slots[toIdx];
+    if (!from) return;
+
+    if (to && to.itemId === from.itemId && to.stackCount < to.maxStack) {
+      const space = to.maxStack - to.stackCount;
+      const moved = Math.min(space, from.stackCount);
+      to.stackCount += moved;
+      from.stackCount -= moved;
+      if (from.stackCount <= 0) {
+        this.slots[fromIdx] = null;
+      }
+      return;
+    }
+
+    this.slots[toIdx] = from;
+    this.slots[fromIdx] = to;
+  }
+
+  /**
+   * Left-click slot interaction with cursor-held item (Terraria-style):
+   * - If cursor empty: pick up slot
+   * - If cursor has item and slot empty: drop all
+   * - If same itemId: stack up to maxStack
+   * - If different itemId: swap
+   */
+  leftClickSlot(idx: number): void {
+    if (idx < 0 || idx >= TOTAL_SLOTS) return;
+    const slot = this.slots[idx];
+
+    if (!this.heldItem) {
+      if (slot) {
+        this.heldItem = slot;
+        this.slots[idx] = null;
+      }
+      return;
+    }
+
+    if (!slot) {
+      this.slots[idx] = this.heldItem;
+      this.heldItem = null;
+      return;
+    }
+
+    if (slot.itemId === this.heldItem.itemId && slot.stackCount < slot.maxStack) {
+      const space = slot.maxStack - slot.stackCount;
+      const moved = Math.min(space, this.heldItem.stackCount);
+      slot.stackCount += moved;
+      this.heldItem.stackCount -= moved;
+      if (this.heldItem.stackCount <= 0) {
+        this.heldItem = null;
+      }
+      return;
+    }
+
+    this.slots[idx] = this.heldItem;
+    this.heldItem = slot;
+  }
+
+  /**
+   * Right-click slot interaction:
+   * - If cursor empty and slot has stack > 1: split half onto cursor (ceil)
+   * - If cursor has item and slot empty or matching: place 1 item into slot
+   */
+  rightClickSlot(idx: number): void {
+    if (idx < 0 || idx >= TOTAL_SLOTS) return;
+    const slot = this.slots[idx];
+
+    if (!this.heldItem) {
+      if (!slot) return;
+      if (slot.stackCount <= 1) {
+        this.heldItem = slot;
+        this.slots[idx] = null;
+      } else {
+        const take = Math.ceil(slot.stackCount / 2);
+        slot.stackCount -= take;
+        this.heldItem = { ...slot, stackCount: take };
+      }
+      return;
+    }
+
+    if (!slot) {
+      this.slots[idx] = { ...this.heldItem, stackCount: 1 };
+      this.heldItem.stackCount -= 1;
+      if (this.heldItem.stackCount <= 0) this.heldItem = null;
+      return;
+    }
+
+    if (slot.itemId === this.heldItem.itemId && slot.stackCount < slot.maxStack) {
+      slot.stackCount += 1;
+      this.heldItem.stackCount -= 1;
+      if (this.heldItem.stackCount <= 0) this.heldItem = null;
+    }
+  }
+
+  toJSON(): { activeHotbarIndex: number; slots: (InventoryItem | null)[] } {
+    return {
+      activeHotbarIndex: this.activeHotbarIndex,
+      slots: this.slots.map((s) => (s ? cloneItem(s) : null)),
+    };
+  }
+
+  fromJSON(data: { activeHotbarIndex?: number; slots?: (InventoryItem | null)[] }): void {
+    if (Array.isArray(data.slots)) {
+      for (let i = 0; i < TOTAL_SLOTS; i++) {
+        const s = data.slots[i];
+        this.slots[i] = s ? cloneItem(s) : null;
+      }
+    }
+    if (typeof data.activeHotbarIndex === 'number') {
+      this.selectHotbarSlot(data.activeHotbarIndex);
+    }
+  }
+}
+
+export function createDefaultInventory(): InventorySystem {
+  const inv = new InventorySystem();
+
+  // Persistent 10-slot Hotbar (slots 0..9)
+  const hotbarDefaults: InventoryItem[] = [
+    { itemId: 'SHOVEL', name: 'Shovel', icon: '⛏', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'SHOVEL' },
+    { itemId: 'SHAKER', name: 'Shaker', icon: '⚙', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'SHAKER' },
+    { itemId: 'COLLECTOR', name: 'Collector', icon: '◈', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'COLLECTOR' },
+    { itemId: 'SEAL_WALL', name: 'Concrete', icon: '▓', stackCount: 50, maxStack: 999, category: 'block', toolId: 'SEAL_WALL' },
+    { itemId: 'BLOWER', name: 'Blower', icon: '➤', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'BLOWER' },
+    { itemId: 'DUCT', name: 'Duct', icon: '═', stackCount: 20, maxStack: 999, category: 'pipe', toolId: 'DUCT' },
+    { itemId: 'VALVE', name: 'Valve', icon: '⋈', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'VALVE' },
+    { itemId: 'AIR_CANNON', name: 'AirGun', icon: '⌖', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'AIR_CANNON' },
+    { itemId: 'PURIFICATION_PYLON', name: 'Pylon', icon: '✦', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'PURIFICATION_PYLON' },
+    { itemId: 'WATER_BRUSH', name: 'Water Brush', icon: '💧', stackCount: 1, maxStack: 1, category: 'god', toolId: 'WATER_BRUSH' },
+  ];
+  for (let i = 0; i < hotbarDefaults.length; i++) {
+    inv.slots[i] = hotbarDefaults[i];
+  }
+
+  // Compact 2x10 Bag (slots 10..29)
+  const bagDefaults: InventoryItem[] = [
+    { itemId: 'CONVEYOR', name: 'Conveyor', icon: '→', stackCount: 10, maxStack: 99, category: 'machine', toolId: 'CONVEYOR' },
+    { itemId: 'LAUNCHER', name: 'Launcher', icon: '↗', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'LAUNCHER' },
+    { itemId: 'FILTER', name: 'Filter', icon: '▼', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'FILTER' },
+    { itemId: 'PUMP', name: 'Pump', icon: '⏏', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'PUMP' },
+    { itemId: 'PIPE', name: 'Pipe', icon: '║', stackCount: 25, maxStack: 999, category: 'pipe', toolId: 'PIPE' },
+    { itemId: 'LIQUID_VENT', name: 'Vent', icon: '⌵', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'LIQUID_VENT' },
+    { itemId: 'BURNER', name: 'Burner', icon: '🔥', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'BURNER' },
+    { itemId: 'WIND_TURBINE', name: 'Wind Turbine', icon: '❋', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'WIND_TURBINE' },
+    { itemId: 'ELECTRIC_HEATER', name: 'Heater', icon: '♨', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'ELECTRIC_HEATER' },
+    { itemId: 'STEAM_TURBINE', name: 'Steam Turbine', icon: '✺', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'STEAM_TURBINE' },
+    { itemId: 'LASER_TURRET', name: 'Laser Turret', icon: '⚡', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'LASER_TURRET' },
+    { itemId: 'AIRLOCK', name: 'Airlock', icon: '🚪', stackCount: 4, maxStack: 99, category: 'block', toolId: 'AIRLOCK' },
+    { itemId: 'NOZZLE', name: 'Nozzle', icon: '⟐', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'NOZZLE' },
+    { itemId: 'DEMOLISH', name: 'Salvage', icon: '✕', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'DEMOLISH' },
+    { itemId: 'COAL', name: 'Coal', icon: '◆', stackCount: 30, maxStack: 999, category: 'resource' },
+    { itemId: 'URANIUM', name: 'Uranium', icon: '☢', stackCount: 10, maxStack: 999, category: 'resource' },
+  ];
+  for (let i = 0; i < bagDefaults.length; i++) {
+    inv.slots[HOTBAR_SIZE + i] = bagDefaults[i];
+  }
+
+  return inv;
+}

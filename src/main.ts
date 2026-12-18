@@ -16,6 +16,7 @@ import {
 import { MATERIALS, Material, isDiggable } from './simulation/materials';
 import { BiomeWorld } from './simulation/biomes';
 import { createEnemy, type EnemyKind, type EnemyUnit } from './simulation/defense';
+import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -279,6 +280,32 @@ function performUndo(): void {
 function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
   if (!state.started || hud.isModalOpen()) return;
 
+  if (state.activeTool === 'WATER_BRUSH') {
+    if (engine.inBounds(gx, gy)) {
+      const res = applyWaterBrush(
+        {
+          width: GRID_W,
+          height: GRID_H,
+          tileSize: TILE_SIZE,
+          tilesW: TILES_W,
+          cells: engine.cells,
+          life: engine.life,
+          cellTempGrid: engine.air.cellTempGrid,
+          airTempGrid: engine.air.airTempGrid,
+        },
+        gx,
+        gy,
+        isRight ? 'erase' : 'place',
+        state.waterBrush
+      );
+      if (res.changedCount > 0) {
+        engine.wakeChunkAtPixel(gx, gy);
+        sfx.playSplash();
+      }
+    }
+    return;
+  }
+
   if (isRight) {
     if (state.activeTool === 'SHOVEL') {
       if (state.shovelBuffer.length > 0 && engine.inBounds(gx, gy)) {
@@ -491,6 +518,20 @@ window.addEventListener('keydown', (e) => {
     hud.syncTopBar();
     return;
   }
+  if (e.key === 'Tab' || lower === 'i') {
+    e.preventDefault();
+    state.bag.toggleInventory();
+    hud.renderInventory();
+    hud.syncTopBar();
+    return;
+  }
+  if (e.key >= '0' && e.key <= '9') {
+    const idx = e.key === '0' ? 9 : Number(e.key) - 1;
+    state.selectHotbarSlot(idx);
+    hud.renderHotbar();
+    hud.syncTopBar();
+    return;
+  }
   if (lower === 'u') {
     hud.toggleResearch();
     return;
@@ -508,6 +549,7 @@ window.addEventListener('keydown', (e) => {
   const mappedTool = KEY_TO_TOOL[e.key];
   if (mappedTool && state.isToolUnlocked(mappedTool)) {
     state.activeTool = mappedTool;
+    state.waterBrush.enabled = mappedTool === 'WATER_BRUSH';
     hud.renderHotbar();
   }
 });
