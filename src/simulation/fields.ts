@@ -244,7 +244,7 @@ export class AirFields {
       }
     }
 
-    // 3. Compute airflow velocities (-∇P), advection, adiabatic heating/cooling, & water heat transfer
+    // 3A. Compute airflow velocities (-∇P + buoyancy), structural stress, & solid conduction
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const ti = ty * TILES_W + tx;
@@ -254,7 +254,6 @@ export class AirFields {
           this.maxActivePressure = Math.abs(pC);
         }
 
-        // Structural stress & solid-material thermal conduction on sealed/solid tiles
         if (this.sealedMask[ti]) {
           const m = machines[ti];
           const maxSafeP = m.type === MachineType.SEAL_WALL ? 210 : 125;
@@ -300,113 +299,173 @@ export class AirFields {
         const pU = this.sealedMask[ti - TILES_W] ? pC : this.pressureGrid[ti - TILES_W];
         const pD = this.sealedMask[ti + TILES_W] ? pC : this.pressureGrid[ti + TILES_W];
 
-        let vx = (pL - pR) * 0.18;
-        let vy = (pU - pD) * 0.18;
+        let vx = (pL - pR) * 0.38;
+        let vy = (pU - pD) * 0.38;
 
         // Thermal buoyancy: hot air under cold air rises!
         const tCur = this.airTempGrid[ti];
         const tAbove = !this.sealedMask[ti - TILES_W] ? this.airTempGrid[ti - TILES_W] : tCur;
         const tBelow = !this.sealedMask[ti + TILES_W] ? this.airTempGrid[ti + TILES_W] : tCur;
-        if (tCur > tAbove + 1.0) {
-          vy -= Math.min(2.0, (tCur - tAbove) * 0.035);
-        } else if (tBelow > tCur + 1.0) {
-          // Cool air sinks as warmer air below displaces it
-          vy += Math.min(1.2, (tBelow - tCur) * 0.02);
+        if (tCur > tAbove + 0.5) {
+          vy -= Math.min(2.5, (tCur - tAbove) * 0.045);
+        } else if (tBelow > tCur + 0.5) {
+          vy += Math.min(1.4, (tBelow - tCur) * 0.025);
         }
 
         const m = machines[ti];
         if (m.type === MachineType.NOZZLE) {
-          const boost = Math.max(0.8, pC * 0.12);
-          vx = m.dir * (1.8 + boost);
-          vy = 1.5; // Aim hot-air jet downward onto water
+          const boost = Math.max(0.8, pC * 0.14);
+          vx = m.dir * (2.2 + boost);
+          vy = 1.8; // Aim hot-air jet downward onto water
         } else if (m.type === MachineType.BLOWER) {
-          vx = m.dir * 2.6;
+          vx = m.dir * 3.2;
         }
 
-        vx = Math.max(-3.5, Math.min(3.5, vx));
-        vy = Math.max(-3.5, Math.min(3.5, vy));
+        vx = Math.max(-5.5, Math.min(5.5, vx));
+        vy = Math.max(-5.5, Math.min(5.5, vy));
         this.airVelX[ti] = vx;
         this.airVelY[ti] = vy;
 
         const speed = Math.hypot(vx, vy);
-        if (speed > 1.4 && pC > 12) {
+        if (speed > 1.6 && pC > 12) {
           this.leakDetected = true;
           if (Math.random() < 0.03) onLeak?.(tx, ty);
         }
+      }
+    }
 
-        // Upwind advection using incoming velocities
-        const vxInL = !this.sealedMask[ti - 1] ? Math.max(0, this.airVelX[ti - 1]) : 0;
-        const vxInR = !this.sealedMask[ti + 1] ? Math.max(0, -this.airVelX[ti + 1]) : 0;
-        const vyInD = !this.sealedMask[ti + TILES_W] ? Math.max(0, -this.airVelY[ti + TILES_W]) : 0;
-        const vyInU = !this.sealedMask[ti - TILES_W] ? Math.max(0, this.airVelY[ti - TILES_W]) : 0;
+    // 3B. Carry jet momentum into adjacent open tiles so airflow doesn't stall immediately past a doorway
+    for (let pass = 0; pass < 2; pass++) {
+      for (let ty = y0; ty <= y1; ty++) {
+        for (let tx = x0; tx <= x1; tx++) {
+          const ti = ty * TILES_W + tx;
+          if (this.sealedMask[ti]) continue;
+          const m = machines[ti];
+          if (m.type === MachineType.BLOWER || m.type === MachineType.NOZZLE) continue;
 
-        let tAdv = tCur;
-        if (vxInL > 0.05) tAdv += (this.airTempGrid[ti - 1] - tAdv) * Math.min(0.45, vxInL * 0.22);
-        if (vxInR > 0.05) tAdv += (this.airTempGrid[ti + 1] - tAdv) * Math.min(0.45, vxInR * 0.22);
-        if (vyInD > 0.05) tAdv += (this.airTempGrid[ti + TILES_W] - tAdv) * Math.min(0.5, vyInD * 0.28);
-        if (vyInU > 0.05) tAdv += (this.airTempGrid[ti - TILES_W] - tAdv) * Math.min(0.4, vyInU * 0.2);
-
-        // Energy-conserving buoyant rise: hot air parcel moves UP into cooler air above
-        if (!this.sealedMask[ti + TILES_W] && tBelow > tAbove + 0.5) {
-          const riseFrac = Math.min(0.48, (tBelow - tCur) * 0.018);
-          if (riseFrac > 0) tAdv += (tBelow - tCur) * riseFrac;
-        }
-        if (!this.sealedMask[ti - TILES_W] && tCur > tAbove + 0.5) {
-          const leaveFrac = Math.min(0.48, (tCur - tAbove) * 0.018);
-          tAdv -= (tCur - tAbove) * leaveFrac;
-        }
-
-        // Mix with adjacent open air AND absorb conducted heat from adjacent solid walls
-        let tSum = 0;
-        let tCount = 0;
-        let wallHeat = 0;
-        for (const ni of [ti - 1, ti + 1, ti - TILES_W, ti + TILES_W]) {
-          if (!this.sealedMask[ni]) {
-            tSum += this.airTempGrid[ni];
-            tCount++;
-          } else {
-            wallHeat += (this.cellTempGrid[ni] - tAdv) * 0.09;
+          let vx = this.airVelX[ti];
+          let vy = this.airVelY[ti];
+          if (!this.sealedMask[ti - 1] && this.airVelX[ti - 1] > 0.2) {
+            vx = Math.max(vx, this.airVelX[ti - 1] * 0.65);
           }
+          if (!this.sealedMask[ti + 1] && this.airVelX[ti + 1] < -0.2) {
+            vx = Math.min(vx, this.airVelX[ti + 1] * 0.65);
+          }
+          if (!this.sealedMask[ti - TILES_W] && this.airVelY[ti - TILES_W] > 0.2) {
+            vy = Math.max(vy, this.airVelY[ti - TILES_W] * 0.65);
+          }
+          if (!this.sealedMask[ti + TILES_W] && this.airVelY[ti + TILES_W] < -0.2) {
+            vy = Math.min(vy, this.airVelY[ti + TILES_W] * 0.65);
+          }
+          this.airVelX[ti] = Math.max(-5.5, Math.min(5.5, vx));
+          this.airVelY[ti] = Math.max(-5.5, Math.min(5.5, vy));
         }
-        if (tCount > 0) {
-          tAdv += (tSum / tCount - tAdv) * 0.18;
+      }
+    }
+
+    // 3C. Multi-substep upwind temperature advection + buoyancy + mixing
+    for (let sub = 0; sub < 4; sub++) {
+      for (let ty = y0; ty <= y1; ty++) {
+        for (let tx = x0; tx <= x1; tx++) {
+          const ti = ty * TILES_W + tx;
+          if (this.sealedMask[ti]) continue;
+
+          const tCur = this.airTempGrid[ti];
+          const vxInL = !this.sealedMask[ti - 1] ? Math.max(0, this.airVelX[ti - 1]) : 0;
+          const vxInR = !this.sealedMask[ti + 1] ? Math.max(0, -this.airVelX[ti + 1]) : 0;
+          const vyInD = !this.sealedMask[ti + TILES_W] ? Math.max(0, -this.airVelY[ti + TILES_W]) : 0;
+          const vyInU = !this.sealedMask[ti - TILES_W] ? Math.max(0, this.airVelY[ti - TILES_W]) : 0;
+
+          let tAdv = tCur;
+          if (vxInL > 0.02) tAdv += (this.airTempGrid[ti - 1] - tAdv) * Math.min(0.75, vxInL * 0.35);
+          if (vxInR > 0.02) tAdv += (this.airTempGrid[ti + 1] - tAdv) * Math.min(0.75, vxInR * 0.35);
+          if (vyInD > 0.02) tAdv += (this.airTempGrid[ti + TILES_W] - tAdv) * Math.min(0.75, vyInD * 0.38);
+          if (vyInU > 0.02) tAdv += (this.airTempGrid[ti - TILES_W] - tAdv) * Math.min(0.75, vyInU * 0.35);
+
+          // Buoyant rise: hot air below rises into cooler air above
+          const tAbove = !this.sealedMask[ti - TILES_W] ? this.airTempGrid[ti - TILES_W] : tCur;
+          const tBelow = !this.sealedMask[ti + TILES_W] ? this.airTempGrid[ti + TILES_W] : tCur;
+          if (!this.sealedMask[ti + TILES_W] && tBelow > tCur + 0.5) {
+            const riseFrac = Math.min(0.45, (tBelow - tCur) * 0.015);
+            tAdv += (tBelow - tCur) * riseFrac;
+          }
+          if (!this.sealedMask[ti - TILES_W] && tCur > tAbove + 0.5) {
+            const leaveFrac = Math.min(0.45, (tCur - tAbove) * 0.015);
+            tAdv -= (tCur - tAbove) * leaveFrac;
+          }
+
+          // Turbulent mixing with adjacent open air & wall conduction
+          let tSum = 0;
+          let tCount = 0;
+          let wallHeat = 0;
+          for (const ni of [ti - 1, ti + 1, ti - TILES_W, ti + TILES_W]) {
+            if (!this.sealedMask[ni]) {
+              tSum += this.airTempGrid[ni];
+              tCount++;
+            } else if (sub === 0) {
+              wallHeat += (this.cellTempGrid[ni] - tAdv) * 0.09;
+            }
+          }
+          if (tCount > 0) {
+            tAdv += (tSum / tCount - tAdv) * 0.08;
+          }
+          tAdv += wallHeat;
+
+          this.airTempNext[ti] = Math.max(-45, Math.min(600, tAdv));
         }
-        tAdv += wallHeat;
+      }
 
-        // Open-air cooling/dissipation toward ambient temperature (outside high-pressure chambers)
-        if (pC < 8 && m.type !== MachineType.BLOWER && m.type !== MachineType.BURNER) {
-          tAdv += (ambient - tAdv) * 0.015;
-        }
-
-        this.airTempNext[ti] = Math.max(-45, Math.min(600, tAdv));
-
-        // Hot Air -> Water/Cell convective heat transfer scaled by specific heat capacity!
-        const centerMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;
-        const cp = Math.max(0.25, MATERIALS[centerMat].specificHeat);
-        const cTemp = this.cellTempGrid[ti];
-        const transferRate = (0.18 + Math.min(0.4, speed * 0.14 + Math.max(0, pC) * 0.002)) / cp;
-        const delta = (tAdv - cTemp) * Math.min(0.85, transferRate);
-        this.cellTempGrid[ti] = Math.max(-45, Math.min(600, cTemp + delta));
-        this.airTempNext[ti] -= delta * cp * 0.04;
-
-        // Nozzle projects hot-air jet directly onto water surface below-ahead
-        if (m.type === MachineType.NOZZLE && pC > 4 && tAdv > 50) {
-          const jx = tx + m.dir;
-          const jy = ty + 1;
-          const ji = jy * TILES_W + jx;
-          if (jx >= 0 && jx < TILES_W && jy < TILES_H) {
-            this.airTempNext[ji] = Math.max(this.airTempNext[ji], tAdv * 0.92);
-            this.cellTempGrid[ji] += (tAdv - this.cellTempGrid[ji]) * 0.25;
+      for (let ty = y0; ty <= y1; ty++) {
+        for (let tx = x0; tx <= x1; tx++) {
+          const ti = ty * TILES_W + tx;
+          if (!this.sealedMask[ti]) {
+            this.airTempGrid[ti] = this.airTempNext[ti];
           }
         }
       }
     }
 
+    // 3D. Convective heat transfer to solid/liquid cells & ideal gas density/moles update
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const ti = ty * TILES_W + tx;
-        const tC = this.airTempNext[ti];
-        this.airTempGrid[ti] = tC;
+        let tC = this.airTempGrid[ti];
+
+        if (!this.sealedMask[ti]) {
+          const pC = this.pressureGrid[ti];
+          const m = machines[ti];
+          const speed = Math.hypot(this.airVelX[ti], this.airVelY[ti]);
+
+          if (pC < 4 && speed < 0.35 && m.type !== MachineType.BLOWER && m.type !== MachineType.BURNER) {
+            tC += (ambient - tC) * 0.004;
+          }
+
+          const centerMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;
+          if (centerMat === Material.EMPTY) {
+            this.cellTempGrid[ti] = tC;
+          } else {
+            const cp = Math.max(0.25, MATERIALS[centerMat].specificHeat);
+            const cTemp = this.cellTempGrid[ti];
+            const transferRate = (0.18 + Math.min(0.4, speed * 0.14 + Math.max(0, pC) * 0.002)) / cp;
+            const delta = (tC - cTemp) * Math.min(0.85, transferRate);
+            this.cellTempGrid[ti] = Math.max(-45, Math.min(600, cTemp + delta));
+            tC -= delta * cp * 0.04;
+          }
+
+          if (m.type === MachineType.NOZZLE && pC > 4 && tC > 50) {
+            const jx = tx + m.dir;
+            const jy = ty + 1;
+            const ji = jy * TILES_W + jx;
+            if (jx >= 0 && jx < TILES_W && jy < TILES_H) {
+              this.airTempGrid[ji] = Math.max(this.airTempGrid[ji], tC * 0.92);
+              this.cellTempGrid[ji] += (tC - this.cellTempGrid[ji]) * 0.25;
+            }
+          }
+
+          tC = Math.max(-45, Math.min(600, tC));
+          this.airTempGrid[ti] = tC;
+        }
+
         const tK = Math.max(1, tC + KELVIN_OFFSET);
         const pBar = Math.max(0.2, P_BASE_BAR + this.pressureGrid[ti] / 100);
         this.molesGrid[ti] = Math.max(0.2, (pBar / P_BASE_BAR) * (T_BASE_K / tK));
