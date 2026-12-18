@@ -28,6 +28,9 @@ export const enum MachineType {
   WIND_TURBINE = 18,
   ELECTRIC_HEATER = 19,
   STEAM_TURBINE = 20,
+  PURIFICATION_PYLON = 21,
+  AIR_CANNON = 22,
+  LASER_TURRET = 23,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -266,6 +269,36 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     solidToSand: false,
     color: '#312e81',
     accent: '#a78bfa',
+  },
+  [MachineType.PURIFICATION_PYLON]: {
+    type: MachineType.PURIFICATION_PYLON,
+    name: 'Purification Pylon',
+    shortName: 'Pylon',
+    description: 'Purges corruption in a radius using power & pressure. Attracts enemies while active.',
+    cost: { STONE: 6, SAND: 4 },
+    solidToSand: false,
+    color: '#065f46',
+    accent: '#34d399',
+  },
+  [MachineType.AIR_CANNON]: {
+    type: MachineType.AIR_CANNON,
+    name: 'Compressed Air Cannon',
+    shortName: 'AirGun',
+    description: 'Fires pressurized air bolts at nearby corrupted enemies.',
+    cost: { STONE: 5, SAND: 3 },
+    solidToSand: false,
+    color: '#78350f',
+    accent: '#fbbf24',
+  },
+  [MachineType.LASER_TURRET]: {
+    type: MachineType.LASER_TURRET,
+    name: 'Laser Turret',
+    shortName: 'Laser',
+    description: 'High-power beam turret. Draws grid power and generates heat.',
+    cost: { STONE: 8, SAND: 4 },
+    solidToSand: false,
+    color: '#881337',
+    accent: '#f43f5e',
   },
 };
 

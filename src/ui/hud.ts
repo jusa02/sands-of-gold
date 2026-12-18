@@ -37,6 +37,9 @@ const HOTBAR_TOOLS: HotbarDef[] = [
   { id: 'WIND_TURBINE', key: 'y', label: 'Wind', color: '#38bdf8', machineType: MachineType.WIND_TURBINE },
   { id: 'ELECTRIC_HEATER', key: 'h', label: 'Heater', color: '#f87171', machineType: MachineType.ELECTRIC_HEATER },
   { id: 'STEAM_TURBINE', key: 'j', label: 'Turbine', color: '#a78bfa', machineType: MachineType.STEAM_TURBINE },
+  { id: 'PURIFICATION_PYLON', key: 'p', label: 'Pylon', color: '#34d399', machineType: MachineType.PURIFICATION_PYLON },
+  { id: 'AIR_CANNON', key: 'c', label: 'AirGun', color: '#fbbf24', machineType: MachineType.AIR_CANNON },
+  { id: 'LASER_TURRET', key: 'l', label: 'Laser', color: '#f43f5e', machineType: MachineType.LASER_TURRET },
   { id: 'DEMOLISH', key: 'X', label: 'Salvage', color: '#ef4444' },
 ];
 

@@ -35,6 +35,9 @@ export type ToolId =
   | 'WIND_TURBINE'
   | 'ELECTRIC_HEATER'
   | 'STEAM_TURBINE'
+  | 'PURIFICATION_PYLON'
+  | 'AIR_CANNON'
+  | 'LASER_TURRET'
   | 'DEMOLISH';
 
 export type OverlayMode = 'NONE' | 'PRESSURE' | 'HEAT' | 'WIND';
@@ -243,6 +246,9 @@ export class GameState {
       'WIND_TURBINE',
       'ELECTRIC_HEATER',
       'STEAM_TURBINE',
+      'PURIFICATION_PYLON',
+      'AIR_CANNON',
+      'LASER_TURRET',
       'DEMOLISH',
     ];
     if (starter.includes(tool)) {

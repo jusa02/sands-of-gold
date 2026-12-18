@@ -198,8 +198,53 @@ export function generateWorld(engine: SandEngine, seed: number): void {
     }
   }
 
+  // 6B. Biome terrain features: Left = Toxic Wasteland, Right = Frozen Tundra
+  for (let x = 0; x < GRID_W; x++) {
+    const sy = surfaceY[x];
+    if (x < 860) {
+      // Toxic Wasteland: burnt/residue crust on top
+      for (let y = sy; y < Math.min(GRID_H - 5, sy + 10); y++) {
+        const cur = engine.getCell(x, y);
+        if (cur === Material.SAND || cur === Material.DIRT) {
+          engine.setCellQuiet(x, y, engine.rand() < 0.45 ? Material.BURNT_RESIDUE : Material.RESIDUE);
+        }
+      }
+    } else if (x > 1540) {
+      // Frozen Tundra: snow layer on surface, ice over water
+      for (let y = Math.max(0, sy - 4); y < Math.min(GRID_H - 5, sy + 12); y++) {
+        const cur = engine.getCell(x, y);
+        if (cur === Material.WATER) {
+          engine.setCellQuiet(x, y, Material.ICE);
+        } else if (cur === Material.SAND || cur === Material.DIRT || (y >= sy - 3 && y < sy && cur === Material.EMPTY)) {
+          engine.setCellQuiet(x, y, y < sy + 4 ? Material.SNOW : Material.ICE);
+        }
+      }
+    }
+  }
+
   // Starter Pressurized Hot-Air Chamber next to the main water pool
   engine.air.reset(15);
+  for (let ty = 0; ty < TILES_H; ty++) {
+    for (let tx = 0; tx < TILES_W; tx++) {
+      const ti = ty * TILES_W + tx;
+      if (tx < 215 && ty < 270) {
+        engine.air.airTempGrid[ti] = 40;
+        engine.air.cellTempGrid[ti] = 40;
+      } else if (tx > 385 && ty < 270) {
+        engine.air.airTempGrid[ti] = -22;
+        engine.air.cellTempGrid[ti] = -22;
+      } else if (ty >= 270) {
+        const depth = (ty - 270) / (TILES_H - 270);
+        const tC = 32 + depth * 65;
+        engine.air.airTempGrid[ti] = tC;
+        engine.air.cellTempGrid[ti] = tC;
+        if (engine.getCell(tx * TILE_SIZE + 1, ty * TILE_SIZE + 1) === Material.EMPTY) {
+          engine.air.pressureGrid[ti] = 25 + depth * 65; // Pressurized underground caverns
+        }
+      }
+    }
+  }
+
   const cTop = SKY_TILE_Y + 45;
   const cBot = SKY_TILE_Y + 49;
   for (let ty = cTop; ty <= cBot; ty++) {

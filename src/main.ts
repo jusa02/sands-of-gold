@@ -14,6 +14,8 @@ import {
   TILES_W,
 } from './simulation/machines';
 import { MATERIALS, Material, isDiggable } from './simulation/materials';
+import { BiomeWorld } from './simulation/biomes';
+import { createEnemy, type EnemyKind, type EnemyUnit } from './simulation/defense';
 import { GameHUD } from './ui/hud';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -213,6 +215,12 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.ELECTRIC_HEATER;
     case 'STEAM_TURBINE':
       return MachineType.STEAM_TURBINE;
+    case 'PURIFICATION_PYLON':
+      return MachineType.PURIFICATION_PYLON;
+    case 'AIR_CANNON':
+      return MachineType.AIR_CANNON;
+    case 'LASER_TURRET':
+      return MachineType.LASER_TURRET;
     default:
       return MachineType.NONE;
   }
@@ -450,6 +458,9 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
   y: 'WIND_TURBINE',
   h: 'ELECTRIC_HEATER',
   j: 'STEAM_TURBINE',
+  p: 'PURIFICATION_PYLON',
+  c: 'AIR_CANNON',
+  l: 'LASER_TURRET',
   x: 'DEMOLISH',
   X: 'DEMOLISH',
 };
@@ -730,6 +741,47 @@ function renderScene(): void {
     }
   }
 
+  // Render active laser / air-cannon beams
+  for (const b of laserBeams) {
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = Math.max(1.5, z * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(offsetX + b.x1 * z, offsetY + b.y1 * z);
+    ctx.lineTo(offsetX + b.x2 * z, offsetY + b.y2 * z);
+    ctx.stroke();
+  }
+
+  // Render corrupted enemies
+  for (const e of enemies) {
+    if (e.hp <= 0) continue;
+    const ex = offsetX + e.x * z;
+    const ey = offsetY + e.y * z;
+    const ew = 7 * z;
+    const eh = 7 * z;
+    ctx.fillStyle =
+      e.kind === 'heat_seeker'
+        ? '#f97316'
+        : e.kind === 'saboteur'
+          ? '#a855f7'
+          : e.kind === 'emp_drain'
+            ? '#38bdf8'
+            : '#10b981';
+    ctx.fillRect(ex - ew / 2, ey - eh / 2, ew, eh);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ex - ew / 2, ey - eh / 2, ew, eh);
+    // Glowing eyes
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(ex - ew * 0.25, ey - eh * 0.15, Math.max(1.5, z * 0.9), Math.max(1.5, z * 0.9));
+    ctx.fillRect(ex + ew * 0.1, ey - eh * 0.15, Math.max(1.5, z * 0.9), Math.max(1.5, z * 0.9));
+    // HP bar
+    const hpRatio = Math.max(0, Math.min(1, e.hp / e.maxHp));
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(ex - ew / 2, ey - eh / 2 - 4, ew, 2.5);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(ex - ew / 2, ey - eh / 2 - 4, ew * hpRatio, 2.5);
+  }
+
   // Render playable character
   player.render(ctx, offsetX, offsetY, z, engine.tick);
 
@@ -797,6 +849,99 @@ let accumulator = 0;
 let lastTime = performance.now();
 let autoSaveTimer = 0;
 
+const biomeWorld = new BiomeWorld();
+const enemies: EnemyUnit[] = [];
+const laserBeams: { x1: number; y1: number; x2: number; y2: number; color: string; life: number }[] = [];
+let enemyIdCounter = 1;
+
+function stepEnemiesAndDefenses(vx0: number, vy0: number, vwGrid: number, vhGrid: number): void {
+  const dt = 1 / 60;
+  for (let i = laserBeams.length - 1; i >= 0; i--) {
+    laserBeams[i].life--;
+    if (laserBeams[i].life <= 0) laserBeams.splice(i, 1);
+  }
+
+  // Spawn corrupted enemies from Left (Toxic Wasteland), Right (Frozen Tundra), or Deep Underground
+  if (engine.tick % 240 === 0 && enemies.length < 8) {
+    const kinds: EnemyKind[] = ['heat_seeker', 'saboteur', 'emp_drain', 'coolant_blocker'];
+    const kind = kinds[enemyIdCounter % kinds.length];
+    const side = enemyIdCounter % 3;
+    const sx = side === 0 ? 780 : side === 1 ? 1620 : player.x + (enemyIdCounter % 2 === 0 ? -180 : 180);
+    const sy = side === 2 ? Math.min(GRID_H - 30, player.y + 80) : Math.max(40, player.y - 30);
+    const tx = Math.floor(sx / TILE_SIZE);
+    const ty = Math.floor(sy / TILE_SIZE);
+    const sample = biomeWorld.sampleTile(tx, ty);
+    if (sample.corruption > 0 || side < 2) {
+      enemies.push(createEnemy(`e${enemyIdCounter++}`, kind, sx, sy, 90));
+    }
+  }
+
+  // Move enemies toward player / nearest hot machine & apply environmental burn
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.hp <= 0) {
+      state.addFloatingText(e.x, e.y - 8, 'KO!', '#34d399');
+      enemies.splice(i, 1);
+      continue;
+    }
+
+    const dx = player.x + player.w / 2 - e.x;
+    const dy = player.y + player.h / 2 - e.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 6) {
+      const spd = e.slowTimerS > 0 ? e.speed * 0.4 : e.speed;
+      e.x += (dx / dist) * spd * dt * 1.4;
+      e.y += (dy / dist) * spd * dt * 1.4;
+    }
+
+    const gx = Math.max(0, Math.min(GRID_W - 1, Math.floor(e.x)));
+    const gy = Math.max(0, Math.min(GRID_H - 1, Math.floor(e.y)));
+    const mat = engine.getCell(gx, gy);
+    if (mat === Material.FIRE || mat === Material.STEAM) {
+      e.hp -= 18 * dt;
+    }
+  }
+
+  // Active turrets & purification pylons in active window
+  if (engine.tick % 20 === 0) {
+    const tx0 = Math.max(0, Math.floor(vx0 / TILE_SIZE) - 8);
+    const ty0 = Math.max(0, Math.floor(vy0 / TILE_SIZE) - 8);
+    const tx1 = Math.min(TILES_W - 1, Math.ceil((vx0 + vwGrid) / TILE_SIZE) + 8);
+    const ty1 = Math.min(TILES_H - 1, Math.ceil((vy0 + vhGrid) / TILE_SIZE) + 8);
+
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const m = engine.machines[ty * TILES_W + tx];
+        if (m.type === MachineType.AIR_CANNON || m.type === MachineType.LASER_TURRET) {
+          const mx = tx * TILE_SIZE + 2;
+          const my = ty * TILE_SIZE + 2;
+          const range = m.type === MachineType.LASER_TURRET ? 180 : 140;
+          const target = enemies.find((e) => e.hp > 0 && Math.hypot(e.x - mx, e.y - my) <= range);
+          if (target) {
+            const dmg = m.type === MachineType.LASER_TURRET ? 34 : 24;
+            target.hp -= dmg;
+            laserBeams.push({
+              x1: mx,
+              y1: my,
+              x2: target.x,
+              y2: target.y,
+              color: m.type === MachineType.LASER_TURRET ? '#f43f5e' : '#fbbf24',
+              life: 6,
+            });
+            m.activeTick = engine.tick;
+          }
+        } else if (m.type === MachineType.PURIFICATION_PYLON) {
+          const sample = biomeWorld.sampleTile(tx, ty);
+          if (sample.corruption > 0 && engine.tick % 120 === 0) {
+            biomeWorld.purifiedZones.push({ x: tx, y: ty, radius: 35 });
+            state.addFloatingText(tx * TILE_SIZE, ty * TILE_SIZE - 8, 'PURIFIED!', '#34d399');
+          }
+        }
+      }
+    }
+  }
+}
+
 function frame(now: number): void {
   const delta = Math.min(100, now - lastTime);
   lastTime = now;
@@ -821,6 +966,7 @@ function frame(now: number): void {
       state.climate.step();
       player.step(engine, input);
       engine.step(vx0, vy0, vx0 + vwGrid, vy0 + vhGrid, state.climate);
+      stepEnemiesAndDefenses(vx0, vy0, vwGrid, vhGrid);
       state.stepFloatingTexts();
       accumulator -= FIXED_DT;
       substeps++;
