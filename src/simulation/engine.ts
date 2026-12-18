@@ -678,19 +678,17 @@ export class SandEngine {
         this.swapCells(x, y, nx, ny, stamp);
       }
     } else if (mat === Material.STEAM) {
-      if (y < 480 && this.rand() < 0.08) {
-        this.cells[i] = Material.CLOUD;
-        this.life[i] = 220;
+      const airT = this.air.getAirTemp((x / TILE_SIZE) | 0, (y / TILE_SIZE) | 0);
+      const localT = Math.min(this.temp[i], airT);
+      if (y <= 2 || localT < 5) {
+        this.cells[i] = Material.WATER;
+        this.life[i] = 0;
         this.wakeChunkAtPixel(x, y);
         return;
       }
-      if (this.life[i] <= 1) {
-        this.cells[i] = y < 520 ? Material.CLOUD : Material.WATER;
-        this.life[i] = this.cells[i] === Material.CLOUD ? 200 : 0;
-        this.wakeChunkAtPixel(x, y);
-        return;
+      if (this.life[i] > 1) {
+        this.life[i]--;
       }
-      this.life[i]--;
       this.wakeChunkAtPixel(x, y);
 
       const dx = climate && Math.abs(climate.wind) > 0.2 && this.rand() < 0.25
@@ -700,9 +698,11 @@ export class SandEngine {
       const nx = x + dx;
       if (this.inBounds(nx, ny) && !this.isSolidBlocked(nx, ny) && this.cells[ny * GRID_W + nx] === Material.EMPTY) {
         this.swapCells(x, y, nx, ny, stamp);
-      } else if (ny >= 0 && this.isSolidBlocked(x, ny) && this.rand() < 0.08) {
-        this.cells[i] = Material.WATER;
-        this.life[i] = 0;
+      } else if (this.inBounds(x + (this.rand() < 0.5 ? -1 : 1), y)) {
+        const sx = x + (this.rand() < 0.5 ? -1 : 1);
+        if (!this.isSolidBlocked(sx, y) && this.cells[y * GRID_W + sx] === Material.EMPTY) {
+          this.swapCells(x, y, sx, y, stamp);
+        }
       }
     } else if (mat === Material.CLOUD) {
       if (this.life[i] <= 1 || (this.rand() < 0.005)) {
