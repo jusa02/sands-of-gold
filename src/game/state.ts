@@ -41,6 +41,8 @@ export type ToolId =
   | 'AIR_CANNON'
   | 'LASER_TURRET'
   | 'WATER_BRUSH'
+  | 'FLAMETHROWER'
+  | 'COAL_BLOCK'
   | 'DEMOLISH';
 
 export type OverlayMode = 'NONE' | 'PRESSURE' | 'HEAT' | 'WIND';
@@ -264,6 +266,8 @@ export class GameState {
       'AIR_CANNON',
       'LASER_TURRET',
       'WATER_BRUSH',
+      'FLAMETHROWER',
+      'COAL_BLOCK',
       'DEMOLISH',
     ];
     if (starter.includes(tool)) {

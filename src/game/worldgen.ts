@@ -1,3 +1,4 @@
+import { generateCoalClumps } from '../simulation/coalFlamethrower';
 import { SandEngine } from '../simulation/engine';
 import { GRID_H, GRID_W, MachineType, TILE_SIZE, TILES_H, TILES_W, createEmptyMachineTile } from '../simulation/machines';
 import { Material } from '../simulation/materials';
@@ -159,7 +160,7 @@ export function generateWorld(engine: SandEngine, seed: number): void {
     }
   }
 
-  // 6. Scatter rich Sand pockets and Gold veins deep underground
+  // 6. Scatter rich Sand pockets, Gold veins, and Coal clumps (10-50 tiles below spawn)
   for (let k = 0; k < 95; k++) {
     const cx = 40 + engine.randInt(GRID_W - 80);
     const cy = SKY_Y + 280 + engine.randInt(GRID_H - SKY_Y - 320);
@@ -177,6 +178,14 @@ export function generateWorld(engine: SandEngine, seed: number): void {
       }
     }
   }
+  generateCoalClumps(engine.cells, GRID_W, GRID_H, {
+    seed: seed ^ 0xc0a1c0a1,
+    spawnY: SPAWN_Y,
+    tileSize: TILE_SIZE,
+    minDepthTiles: 10,
+    maxDepthTiles: 50,
+    clumpCount: 32,
+  });
 
   // High-altitude clouds in the 4x taller sky
   for (let c = 0; c < 12; c++) {

@@ -16,6 +16,8 @@ export const enum Material {
   ICE = 14,
   SNOW = 15,
   CLOUD = 16,
+  COAL = 17,
+  BURNING_COAL = 18,
 }
 
 export const enum MaterialState {
@@ -264,6 +266,32 @@ export const MATERIALS: Record<Material, MaterialDef> = {
     noise: 14,
     dispersion: 2,
   },
+  [Material.COAL]: {
+    id: Material.COAL,
+    name: 'Coal Ore',
+    description: 'Dense slow-burning fuel. Ignites from fire or flamethrower.',
+    state: MaterialState.STATIC,
+    density: 85,
+    specificHeat: 1.3,
+    conductivity: 0.25,
+    flammable: true,
+    color: [34, 36, 44],
+    noise: 10,
+    dispersion: 0,
+  },
+  [Material.BURNING_COAL]: {
+    id: Material.BURNING_COAL,
+    name: 'Burning Coal',
+    description: 'Slow-burning ember releasing steady heat and pressure.',
+    state: MaterialState.STATIC,
+    density: 85,
+    specificHeat: 1.3,
+    conductivity: 0.35,
+    flammable: true,
+    color: [220, 84, 22],
+    noise: 18,
+    dispersion: 0,
+  },
 };
 
 export const MATERIAL_LIST: MaterialDef[] = Object.values(MATERIALS);
@@ -296,6 +324,11 @@ export function pixelColorFor(mat: Material, noiseByte: number, tick = 0): numbe
     r = 255;
     g = 80 + flicker * 10;
     b = 15 + (flicker >> 1) * 4;
+  } else if (mat === Material.BURNING_COAL) {
+    const glow = (noiseByte + tick * 2) & 0x0f;
+    r = 210 + glow * 3;
+    g = 55 + glow * 6;
+    b = 12;
   } else if (mat === Material.WATER) {
     const shimmer = ((noiseByte + tick) & 0x0f) === 0 ? 18 : 0;
     r += shimmer;
@@ -320,7 +353,9 @@ export function isDiggable(mat: Material): boolean {
     mat === Material.STONE ||
     mat === Material.SEED ||
     mat === Material.WET_SEED ||
-    mat === Material.SNOW
+    mat === Material.SNOW ||
+    mat === Material.COAL ||
+    mat === Material.BURNING_COAL
   );
 }
 

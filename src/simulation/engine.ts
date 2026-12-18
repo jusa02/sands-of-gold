@@ -617,7 +617,7 @@ export class SandEngine {
     const i = y * GRID_W + x;
     if (this.updated[i] === stamp) return;
     const mat = this.cells[i] as Material;
-    if (mat !== Material.FIRE && mat !== Material.STEAM && mat !== Material.CLOUD) return;
+    if (mat !== Material.FIRE && mat !== Material.STEAM && mat !== Material.CLOUD && mat !== Material.BURNING_COAL) return;
 
     if (mat === Material.FIRE) {
       if (this.life[i] <= 1) {
@@ -669,6 +669,13 @@ export class SandEngine {
           this.wakeChunkAtPixel(nx, ny);
           return;
         }
+        if (nMat === Material.COAL) {
+          this.cells[ni] = Material.BURNING_COAL;
+          this.life[ni] = 255;
+          this.updated[ni] = stamp;
+          this.wakeChunkAtPixel(nx, ny);
+          return;
+        }
       }
 
       const dx = this.randInt(3) - 1;
@@ -677,6 +684,42 @@ export class SandEngine {
       if (this.inBounds(nx, ny) && !this.isSolidBlocked(nx, ny) && this.cells[ny * GRID_W + nx] === Material.EMPTY) {
         this.swapCells(x, y, nx, ny, stamp);
       }
+    } else if (mat === Material.BURNING_COAL) {
+      // Check water extinguishing or neighbor coal ignition
+      for (const [ox, oy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
+        const nx = x + ox;
+        const ny = y + oy;
+        if (!this.inBounds(nx, ny)) continue;
+        const ni = ny * GRID_W + nx;
+        const nMat = this.cells[ni] as Material;
+        if (nMat === Material.WATER) {
+          this.cells[i] = Material.COAL;
+          this.life[i] = 0;
+          this.cells[ni] = Material.STEAM;
+          this.life[ni] = 120;
+          this.wakeChunkAtPixel(x, y);
+          return;
+        }
+        if (nMat === Material.COAL && this.rand() < 0.015) {
+          this.cells[ni] = Material.BURNING_COAL;
+          this.life[ni] = 255;
+          this.wakeChunkAtPixel(nx, ny);
+        }
+      }
+      // Slow burn: decrement life every 8th tick (~34s per pixel)
+      if ((this.tick & 7) === 0) {
+        if (this.life[i] <= 1) {
+          this.cells[i] = this.rand() < 0.35 ? Material.BURNT_RESIDUE : Material.EMPTY;
+          this.life[i] = 0;
+        } else {
+          this.life[i]--;
+        }
+      }
+      if (y > 0 && this.cells[(y - 1) * GRID_W + x] === Material.EMPTY && this.rand() < 0.04) {
+        this.cells[(y - 1) * GRID_W + x] = Material.FIRE;
+        this.life[(y - 1) * GRID_W + x] = 18;
+      }
+      this.wakeChunkAtPixel(x, y);
     } else if (mat === Material.STEAM) {
       const airT = this.air.getAirTemp((x / TILE_SIZE) | 0, (y / TILE_SIZE) | 0);
       const localT = Math.min(this.temp[i], airT);

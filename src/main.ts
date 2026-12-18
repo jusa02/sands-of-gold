@@ -15,6 +15,7 @@ import {
 } from './simulation/machines';
 import { MATERIALS, Material, isDiggable } from './simulation/materials';
 import { BiomeWorld } from './simulation/biomes';
+import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { createEnemy, type EnemyKind, type EnemyUnit } from './simulation/defense';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
@@ -318,6 +319,36 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
+  if (state.activeTool === 'FLAMETHROWER') {
+    flamethrower.fireStream(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 3, 210);
+    return;
+  }
+
+  if (state.activeTool === 'COAL_BLOCK') {
+    if (engine.inBounds(gx, gy)) {
+      const coalSlot = state.bag.slots.find((s) => s?.itemId === 'COAL' && s.stackCount > 0);
+      if (state.economy.godMode || coalSlot) {
+        let placed = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const px = gx + dx;
+            const py = gy + dy;
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY) {
+              engine.setCell(px, py, Material.COAL);
+              placed++;
+            }
+          }
+        }
+        if (placed > 0 && !state.economy.godMode && coalSlot) {
+          coalSlot.stackCount = Math.max(0, coalSlot.stackCount - 1);
+          hud.renderHotbar();
+        }
+        if (placed > 0) sfx.playPlace(false);
+      }
+    }
+    return;
+  }
+
   if (state.activeTool === 'SHOVEL') {
     if (engine.inBounds(gx, gy)) {
       if (lockedDigMaterial === null) {
@@ -336,7 +367,22 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           lockedDigMaterial
         );
         if (scooped.length > 0) {
-          for (const m of scooped) state.economy.addScoopedMaterial(m);
+          let coalMined = 0;
+          for (const m of scooped) {
+            state.economy.addScoopedMaterial(m);
+            if (m === Material.COAL || m === Material.BURNING_COAL) coalMined++;
+          }
+          if (coalMined > 0) {
+            state.bag.addItem({
+              itemId: 'COAL',
+              name: 'Coal',
+              icon: '◆',
+              stackCount: Math.max(1, Math.ceil(coalMined / 4)),
+              maxStack: 999,
+              category: 'resource',
+              toolId: 'COAL_BLOCK',
+            });
+          }
           state.shovelBuffer.push(...scooped);
           sfx.playDig();
           hud.renderHotbar();
@@ -793,6 +839,16 @@ function renderScene(): void {
     ctx.stroke();
   }
 
+  // Render gravity-affected burning flamethrower droplets
+  for (const d of flamethrower.droplets) {
+    const dx = offsetX + d.x * z;
+    const dy = offsetY + d.y * z;
+    ctx.fillStyle = d.life > 0.7 ? '#fef08a' : '#f97316';
+    ctx.beginPath();
+    ctx.arc(dx, dy, Math.max(2, z * 0.7), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // Render corrupted enemies
   for (const e of enemies) {
     if (e.hp <= 0) continue;
@@ -922,12 +978,26 @@ let lastTime = performance.now();
 let autoSaveTimer = 0;
 
 const biomeWorld = new BiomeWorld();
+const flamethrower = new FlamethrowerSystem(160, 240);
 const enemies: EnemyUnit[] = [];
 const laserBeams: { x1: number; y1: number; x2: number; y2: number; color: string; life: number }[] = [];
 let enemyIdCounter = 1;
 
 function stepEnemiesAndDefenses(vx0: number, vy0: number, vwGrid: number, vhGrid: number): void {
   const dt = 1 / 60;
+  flamethrower.step(
+    dt,
+    {
+      width: GRID_W,
+      height: GRID_H,
+      tileSize: TILE_SIZE,
+      tilesW: TILES_W,
+      cells: engine.cells,
+      life: engine.life,
+      airTempGrid: engine.air.airTempGrid,
+    },
+    enemies
+  );
   for (let i = laserBeams.length - 1; i >= 0; i--) {
     laserBeams[i].life--;
     if (laserBeams[i].life <= 0) laserBeams.splice(i, 1);
