@@ -9,6 +9,21 @@ export const BAR_TO_PA = 100_000;
 export const MOLAR_MASS_AIR = 0.02897; // kg/mol
 /** Reference moles per m³ at 1 bar, 20 °C: P*V / (R*T) = 100000 / (8.31446 * 293.15) */
 export const MOLES_PER_M3_BASE = 41.035;
+export const DEFAULT_AIR_COOLING_DAMPING = 1.5;
+
+export function stepAirCooling(
+  tempC: number,
+  ambientC: number,
+  baseCoolingRatePerS: number,
+  dt: number,
+  airCoolingDamping = DEFAULT_AIR_COOLING_DAMPING
+): number {
+  if (dt <= 0) return tempC;
+  const damping = Math.max(0.1, Number.isFinite(airCoolingDamping) ? airCoolingDamping : DEFAULT_AIR_COOLING_DAMPING);
+  const effectiveRate = Math.max(0, baseCoolingRatePerS) / damping;
+  const alpha = Math.min(1, effectiveRate * dt);
+  return tempC + (ambientC - tempC) * alpha;
+}
 
 export interface GasSpace {
   volume: number; // m³ (> 0)

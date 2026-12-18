@@ -1,5 +1,6 @@
 import { ClimateSystem } from '../game/climate';
 import {
+  DEFAULT_AIR_COOLING_DAMPING,
   KELVIN_OFFSET,
   P_BASE_BAR,
   PhysicsMode,
@@ -8,6 +9,8 @@ import {
 } from './gasPhysics';
 import { MACHINE_DEFS, MachineTile, MachineType, TILE_SIZE, TILES_H, TILES_W } from './machines';
 import { Material, MaterialState, MATERIALS } from './materials';
+
+export { DEFAULT_AIR_COOLING_DAMPING };
 
 export class AirFields {
   /** Relative air pressure in kPa (-50 to +250, 0 = 1.0 bar ambient) */
@@ -31,6 +34,7 @@ export class AirFields {
   sealedMask: Uint8Array;
 
   physicsMode: PhysicsMode = 'arcade';
+  airCoolingDamping = DEFAULT_AIR_COOLING_DAMPING;
   maxActivePressure = 0;
   leakDetected = false;
   gridSupplyW = 0;
@@ -211,7 +215,7 @@ export class AirFields {
         // Sky / open outdoor boundary gently equalizes to 0 kPa & ambient temp
         if (ty < 35 && !blocked && m.type === MachineType.NONE) {
           this.pressureGrid[ti] *= 0.72;
-          this.airTempGrid[ti] += (ambient - this.airTempGrid[ti]) * 0.08;
+          this.airTempGrid[ti] += (ambient - this.airTempGrid[ti]) * (0.08 / Math.max(0.1, this.airCoolingDamping));
         }
       }
     }
@@ -480,7 +484,7 @@ export class AirFields {
           const speed = Math.hypot(this.airVelX[ti], this.airVelY[ti]);
 
           if (pC < 4 && speed < 0.35 && m.type !== MachineType.BLOWER && m.type !== MachineType.BURNER) {
-            tC += (ambient - tC) * 0.004;
+            tC += (ambient - tC) * (0.004 / Math.max(0.1, this.airCoolingDamping));
           }
 
           const centerMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;
