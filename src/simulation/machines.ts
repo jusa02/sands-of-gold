@@ -1,10 +1,10 @@
 import { Material } from './materials';
 
-export const GRID_W = 400;
-export const GRID_H = 224;
+export const GRID_W = 2400;
+export const GRID_H = 1344;
 export const TILE_SIZE = 4;
-export const TILES_W = GRID_W / TILE_SIZE; // 100
-export const TILES_H = GRID_H / TILE_SIZE; // 56
+export const TILES_W = GRID_W / TILE_SIZE; // 600
+export const TILES_H = GRID_H / TILE_SIZE; // 336
 
 export const enum MachineType {
   NONE = 0,

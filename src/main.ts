@@ -1,7 +1,8 @@
 import { SoundFX } from './audio/sfx';
+import { Player } from './game/player';
 import { GameState, ToolId } from './game/state';
-import { generateWorld } from './game/worldgen';
-import { SandEngine } from './simulation/engine';
+import { SPAWN_X, SPAWN_Y, generateWorld } from './game/worldgen';
+import { MINIMAP_H, MINIMAP_SCALE, MINIMAP_W, SandEngine } from './simulation/engine';
 import {
   GRID_H,
   GRID_W,
@@ -18,17 +19,30 @@ const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d', { alpha: false })!;
 const hudRoot = document.getElementById('hud-root')!;
 
-// Offscreen 400x224 buffer for crisp pixel blitting
+// Dynamic offscreen buffer sized to visible grid viewport
 const simCanvas = document.createElement('canvas');
-simCanvas.width = GRID_W;
-simCanvas.height = GRID_H;
-const simCtx = simCanvas.getContext('2d')!;
-const simImageData = simCtx.createImageData(GRID_W, GRID_H);
-const simPixels32 = new Uint32Array(simImageData.data.buffer);
+let simCtx = simCanvas.getContext('2d')!;
+let simImageData: ImageData | null = null;
+let simPixels32: Uint32Array | null = null;
+let lastBufW = 0;
+let lastBufH = 0;
+
+function ensureSimBuffer(w: number, h: number): void {
+  if (w === lastBufW && h === lastBufH && simImageData && simPixels32) return;
+  simCanvas.width = w;
+  simCanvas.height = h;
+  simCtx = simCanvas.getContext('2d')!;
+  simImageData = simCtx.createImageData(w, h);
+  simPixels32 = new Uint32Array(simImageData.data.buffer);
+  lastBufW = w;
+  lastBufH = h;
+}
 
 const engine = new SandEngine();
 const state = new GameState();
 const sfx = new SoundFX();
+const player = new Player();
+let cameraPeeking = false;
 
 engine.callbacks.onGoldCollected = (x, y) => {
   state.gold += 1;
@@ -45,7 +59,11 @@ const hud = new GameHUD(hudRoot, state, engine, sfx, {
   onNewGame: (seed) => {
     state.resetForNewGame(seed);
     generateWorld(engine, seed);
-    fitCameraToViewport();
+    player.reset(engine);
+    cameraPeeking = false;
+    state.camera.x = player.x + player.w / 2;
+    state.camera.y = player.y + player.h / 2;
+    state.camera.zoom = 5.5;
     hud.renderHotbar();
     hud.syncTopBar();
   },
@@ -53,6 +71,8 @@ const hud = new GameHUD(hudRoot, state, engine, sfx, {
     if (!state.loadFromLocalStorage(engine)) {
       generateWorld(engine, state.seed);
     }
+    player.reset(engine);
+    cameraPeeking = false;
     sfx.setVolume(state.settings.volume, state.settings.muted);
     hud.renderHotbar();
     hud.syncTopBar();
@@ -65,10 +85,41 @@ const hud = new GameHUD(hudRoot, state, engine, sfx, {
   },
 });
 
-// Generate initial background world so title screen looks alive
-generateWorld(engine, state.seed);
+// Minimap offscreen buffer
+const minimapCanvas = hud.getMinimapCanvas();
+const minimapCtx = minimapCanvas.getContext('2d')!;
+const minimapImg = minimapCtx.createImageData(MINIMAP_W, MINIMAP_H);
+const minimapImg32 = new Uint32Array(minimapImg.data.buffer);
 
-// DPR-aware canvas resize
+// Generate initial background world
+generateWorld(engine, state.seed);
+player.reset(engine);
+state.camera.x = player.x + player.w / 2;
+state.camera.y = player.y + player.h / 2;
+state.camera.zoom = 5.5;
+
+// Minimap click/drag to peek
+let minimapDragging = false;
+function peekFromMinimap(e: MouseEvent): void {
+  const rect = minimapCanvas.getBoundingClientRect();
+  const mx = Math.max(0, Math.min(MINIMAP_W - 1, ((e.clientX - rect.left) / rect.width) * MINIMAP_W));
+  const my = Math.max(0, Math.min(MINIMAP_H - 1, ((e.clientY - rect.top) / rect.height) * MINIMAP_H));
+  cameraPeeking = true;
+  state.camera.x = mx * MINIMAP_SCALE;
+  state.camera.y = my * MINIMAP_SCALE;
+  clampCamera();
+}
+minimapCanvas.addEventListener('mousedown', (e) => {
+  minimapDragging = true;
+  peekFromMinimap(e);
+});
+window.addEventListener('mousemove', (e) => {
+  if (minimapDragging) peekFromMinimap(e);
+});
+window.addEventListener('mouseup', () => {
+  minimapDragging = false;
+});
+
 function resizeCanvas(): void {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = window.innerWidth;
@@ -78,21 +129,9 @@ function resizeCanvas(): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function fitCameraToViewport(): void {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  const zoomX = w / GRID_W;
-  const zoomY = h / GRID_H;
-  state.camera.zoom = Math.max(1.5, Math.min(6, Math.min(zoomX, zoomY) * 0.96));
-  state.camera.x = GRID_W / 2;
-  state.camera.y = GRID_H / 2;
-}
-
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
-fitCameraToViewport();
 
-// Coordinate conversion
 function screenToGrid(sx: number, sy: number): { gx: number; gy: number } {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -131,7 +170,6 @@ function toolToMachine(tool: ToolId): MachineType {
   }
 }
 
-// Input state
 const keys = new Set<string>();
 let mouseScreenX = window.innerWidth / 2;
 let mouseScreenY = window.innerHeight / 2;
@@ -161,7 +199,6 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
-  // Left click
   if (state.activeTool === 'SHOVEL') {
     if (engine.inBounds(gx, gy)) {
       const scooped = engine.digCircle(
@@ -218,6 +255,7 @@ canvas.addEventListener('mousedown', (e) => {
 
   if (e.button === 1) {
     middleDown = true;
+    cameraPeeking = true;
     return;
   }
   if (e.button === 0) {
@@ -271,13 +309,8 @@ canvas.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
-    const before = screenToGrid(e.clientX, e.clientY);
-    const factor = e.deltaY < 0 ? 1.14 : 0.88;
-    state.camera.zoom = Math.max(1.2, Math.min(8, state.camera.zoom * factor));
-    const after = screenToGrid(e.clientX, e.clientY);
-    state.camera.x += before.gx - after.gx;
-    state.camera.y += before.gy - after.gy;
-    clampCamera();
+    const factor = e.deltaY < 0 ? 1.15 : 0.87;
+    state.camera.zoom = Math.max(2.0, Math.min(12, state.camera.zoom * factor));
   },
   { passive: false }
 );
@@ -301,7 +334,12 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
 
 window.addEventListener('keydown', (e) => {
   if (document.activeElement?.tagName === 'INPUT') return;
-  keys.add(e.key.toLowerCase());
+  const lower = e.key.toLowerCase();
+  keys.add(lower);
+
+  if (e.key === ' ') {
+    e.preventDefault();
+  }
 
   if (e.key === 'Escape') {
     hud.closeModals();
@@ -309,17 +347,16 @@ window.addEventListener('keydown', (e) => {
   }
   if (!state.started) return;
 
-  if (e.key === ' ') {
-    e.preventDefault();
+  if (lower === 'p') {
     state.paused = !state.paused;
     hud.syncTopBar();
     return;
   }
-  if (e.key === 'u' || e.key === 'U') {
+  if (lower === 'u') {
     hud.toggleResearch();
     return;
   }
-  if (e.key === 'r' || e.key === 'R') {
+  if (lower === 'r') {
     state.placeDir = state.placeDir === 1 ? -1 : 1;
     hud.renderHotbar();
     return;
@@ -337,11 +374,23 @@ window.addEventListener('keyup', (e) => {
 });
 
 function clampCamera(): void {
-  state.camera.x = Math.max(20, Math.min(GRID_W - 20, state.camera.x));
-  state.camera.y = Math.max(15, Math.min(GRID_H - 15, state.camera.y));
+  const halfW = window.innerWidth / (2 * state.camera.zoom);
+  const halfH = window.innerHeight / (2 * state.camera.zoom);
+  state.camera.x = Math.max(Math.min(halfW, GRID_W / 2), Math.min(GRID_W - Math.min(halfW, GRID_W / 2), state.camera.x));
+  state.camera.y = Math.max(Math.min(halfH, GRID_H / 2), Math.min(GRID_H - Math.min(halfH, GRID_H / 2), state.camera.y));
 }
 
-// Rendering
+function getVisibleBounds() {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const z = state.camera.zoom;
+  const vx0 = Math.floor(state.camera.x - vw / (2 * z)) - 1;
+  const vy0 = Math.floor(state.camera.y - vh / (2 * z)) - 1;
+  const vwGrid = Math.ceil(vw / z) + 3;
+  const vhGrid = Math.ceil(vh / z) + 3;
+  return { vx0, vy0, vwGrid, vhGrid };
+}
+
 function renderScene(): void {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -350,26 +399,31 @@ function renderScene(): void {
   ctx.fillStyle = '#080b11';
   ctx.fillRect(0, 0, vw, vh);
 
-  // Blit simulation pixels to offscreen canvas
-  engine.renderPixels();
-  simPixels32.set(engine.pixels);
-  simCtx.putImageData(simImageData, 0, 0);
+  const { vx0, vy0, vwGrid, vhGrid } = getVisibleBounds();
+  ensureSimBuffer(vwGrid, vhGrid);
+  engine.renderViewport(vx0, vy0, vwGrid, vhGrid, simPixels32!);
+  simCtx.putImageData(simImageData!, 0, 0);
 
   const offsetX = vw / 2 - state.camera.x * z;
   const offsetY = vh / 2 - state.camera.y * z;
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(simCanvas, offsetX, offsetY, GRID_W * z, GRID_H * z);
+  ctx.drawImage(simCanvas, offsetX + vx0 * z, offsetY + vy0 * z, vwGrid * z, vhGrid * z);
 
   // World border
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
   ctx.lineWidth = 1;
   ctx.strokeRect(offsetX, offsetY, GRID_W * z, GRID_H * z);
 
-  // Render machine tiles overlay
-  for (let ty = 0; ty < TILES_H; ty++) {
-    for (let tx = 0; tx < TILES_W; tx++) {
+  // Render visible machine tiles
+  const txMin = Math.max(0, Math.floor(vx0 / TILE_SIZE));
+  const txMax = Math.min(TILES_W - 1, Math.ceil((vx0 + vwGrid) / TILE_SIZE));
+  const tyMin = Math.max(0, Math.floor(vy0 / TILE_SIZE));
+  const tyMax = Math.min(TILES_H - 1, Math.ceil((vy0 + vhGrid) / TILE_SIZE));
+
+  for (let ty = tyMin; ty <= tyMax; ty++) {
+    for (let tx = txMin; tx <= txMax; tx++) {
       const m = engine.machines[ty * TILES_W + tx];
       if (m.type === MachineType.NONE) continue;
 
@@ -387,7 +441,7 @@ function renderScene(): void {
 
       if (m.type === MachineType.PIPE) {
         ctx.strokeStyle = def.accent;
-        ctx.lineWidth = Math.max(1, z * 0.5);
+        ctx.lineWidth = Math.max(1, z * 0.4);
         ctx.strokeRect(sx + z * 0.8, sy + z * 0.8, size - z * 1.6, size - z * 1.6);
         continue;
       }
@@ -396,10 +450,9 @@ function renderScene(): void {
       ctx.fillRect(sx, sy, size, size);
 
       ctx.strokeStyle = def.accent;
-      ctx.lineWidth = Math.max(1, z * 0.35);
+      ctx.lineWidth = Math.max(1, z * 0.3);
       ctx.strokeRect(sx + 0.5, sy + 0.5, size - 1, size - 1);
 
-      // Machine-specific icons/indicators
       if (m.type === MachineType.CONVEYOR) {
         const phase = ((engine.tick >> 2) % 3) * m.dir * (z * 0.45);
         ctx.fillStyle = '#e0f2fe';
@@ -412,9 +465,8 @@ function renderScene(): void {
         ctx.closePath();
         ctx.fill();
       } else if (m.type === MachineType.SHAKER) {
-        // Diagonal grate bars
         ctx.strokeStyle = m.clogged ? '#ef4444' : '#fde047';
-        ctx.lineWidth = Math.max(1, z * 0.4);
+        ctx.lineWidth = Math.max(1, z * 0.35);
         ctx.beginPath();
         if (m.dir === 1) {
           ctx.moveTo(sx + z * 0.4, sy + z * 0.6);
@@ -431,7 +483,6 @@ function renderScene(): void {
           ctx.strokeRect(sx - 1, sy - 1, size + 2, size + 2);
         }
       } else if (m.type === MachineType.COLLECTOR) {
-        // Funnel top
         ctx.fillStyle = '#facc15';
         ctx.fillRect(sx + z * 0.7, sy + z * 0.4, size - z * 1.4, z * 0.8);
         if (!m.grounded) {
@@ -456,6 +507,9 @@ function renderScene(): void {
     }
   }
 
+  // Render playable character
+  player.render(ctx, offsetX, offsetY, z, engine.tick);
+
   // Cursor preview
   if (state.started && !hud.isModalOpen()) {
     const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
@@ -477,7 +531,7 @@ function renderScene(): void {
   }
 
   // Floating +1 texts
-  ctx.font = `bold ${Math.max(11, Math.round(z * 3.5))}px sans-serif`;
+  ctx.font = `bold ${Math.max(11, Math.round(z * 2.8))}px sans-serif`;
   ctx.textAlign = 'center';
   for (const ft of state.floatingTexts) {
     const alpha = Math.max(0, ft.life / ft.maxLife);
@@ -486,6 +540,27 @@ function renderScene(): void {
   }
 
   ctx.restore();
+
+  // Render top-right Minimap
+  minimapImg32.set(engine.minimapPixels);
+  minimapCtx.putImageData(minimapImg, 0, 0);
+
+  // Camera viewport box on minimap
+  const mx0 = (vx0 / GRID_W) * MINIMAP_W;
+  const my0 = (vy0 / GRID_H) * MINIMAP_H;
+  const mw = (vwGrid / GRID_W) * MINIMAP_W;
+  const mh = (vhGrid / GRID_H) * MINIMAP_H;
+  minimapCtx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+  minimapCtx.lineWidth = 1;
+  minimapCtx.strokeRect(mx0, my0, Math.max(3, mw), Math.max(3, mh));
+
+  // Player dot on minimap
+  const pmx = ((player.x + player.w / 2) / GRID_W) * MINIMAP_W;
+  const pmy = ((player.y + player.h / 2) / GRID_H) * MINIMAP_H;
+  minimapCtx.fillStyle = (engine.tick & 8) === 0 ? '#38bdf8' : '#facc15';
+  minimapCtx.fillRect(pmx - 1.5, pmy - 1.5, 3, 3);
+
+  hud.updateMinimapCoords(player.x, player.y);
 }
 
 // Fixed-timestep loop (60 ticks/sec)
@@ -498,26 +573,39 @@ function frame(now: number): void {
   const delta = Math.min(100, now - lastTime);
   lastTime = now;
 
-  // Camera keyboard pan
-  if (state.started && !hud.isModalOpen()) {
-    const panSpeed = (2.8 / state.camera.zoom) * (delta / 16.67);
-    if (keys.has('a') || keys.has('arrowleft')) state.camera.x -= panSpeed;
-    if (keys.has('d') || keys.has('arrowright')) state.camera.x += panSpeed;
-    if (keys.has('w') || keys.has('arrowup')) state.camera.y -= panSpeed;
-    if (keys.has('s') || keys.has('arrowdown')) state.camera.y += panSpeed;
-    clampCamera();
-  }
-
   if (state.started && !state.paused) {
+    const input = {
+      left: !hud.isModalOpen() && (keys.has('a') || keys.has('arrowleft')),
+      right: !hud.isModalOpen() && (keys.has('d') || keys.has('arrowright')),
+      jump: !hud.isModalOpen() && (keys.has('w') || keys.has('arrowup') || keys.has(' ')),
+      down: !hud.isModalOpen() && (keys.has('s') || keys.has('arrowdown')),
+    };
+
+    if (input.left || input.right || input.jump) {
+      cameraPeeking = false;
+    }
+
     accumulator += delta * state.settings.simSpeed;
     let substeps = 0;
+    const { vx0, vy0, vwGrid, vhGrid } = getVisibleBounds();
+
     while (accumulator >= FIXED_DT && substeps < 6) {
-      engine.step();
+      player.step(engine, input);
+      engine.step(vx0, vy0, vx0 + vwGrid, vy0 + vhGrid);
       state.stepFloatingTexts();
       accumulator -= FIXED_DT;
       substeps++;
     }
     if (substeps >= 6) accumulator = 0;
+
+    // Smooth camera follow on player
+    if (!cameraPeeking) {
+      const targetX = player.x + player.w / 2;
+      const targetY = player.y + player.h / 2;
+      state.camera.x += (targetX - state.camera.x) * 0.14;
+      state.camera.y += (targetY - state.camera.y) * 0.14;
+      clampCamera();
+    }
 
     if (state.settings.autoSave) {
       autoSaveTimer += delta;
@@ -528,7 +616,6 @@ function frame(now: number): void {
     }
   }
 
-  // Update inspector & HUD
   const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
   hud.updateInspector(gx, gy);
   hud.syncTopBar();
@@ -536,5 +623,9 @@ function frame(now: number): void {
   renderScene();
   requestAnimationFrame(frame);
 }
+
+// Keep SPAWN constants referenced
+void SPAWN_X;
+void SPAWN_Y;
 
 requestAnimationFrame(frame);

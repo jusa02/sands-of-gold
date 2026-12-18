@@ -70,6 +70,8 @@ export class GameHUD {
   private filterBarEl!: HTMLElement;
   private modalContainer!: HTMLElement;
   private titleOverlay!: HTMLElement;
+  private minimapCanvas!: HTMLCanvasElement;
+  private minimapCoordsEl!: HTMLElement;
 
   constructor(
     root: HTMLElement,
@@ -112,7 +114,7 @@ export class GameHUD {
     const rightGroup = document.createElement('div');
     rightGroup.className = 'pill-group hud-interactive';
     rightGroup.innerHTML = `
-      <button class="btn" id="btn-pause" title="Space">Pause</button>
+      <button class="btn" id="btn-pause" title="P">Pause</button>
       <button class="btn" id="btn-speed">1x</button>
       <button class="btn btn-primary" id="btn-research" title="U">Research (U)</button>
       <button class="btn" id="btn-settings" title="Settings & Save">Save / Settings</button>
@@ -121,6 +123,17 @@ export class GameHUD {
 
     topBar.appendChild(leftGroup);
     topBar.appendChild(rightGroup);
+
+    // Top-right Minimap
+    const minimapBox = document.createElement('div');
+    minimapBox.className = 'minimap-box hud-interactive';
+    minimapBox.innerHTML = `
+      <canvas id="minimap-canvas" class="minimap-canvas" width="200" height="112" title="Click/drag to peek around the map"></canvas>
+      <div class="minimap-label">
+        <span>MAP (2400×1344)</span>
+        <span id="minimap-coords">1140, 175</span>
+      </div>
+    `;
 
     // Mid layer: inspector + blueprint hint
     const midLayer = document.createElement('div');
@@ -141,9 +154,9 @@ export class GameHUD {
         <button class="btn" id="btn-close-hint" style="padding:2px 6px;font-size:10px;">Hide</button>
       </h4>
       <p>
-        1. <b>Dig Sand</b> (Left-drag) &amp; <b>Drop in Water</b> (Right-drag) &rarr; makes <b>2x Wet Sand</b>.<br/>
-        2. Place a <b>Shaker</b> (2) on a shelf edge; keep its side clear for Residue.<br/>
-        3. Place a <b>Collector</b> (3) on solid ground directly underneath to bank <b>Gold</b>!
+        1. Walk with <b>A/D</b> &amp; fly with <b>W/Space</b>.<br/>
+        2. <b>Dig Sand</b> (L-drag) &amp; <b>Drop in Water</b> (R-drag) &rarr; <b>2x Wet Sand</b>.<br/>
+        3. Place a <b>Shaker</b> (2) on a shelf &amp; <b>Collector</b> (3) underneath for <b>Gold</b>!
       </p>
     `;
 
@@ -164,7 +177,7 @@ export class GameHUD {
     const legend = document.createElement('div');
     legend.className = 'controls-mini';
     legend.textContent =
-      'L-Click: Use/Place • R-Click: Dump/Demolish • R: Flip Dir • WASD/Arrows: Pan • Scroll: Zoom • Space: Pause • U: Research';
+      'A/D: Move • W/Space: Jump & Jetpack • L-Click: Dig/Place • R-Click: Dump/Demolish • R: Flip • Scroll: Zoom • P: Pause • U: Research';
 
     bottomWrap.appendChild(filterBar);
     bottomWrap.appendChild(hotbar);
@@ -178,12 +191,15 @@ export class GameHUD {
     titleOverlay.className = 'modal-backdrop hud-interactive';
 
     this.root.appendChild(topBar);
+    this.root.appendChild(minimapBox);
     this.root.appendChild(midLayer);
     this.root.appendChild(bottomWrap);
     this.root.appendChild(modalContainer);
     this.root.appendChild(titleOverlay);
 
     // Cache refs
+    this.minimapCanvas = minimapBox.querySelector('#minimap-canvas')!;
+    this.minimapCoordsEl = minimapBox.querySelector('#minimap-coords')!;
     this.goldEl = topBar.querySelector('#hud-gold')!;
     this.scoopTextEl = topBar.querySelector('#hud-scoop-text')!;
     this.scoopFillEl = topBar.querySelector('#hud-scoop-fill')!;
@@ -245,14 +261,14 @@ export class GameHUD {
           </button>
         </div>
         <div class="controls-grid">
+          <div><span class="kbd">A / D</span> Walk Left / Right</div>
+          <div><span class="kbd">W / Space</span> Jump &amp; Jetpack</div>
           <div><span class="kbd">L-Click</span> Dig / Place Machine</div>
           <div><span class="kbd">R-Click</span> Dump / Demolish</div>
-          <div><span class="kbd">WASD</span> Pan Camera</div>
-          <div><span class="kbd">Scroll</span> Zoom In / Out</div>
           <div><span class="kbd">R</span> Flip Direction</div>
-          <div><span class="kbd">1-9</span> Select Tool</div>
+          <div><span class="kbd">Scroll</span> Zoom In / Out</div>
           <div><span class="kbd">U</span> Research Tree</div>
-          <div><span class="kbd">Space</span> Pause / Resume</div>
+          <div><span class="kbd">P</span> Pause / Resume</div>
         </div>
       </div>
     `;
@@ -325,6 +341,14 @@ export class GameHUD {
       this.state.filterMode = this.state.filterMode === 'ALLOW' ? 'BLOCK' : 'ALLOW';
       this.renderFilterBar();
     });
+  }
+
+  getMinimapCanvas(): HTMLCanvasElement {
+    return this.minimapCanvas;
+  }
+
+  updateMinimapCoords(px: number, py: number): void {
+    this.minimapCoordsEl.textContent = `${Math.round(px)}, ${Math.round(py)}`;
   }
 
   syncTopBar(): void {

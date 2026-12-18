@@ -3,7 +3,6 @@ import {
   FilterMode,
   GRID_H,
   GRID_W,
-  MachineTile,
   MachineType,
   TILES_H,
   TILES_W,
@@ -178,9 +177,9 @@ export class GameState {
   floatingTexts: FloatingText[] = [];
 
   camera: CameraState = {
-    x: GRID_W / 2,
-    y: GRID_H / 2,
-    zoom: 3,
+    x: 1140,
+    y: 175,
+    zoom: 5.5,
   };
 
   settings: GameSettings = {
@@ -254,7 +253,7 @@ export class GameState {
     this.activeTool = 'SHOVEL';
     this.placeDir = 1;
     this.showHint = true;
-    this.camera = { x: GRID_W / 2, y: GRID_H / 2, zoom: 3 };
+    this.camera = { x: 1140, y: 175, zoom: 5.5 };
   }
 
   exportSave(engine: SandEngine): SaveDataV1 {
@@ -345,19 +344,19 @@ export class GameState {
     }
 
     // Restore machines
+    engine.chunkMachineCount.fill(0);
     for (let i = 0; i < TILES_W * TILES_H; i++) {
       engine.machines[i] = createEmptyMachineTile();
     }
     for (const m of data.machinesList ?? []) {
       if (m.tx >= 0 && m.tx < TILES_W && m.ty >= 0 && m.ty < TILES_H) {
-        const tile: MachineTile = createEmptyMachineTile();
-        tile.type = m.type;
-        tile.dir = m.dir;
+        engine.placeMachine(m.tx, m.ty, m.type, m.dir);
+        const tile = engine.machines[m.ty * TILES_W + m.tx];
         tile.filterMaterial = m.filterMaterial;
         tile.filterMode = m.filterMode;
-        engine.machines[m.ty * TILES_W + m.tx] = tile;
       }
     }
+    engine.rebuildMinimap();
 
     return true;
   }

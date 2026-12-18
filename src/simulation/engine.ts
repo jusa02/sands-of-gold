@@ -19,6 +19,14 @@ import {
   pixelColorFor,
 } from './materials';
 
+export const CHUNK_SIZE = 32;
+export const CHUNKS_W = GRID_W / CHUNK_SIZE; // 75
+export const CHUNKS_H = GRID_H / CHUNK_SIZE; // 42
+
+export const MINIMAP_W = 200;
+export const MINIMAP_H = 112;
+export const MINIMAP_SCALE = 12; // 200 * 12 = 2400, 112 * 12 = 1344
+
 export interface Projectile {
   x: number;
   y: number;
@@ -43,9 +51,15 @@ export class SandEngine {
   life: Uint8Array;
   noise: Uint8Array;
   updated: Uint8Array;
-  pixels: Uint32Array;
   machines: MachineTile[];
   projectiles: Projectile[] = [];
+
+  chunkActive: Uint8Array;
+  chunkNext: Uint8Array;
+  chunkMachineCount: Uint16Array;
+
+  minimapPixels: Uint32Array;
+  private minimapScanRow = 0;
 
   tick = 0;
   private rngState = 1337;
@@ -57,7 +71,6 @@ export class SandEngine {
     this.life = new Uint8Array(len);
     this.noise = new Uint8Array(len);
     this.updated = new Uint8Array(len);
-    this.pixels = new Uint32Array(len);
 
     for (let i = 0; i < len; i++) {
       this.noise[i] = (this.randInt(256)) & 0xff;
@@ -67,6 +80,13 @@ export class SandEngine {
     for (let i = 0; i < this.machines.length; i++) {
       this.machines[i] = createEmptyMachineTile();
     }
+
+    const numChunks = CHUNKS_W * CHUNKS_H;
+    this.chunkActive = new Uint8Array(numChunks);
+    this.chunkNext = new Uint8Array(numChunks);
+    this.chunkMachineCount = new Uint16Array(numChunks);
+
+    this.minimapPixels = new Uint32Array(MINIMAP_W * MINIMAP_H);
   }
 
   setSeed(seed: number): void {
@@ -91,12 +111,21 @@ export class SandEngine {
     return x >= 0 && x < GRID_W && y >= 0 && y < GRID_H;
   }
 
-  idx(x: number, y: number): number {
-    return y * GRID_W + x;
+  wakeChunkAtPixel(x: number, y: number): void {
+    if (x < 0 || x >= GRID_W || y < 0 || y >= GRID_H) return;
+    const cx = (x / CHUNK_SIZE) | 0;
+    const cy = (y / CHUNK_SIZE) | 0;
+    this.chunkNext[cy * CHUNKS_W + cx] = 1;
+    const lx = x % CHUNK_SIZE;
+    const ly = y % CHUNK_SIZE;
+    if (lx <= 1 && cx > 0) this.chunkNext[cy * CHUNKS_W + cx - 1] = 1;
+    if (lx >= CHUNK_SIZE - 2 && cx + 1 < CHUNKS_W) this.chunkNext[cy * CHUNKS_W + cx + 1] = 1;
+    if (ly <= 1 && cy > 0) this.chunkNext[(cy - 1) * CHUNKS_W + cx] = 1;
+    if (ly >= CHUNK_SIZE - 2 && cy + 1 < CHUNKS_H) this.chunkNext[(cy + 1) * CHUNKS_W + cx] = 1;
   }
 
-  tileIdx(tx: number, ty: number): number {
-    return ty * TILES_W + tx;
+  wakeAllChunks(): void {
+    this.chunkNext.fill(1);
   }
 
   getCell(x: number, y: number): Material {
@@ -105,6 +134,14 @@ export class SandEngine {
   }
 
   setCell(x: number, y: number, mat: Material, lifeVal = 0): void {
+    if (!this.inBounds(x, y)) return;
+    const i = y * GRID_W + x;
+    this.cells[i] = mat;
+    this.life[i] = lifeVal;
+    this.wakeChunkAtPixel(x, y);
+  }
+
+  setCellQuiet(x: number, y: number, mat: Material, lifeVal = 0): void {
     if (!this.inBounds(x, y)) return;
     const i = y * GRID_W + x;
     this.cells[i] = mat;
@@ -139,15 +176,21 @@ export class SandEngine {
   placeMachine(tx: number, ty: number, type: MachineType, dir: -1 | 1 = 1): boolean {
     if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return false;
     const tile = this.machines[ty * TILES_W + tx];
+    const wasEmpty = tile.type === MachineType.NONE;
     tile.type = type;
     tile.dir = dir;
     tile.clogged = false;
     tile.activeTick = -100;
 
-    // Clear non-bedrock particles inside solid machine footprint so it doesn't trap sand
+    const x0 = tx * TILE_SIZE;
+    const y0 = ty * TILE_SIZE;
+    if (wasEmpty && type !== MachineType.NONE) {
+      const cx = (x0 / CHUNK_SIZE) | 0;
+      const cy = (y0 / CHUNK_SIZE) | 0;
+      this.chunkMachineCount[cy * CHUNKS_W + cx]++;
+    }
+
     if (type !== MachineType.NONE && isMachineSolid(type)) {
-      const x0 = tx * TILE_SIZE;
-      const y0 = ty * TILE_SIZE;
       for (let dy = 0; dy < TILE_SIZE; dy++) {
         for (let dx = 0; dx < TILE_SIZE; dx++) {
           const i = (y0 + dy) * GRID_W + (x0 + dx);
@@ -158,6 +201,7 @@ export class SandEngine {
         }
       }
     }
+    this.wakeChunkAtPixel(x0, y0);
     return true;
   }
 
@@ -166,6 +210,14 @@ export class SandEngine {
     const tile = this.machines[ty * TILES_W + tx];
     if (tile.type === MachineType.NONE) return false;
     this.machines[ty * TILES_W + tx] = createEmptyMachineTile();
+    const x0 = tx * TILE_SIZE;
+    const y0 = ty * TILE_SIZE;
+    const cx = (x0 / CHUNK_SIZE) | 0;
+    const cy = (y0 / CHUNK_SIZE) | 0;
+    if (this.chunkMachineCount[cy * CHUNKS_W + cx] > 0) {
+      this.chunkMachineCount[cy * CHUNKS_W + cx]--;
+    }
+    this.wakeChunkAtPixel(x0, y0);
     return true;
   }
 
@@ -187,11 +239,11 @@ export class SandEngine {
         const i = y * GRID_W + x;
         const mat = this.cells[i] as Material;
         if (isDiggable(mat)) {
-          // Stone turns into Sand when dug!
           const scooped = mat === Material.STONE ? Material.SAND : mat;
           collected.push(scooped);
           this.cells[i] = Material.EMPTY;
           this.life[i] = 0;
+          this.wakeChunkAtPixel(x, y);
         }
       }
     }
@@ -218,6 +270,7 @@ export class SandEngine {
           const mat = buffer.pop()!;
           this.cells[i] = mat;
           this.life[i] = 0;
+          this.wakeChunkAtPixel(x, y);
           dumped++;
         }
       }
@@ -225,40 +278,87 @@ export class SandEngine {
     return dumped;
   }
 
-  step(): void {
+  step(viewMinX = 0, viewMinY = 0, viewMaxX = GRID_W, viewMaxY = GRID_H): void {
     this.tick++;
-    const stamp = (this.tick & 1) + 1; // 1 or 2
+    const stamp = (this.tick & 1) + 1;
+
+    // Wake chunks in the visible viewport (+1 chunk margin) and chunks with machines
+    const cMinX = Math.max(0, Math.floor(viewMinX / CHUNK_SIZE) - 1);
+    const cMaxX = Math.min(CHUNKS_W - 1, Math.floor(viewMaxX / CHUNK_SIZE) + 1);
+    const cMinY = Math.max(0, Math.floor(viewMinY / CHUNK_SIZE) - 1);
+    const cMaxY = Math.min(CHUNKS_H - 1, Math.floor(viewMaxY / CHUNK_SIZE) + 1);
+
+    for (let cy = cMinY; cy <= cMaxY; cy++) {
+      for (let cx = cMinX; cx <= cMaxX; cx++) {
+        this.chunkNext[cy * CHUNKS_W + cx] = 1;
+      }
+    }
+
+    for (let i = 0; i < this.chunkActive.length; i++) {
+      if (this.chunkMachineCount[i] > 0) this.chunkNext[i] = 1;
+      this.chunkActive[i] = this.chunkNext[i];
+      this.chunkNext[i] = 0;
+    }
 
     this.stepMachines();
     this.stepProjectiles();
 
-    // 1. Bottom-to-top pass for falling powders & liquids
-    for (let y = GRID_H - 1; y >= 0; y--) {
-      const leftToRight = ((y + this.tick) & 1) === 0;
-      if (leftToRight) {
-        for (let x = 0; x < GRID_W; x++) {
-          this.updateCellDown(x, y, stamp);
-        }
-      } else {
-        for (let x = GRID_W - 1; x >= 0; x--) {
-          this.updateCellDown(x, y, stamp);
+    // 1. Bottom-to-top chunked pass for falling powders & liquids
+    for (let cy = CHUNKS_H - 1; cy >= 0; cy--) {
+      const yStart = cy * CHUNK_SIZE;
+      const yEnd = yStart + CHUNK_SIZE - 1;
+      const leftToRightChunk = ((cy + this.tick) & 1) === 0;
+
+      for (let cStep = 0; cStep < CHUNKS_W; cStep++) {
+        const cx = leftToRightChunk ? cStep : CHUNKS_W - 1 - cStep;
+        if (this.chunkActive[cy * CHUNKS_W + cx] === 0) continue;
+
+        const xStart = cx * CHUNK_SIZE;
+        const xEnd = xStart + CHUNK_SIZE - 1;
+        for (let y = yEnd; y >= yStart; y--) {
+          const leftToRight = ((y + this.tick) & 1) === 0;
+          if (leftToRight) {
+            for (let x = xStart; x <= xEnd; x++) {
+              this.updateCellDown(x, y, stamp);
+            }
+          } else {
+            for (let x = xEnd; x >= xStart; x--) {
+              this.updateCellDown(x, y, stamp);
+            }
+          }
         }
       }
     }
 
-    // 2. Top-to-bottom pass for rising gases (FIRE, STEAM)
-    for (let y = 0; y < GRID_H; y++) {
-      const leftToRight = ((y + this.tick) & 1) === 1;
-      if (leftToRight) {
-        for (let x = 0; x < GRID_W; x++) {
-          this.updateCellUp(x, y, stamp);
-        }
-      } else {
-        for (let x = GRID_W - 1; x >= 0; x--) {
-          this.updateCellUp(x, y, stamp);
+    // 2. Top-to-bottom chunked pass for rising gases (FIRE, STEAM)
+    for (let cy = 0; cy < CHUNKS_H; cy++) {
+      const yStart = cy * CHUNK_SIZE;
+      const yEnd = yStart + CHUNK_SIZE - 1;
+      const leftToRightChunk = ((cy + this.tick) & 1) === 1;
+
+      for (let cStep = 0; cStep < CHUNKS_W; cStep++) {
+        const cx = leftToRightChunk ? cStep : CHUNKS_W - 1 - cStep;
+        if (this.chunkActive[cy * CHUNKS_W + cx] === 0) continue;
+
+        const xStart = cx * CHUNK_SIZE;
+        const xEnd = xStart + CHUNK_SIZE - 1;
+        for (let y = yStart; y <= yEnd; y++) {
+          const leftToRight = ((y + this.tick) & 1) === 1;
+          if (leftToRight) {
+            for (let x = xStart; x <= xEnd; x++) {
+              this.updateCellUp(x, y, stamp);
+            }
+          } else {
+            for (let x = xEnd; x >= xStart; x--) {
+              this.updateCellUp(x, y, stamp);
+            }
+          }
         }
       }
     }
+
+    // Refresh 4 rows of minimap per tick (full refresh every ~28 ticks = 0.45s)
+    this.refreshMinimapRows(4);
   }
 
   private canDisplace(mover: Material, targetX: number, targetY: number): boolean {
@@ -278,7 +378,6 @@ export class SandEngine {
     if (mDef.state === MaterialState.LIQUID && tDef.state === MaterialState.GAS) {
       return true;
     }
-    // Heavy Gold can slowly settle through lighter powders like Residue
     if (mover === Material.GOLD && tDef.state === MaterialState.POWDER && targetMat !== Material.GOLD) {
       return this.rand() < 0.12;
     }
@@ -301,6 +400,9 @@ export class SandEngine {
     this.life[i2] = l1;
     this.noise[i2] = n1;
     this.updated[i2] = stamp;
+
+    this.wakeChunkAtPixel(x1, y1);
+    this.wakeChunkAtPixel(x2, y2);
   }
 
   private updateCellDown(x: number, y: number, stamp: number): void {
@@ -312,7 +414,6 @@ export class SandEngine {
     const def = MATERIALS[mat];
     if (def.state === MaterialState.STATIC || def.state === MaterialState.GAS) return;
 
-    // Check wetting reactions: SAND/DIRT + WATER -> 2 WET_SAND, SEED + WATER -> 2 WET_SEED
     if (mat === Material.SAND || mat === Material.DIRT || mat === Material.SEED) {
       const dirs = [
         [0, 1],
@@ -331,6 +432,8 @@ export class SandEngine {
           this.cells[ni] = result;
           this.updated[i] = stamp;
           this.updated[ni] = stamp;
+          this.wakeChunkAtPixel(x, y);
+          this.wakeChunkAtPixel(nx, ny);
           this.callbacks.onReaction?.('wet');
           return;
         }
@@ -338,12 +441,10 @@ export class SandEngine {
     }
 
     if (def.state === MaterialState.POWDER) {
-      // Try straight down
       if (this.canDisplace(mat, x, y + 1)) {
         this.swapCells(x, y, x, y + 1, stamp);
         return;
       }
-      // Try diagonal down
       const dir = this.rand() < 0.5 ? -1 : 1;
       if (this.canDisplace(mat, x + dir, y + 1) && !this.isSolidBlocked(x + dir, y)) {
         this.swapCells(x, y, x + dir, y + 1, stamp);
@@ -354,12 +455,10 @@ export class SandEngine {
         return;
       }
     } else if (def.state === MaterialState.LIQUID) {
-      // Try straight down
       if (this.canDisplace(mat, x, y + 1)) {
         this.swapCells(x, y, x, y + 1, stamp);
         return;
       }
-      // Try diagonal down
       const dir = this.rand() < 0.5 ? -1 : 1;
       if (this.canDisplace(mat, x + dir, y + 1)) {
         this.swapCells(x, y, x + dir, y + 1, stamp);
@@ -369,7 +468,6 @@ export class SandEngine {
         this.swapCells(x, y, x - dir, y + 1, stamp);
         return;
       }
-      // Try horizontal dispersion
       const disp = def.dispersion;
       for (let step = 1; step <= disp; step++) {
         const tx = x + dir * step;
@@ -401,15 +499,15 @@ export class SandEngine {
     if (mat !== Material.FIRE && mat !== Material.STEAM) return;
 
     if (mat === Material.FIRE) {
-      // Lifetime decay
       if (this.life[i] <= 1) {
         this.cells[i] = Material.EMPTY;
         this.life[i] = 0;
+        this.wakeChunkAtPixel(x, y);
         return;
       }
       this.life[i]--;
+      this.wakeChunkAtPixel(x, y);
 
-      // Check reactions with neighbors
       const dirs = [
         [0, -1],
         [-1, 0],
@@ -427,10 +525,10 @@ export class SandEngine {
           this.life[ni] = 140;
           this.cells[i] = Material.EMPTY;
           this.life[i] = 0;
+          this.wakeChunkAtPixel(nx, ny);
           return;
         }
         if (nMat === Material.RESIDUE) {
-          // 25% conversion to BURNT_RESIDUE, 75% dissipates
           if (this.rand() < 0.25) {
             this.cells[ni] = Material.BURNT_RESIDUE;
             this.life[ni] = 0;
@@ -439,6 +537,7 @@ export class SandEngine {
             this.life[ni] = 0;
           }
           this.updated[ni] = stamp;
+          this.wakeChunkAtPixel(nx, ny);
           this.callbacks.onReaction?.('burn');
           return;
         }
@@ -446,11 +545,11 @@ export class SandEngine {
           this.cells[ni] = Material.FIRE;
           this.life[ni] = 15;
           this.updated[ni] = stamp;
+          this.wakeChunkAtPixel(nx, ny);
           return;
         }
       }
 
-      // Rise upward with slight flicker
       const dx = this.randInt(3) - 1;
       const ny = y - 1;
       const nx = x + dx;
@@ -459,12 +558,13 @@ export class SandEngine {
       }
     } else if (mat === Material.STEAM) {
       if (this.life[i] <= 1) {
-        // Condense back to water
         this.cells[i] = Material.WATER;
         this.life[i] = 0;
+        this.wakeChunkAtPixel(x, y);
         return;
       }
       this.life[i]--;
+      this.wakeChunkAtPixel(x, y);
 
       const dx = this.randInt(3) - 1;
       const ny = y - 1;
@@ -472,7 +572,6 @@ export class SandEngine {
       if (this.inBounds(nx, ny) && !this.isSolidBlocked(nx, ny) && this.cells[ny * GRID_W + nx] === Material.EMPTY) {
         this.swapCells(x, y, nx, ny, stamp);
       } else if (ny >= 0 && this.isSolidBlocked(x, ny) && this.rand() < 0.08) {
-        // Condense on cool ceiling
         this.cells[i] = Material.WATER;
         this.life[i] = 0;
       }
@@ -482,7 +581,7 @@ export class SandEngine {
   private stepProjectiles(): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      p.vy += 0.14; // gravity
+      p.vy += 0.14;
       const nextX = p.x + p.vx;
       const nextY = p.y + p.vy;
       const gx = Math.floor(nextX);
@@ -496,15 +595,14 @@ export class SandEngine {
       const hitSolid = this.isSolidBlocked(gx, gy);
       const cellMat = this.cells[gy * GRID_W + gx] as Material;
       if (hitSolid || (cellMat !== Material.EMPTY && cellMat !== Material.FIRE && cellMat !== Material.STEAM)) {
-        // Deposit at previous position
         const px = Math.floor(p.x);
         const py = Math.floor(p.y);
         if (this.inBounds(px, py) && !this.isSolidBlocked(px, py) && this.cells[py * GRID_W + px] === Material.EMPTY) {
           const idx = py * GRID_W + px;
           this.cells[idx] = p.mat;
           this.noise[idx] = p.noise;
+          this.wakeChunkAtPixel(px, py);
         } else {
-          // Try nearby empty cell
           const offsets = [
             [0, -1],
             [-1, 0],
@@ -519,6 +617,7 @@ export class SandEngine {
               const idx = ty * GRID_W + tx;
               this.cells[idx] = p.mat;
               this.noise[idx] = p.noise;
+              this.wakeChunkAtPixel(tx, ty);
               break;
             }
           }
@@ -533,96 +632,122 @@ export class SandEngine {
 
   private stepMachines(): void {
     const pumps: Array<{ tx: number; ty: number }> = [];
+    const tilesPerChunk = CHUNK_SIZE / TILE_SIZE; // 8
 
-    for (let ty = 0; ty < TILES_H; ty++) {
-      for (let tx = 0; tx < TILES_W; tx++) {
-        const tile = this.machines[ty * TILES_W + tx];
-        if (tile.type === MachineType.NONE) continue;
+    for (let cy = 0; cy < CHUNKS_H; cy++) {
+      for (let cx = 0; cx < CHUNKS_W; cx++) {
+        if (this.chunkMachineCount[cy * CHUNKS_W + cx] === 0) continue;
 
-        const x0 = tx * TILE_SIZE;
-        const y0 = ty * TILE_SIZE;
+        const tyStart = cy * tilesPerChunk;
+        const txStart = cx * tilesPerChunk;
 
-        switch (tile.type) {
-          case MachineType.CONVEYOR: {
-            if ((this.tick & 1) !== 0) break;
-            const topY = y0 - 1;
-            if (topY < 0) break;
-            const startX = tile.dir === 1 ? x0 + TILE_SIZE - 1 : x0;
-            const endX = tile.dir === 1 ? x0 - 1 : x0 + TILE_SIZE;
-            const stepX = tile.dir === 1 ? -1 : 1;
-            for (let x = startX; x !== endX; x += stepX) {
-              const i = topY * GRID_W + x;
-              const mat = this.cells[i] as Material;
-              if (isSolidMovable(mat)) {
-                const nx = x + tile.dir;
-                if (this.inBounds(nx, topY) && !this.isSolidBlocked(nx, topY)) {
-                  const ni = topY * GRID_W + nx;
-                  if (this.cells[ni] === Material.EMPTY || this.cells[ni] === Material.WATER) {
-                    const tmp = this.cells[ni];
-                    this.cells[ni] = mat;
-                    this.cells[i] = tmp;
-                    tile.activeTick = this.tick;
+        for (let ty = tyStart; ty < tyStart + tilesPerChunk; ty++) {
+          for (let tx = txStart; tx < txStart + tilesPerChunk; tx++) {
+            const tile = this.machines[ty * TILES_W + tx];
+            if (tile.type === MachineType.NONE) continue;
+
+            const x0 = tx * TILE_SIZE;
+            const y0 = ty * TILE_SIZE;
+
+            switch (tile.type) {
+              case MachineType.CONVEYOR: {
+                if ((this.tick & 1) !== 0) break;
+                const topY = y0 - 1;
+                if (topY < 0) break;
+                const startX = tile.dir === 1 ? x0 + TILE_SIZE - 1 : x0;
+                const endX = tile.dir === 1 ? x0 - 1 : x0 + TILE_SIZE;
+                const stepX = tile.dir === 1 ? -1 : 1;
+                for (let x = startX; x !== endX; x += stepX) {
+                  const i = topY * GRID_W + x;
+                  const mat = this.cells[i] as Material;
+                  if (isSolidMovable(mat)) {
+                    const nx = x + tile.dir;
+                    if (this.inBounds(nx, topY) && !this.isSolidBlocked(nx, topY)) {
+                      const ni = topY * GRID_W + nx;
+                      if (this.cells[ni] === Material.EMPTY || this.cells[ni] === Material.WATER) {
+                        const tmp = this.cells[ni];
+                        this.cells[ni] = mat;
+                        this.cells[i] = tmp;
+                        tile.activeTick = this.tick;
+                        this.wakeChunkAtPixel(nx, topY);
+                      }
+                    }
                   }
                 }
+                break;
               }
-            }
-            break;
-          }
 
-          case MachineType.SHAKER: {
-            const topY = y0 - 1;
-            const botY = y0 + TILE_SIZE;
-            if (topY < 0) break;
+              case MachineType.SHAKER: {
+                const topY = y0 - 1;
+                const botY = y0 + TILE_SIZE;
+                if (topY < 0) break;
 
-            // Side output coordinates along diagonal
-            const outX = tile.dir === 1 ? x0 + TILE_SIZE : x0 - 1;
-            let openOutY = -1;
-            for (const candY of [y0 - 1, y0, y0 + 1]) {
-              if (this.inBounds(outX, candY) && !this.isSolidBlocked(outX, candY)) {
-                const om = this.cells[candY * GRID_W + outX] as Material;
-                if (om === Material.EMPTY || om === Material.WATER) {
-                  openOutY = candY;
-                  break;
-                }
-              }
-            }
-            tile.clogged = openOutY === -1;
-
-            for (let dx = 0; dx < TILE_SIZE; dx++) {
-              const x = x0 + dx;
-              const ti = topY * GRID_W + x;
-              const mat = this.cells[ti] as Material;
-              if (mat === Material.EMPTY) continue;
-
-              // Gold falls straight through the grate
-              if (mat === Material.GOLD) {
-                if (this.inBounds(x, botY) && !this.isSolidBlocked(x, botY)) {
-                  const bi = botY * GRID_W + x;
-                  if (this.cells[bi] === Material.EMPTY || this.cells[bi] === Material.WATER) {
-                    const tmp = this.cells[bi];
-                    this.cells[bi] = Material.GOLD;
-                    this.cells[ti] = tmp;
-                    tile.activeTick = this.tick;
+                const outX = tile.dir === 1 ? x0 + TILE_SIZE : x0 - 1;
+                let openOutY = -1;
+                for (const candY of [y0 - 1, y0, y0 + 1]) {
+                  if (this.inBounds(outX, candY) && !this.isSolidBlocked(outX, candY)) {
+                    const om = this.cells[candY * GRID_W + outX] as Material;
+                    if (om === Material.EMPTY || om === Material.WATER) {
+                      openOutY = candY;
+                      break;
+                    }
                   }
                 }
-                continue;
-              }
+                tile.clogged = openOutY === -1;
 
-              // Wet Sand / Wet Seed separation
-              if (mat === Material.WET_SAND || mat === Material.WET_SEED) {
-                if (tile.clogged) continue; // Clogged until side output cleared!
-                const goldChance = mat === Material.WET_SEED ? 0.4 : 0.25;
-                if (this.rand() < goldChance) {
-                  // Needs space below for Gold AND side for Residue
-                  if (this.inBounds(x, botY) && !this.isSolidBlocked(x, botY)) {
-                    const bi = botY * GRID_W + x;
-                    if (this.cells[bi] === Material.EMPTY || this.cells[bi] === Material.WATER) {
-                      this.cells[bi] = Material.GOLD;
+                for (let dx = 0; dx < TILE_SIZE; dx++) {
+                  const x = x0 + dx;
+                  const ti = topY * GRID_W + x;
+                  const mat = this.cells[ti] as Material;
+                  if (mat === Material.EMPTY) continue;
+
+                  if (mat === Material.GOLD) {
+                    if (this.inBounds(x, botY) && !this.isSolidBlocked(x, botY)) {
+                      const bi = botY * GRID_W + x;
+                      if (this.cells[bi] === Material.EMPTY || this.cells[bi] === Material.WATER) {
+                        const tmp = this.cells[bi];
+                        this.cells[bi] = Material.GOLD;
+                        this.cells[ti] = tmp;
+                        tile.activeTick = this.tick;
+                        this.wakeChunkAtPixel(x, botY);
+                      }
+                    }
+                    continue;
+                  }
+
+                  if (mat === Material.WET_SAND || mat === Material.WET_SEED) {
+                    if (tile.clogged) continue;
+                    const goldChance = mat === Material.WET_SEED ? 0.4 : 0.25;
+                    if (this.rand() < goldChance) {
+                      if (this.inBounds(x, botY) && !this.isSolidBlocked(x, botY)) {
+                        const bi = botY * GRID_W + x;
+                        if (this.cells[bi] === Material.EMPTY || this.cells[bi] === Material.WATER) {
+                          this.cells[bi] = Material.GOLD;
+                          this.cells[ti] = Material.EMPTY;
+                          this.cells[openOutY * GRID_W + outX] = Material.RESIDUE;
+                          tile.activeTick = this.tick;
+                          this.wakeChunkAtPixel(x, botY);
+                          this.wakeChunkAtPixel(outX, openOutY);
+                          this.callbacks.onReaction?.('shaker');
+                          openOutY = -1;
+                          for (const candY of [y0 - 1, y0, y0 + 1]) {
+                            if (this.inBounds(outX, candY) && !this.isSolidBlocked(outX, candY)) {
+                              const om = this.cells[candY * GRID_W + outX] as Material;
+                              if (om === Material.EMPTY || om === Material.WATER) {
+                                openOutY = candY;
+                                break;
+                              }
+                            }
+                          }
+                          tile.clogged = openOutY === -1;
+                        }
+                      }
+                    } else {
                       this.cells[ti] = Material.EMPTY;
                       this.cells[openOutY * GRID_W + outX] = Material.RESIDUE;
                       tile.activeTick = this.tick;
+                      this.wakeChunkAtPixel(outX, openOutY);
                       this.callbacks.onReaction?.('shaker');
-                      // Re-check openOutY for next dx
                       openOutY = -1;
                       for (const candY of [y0 - 1, y0, y0 + 1]) {
                         if (this.inBounds(outX, candY) && !this.isSolidBlocked(outX, candY)) {
@@ -635,113 +760,70 @@ export class SandEngine {
                       }
                       tile.clogged = openOutY === -1;
                     }
+                    continue;
                   }
-                } else {
-                  this.cells[ti] = Material.EMPTY;
-                  this.cells[openOutY * GRID_W + outX] = Material.RESIDUE;
-                  tile.activeTick = this.tick;
-                  this.callbacks.onReaction?.('shaker');
-                  openOutY = -1;
-                  for (const candY of [y0 - 1, y0, y0 + 1]) {
-                    if (this.inBounds(outX, candY) && !this.isSolidBlocked(outX, candY)) {
-                      const om = this.cells[candY * GRID_W + outX] as Material;
-                      if (om === Material.EMPTY || om === Material.WATER) {
-                        openOutY = candY;
-                        break;
-                      }
+
+                  if (isSolidMovable(mat) && openOutY !== -1) {
+                    this.cells[ti] = Material.EMPTY;
+                    this.cells[openOutY * GRID_W + outX] = mat;
+                    tile.activeTick = this.tick;
+                    this.wakeChunkAtPixel(outX, openOutY);
+                    openOutY = -1;
+                  }
+                }
+                break;
+              }
+
+              case MachineType.COLLECTOR: {
+                let isGrounded = ty === TILES_H - 1;
+                if (!isGrounded) {
+                  const belowY = y0 + TILE_SIZE;
+                  for (let dx = 0; dx < TILE_SIZE; dx++) {
+                    if (this.isSolidBlocked(x0 + dx, belowY)) {
+                      isGrounded = true;
+                      break;
                     }
                   }
-                  tile.clogged = openOutY === -1;
                 }
-                continue;
+                tile.grounded = isGrounded;
+                if (!isGrounded) break;
+
+                for (let dx = 0; dx < TILE_SIZE; dx++) {
+                  const x = x0 + dx;
+                  const topY = y0 - 1;
+                  if (topY >= 0 && this.cells[topY * GRID_W + x] === Material.GOLD) {
+                    this.cells[topY * GRID_W + x] = Material.EMPTY;
+                    tile.activeTick = this.tick;
+                    this.callbacks.onGoldCollected?.(x, topY);
+                  }
+                }
+                for (let dy = 0; dy < TILE_SIZE; dy++) {
+                  const y = y0 + dy;
+                  for (const sx of [x0 - 1, x0 + TILE_SIZE]) {
+                    if (this.inBounds(sx, y) && this.cells[y * GRID_W + sx] === Material.GOLD) {
+                      this.cells[y * GRID_W + sx] = Material.EMPTY;
+                      tile.activeTick = this.tick;
+                      this.callbacks.onGoldCollected?.(sx, y);
+                    }
+                  }
+                }
+                break;
               }
 
-              // Other powders (Residue, Sand, Dirt) get kicked off sideways
-              if (isSolidMovable(mat) && openOutY !== -1) {
-                this.cells[ti] = Material.EMPTY;
-                this.cells[openOutY * GRID_W + outX] = mat;
-                tile.activeTick = this.tick;
-                openOutY = -1;
-              }
-            }
-            break;
-          }
-
-          case MachineType.COLLECTOR: {
-            // Check grounded
-            let isGrounded = ty === TILES_H - 1;
-            if (!isGrounded) {
-              const belowY = y0 + TILE_SIZE;
-              for (let dx = 0; dx < TILE_SIZE; dx++) {
-                if (this.isSolidBlocked(x0 + dx, belowY)) {
-                  isGrounded = true;
-                  break;
-                }
-              }
-            }
-            tile.grounded = isGrounded;
-            if (!isGrounded) break;
-
-            // Absorb GOLD touching top or sides of collector
-            for (let dx = 0; dx < TILE_SIZE; dx++) {
-              const x = x0 + dx;
-              const topY = y0 - 1;
-              if (topY >= 0 && this.cells[topY * GRID_W + x] === Material.GOLD) {
-                this.cells[topY * GRID_W + x] = Material.EMPTY;
-                tile.activeTick = this.tick;
-                this.callbacks.onGoldCollected?.(x, topY);
-              }
-            }
-            for (let dy = 0; dy < TILE_SIZE; dy++) {
-              const y = y0 + dy;
-              for (const sx of [x0 - 1, x0 + TILE_SIZE]) {
-                if (this.inBounds(sx, y) && this.cells[y * GRID_W + sx] === Material.GOLD) {
-                  this.cells[y * GRID_W + sx] = Material.EMPTY;
-                  tile.activeTick = this.tick;
-                  this.callbacks.onGoldCollected?.(sx, y);
-                }
-              }
-            }
-            break;
-          }
-
-          case MachineType.LAUNCHER: {
-            if (this.tick % 3 !== 0 || this.projectiles.length >= 256) break;
-            let launched = false;
-            // Scan top and sides for a movable powder
-            for (let dx = 0; dx < TILE_SIZE && !launched; dx++) {
-              const x = x0 + dx;
-              const y = y0 - 1;
-              if (y >= 0) {
-                const i = y * GRID_W + x;
-                const mat = this.cells[i] as Material;
-                if (isSolidMovable(mat)) {
-                  this.cells[i] = Material.EMPTY;
-                  this.projectiles.push({
-                    x: x + 0.5,
-                    y: y - 0.5,
-                    vx: tile.dir * (1.35 + this.rand() * 0.4),
-                    vy: -(2.35 + this.rand() * 0.45),
-                    mat,
-                    noise: this.noise[i],
-                  });
-                  tile.activeTick = this.tick;
-                  launched = true;
-                }
-              }
-            }
-            if (!launched) {
-              for (let dy = 0; dy < TILE_SIZE && !launched; dy++) {
-                const y = y0 + dy;
-                for (const sx of [x0 - 1, x0 + TILE_SIZE]) {
-                  if (this.inBounds(sx, y)) {
-                    const i = y * GRID_W + sx;
+              case MachineType.LAUNCHER: {
+                if (this.tick % 3 !== 0 || this.projectiles.length >= 256) break;
+                let launched = false;
+                for (let dx = 0; dx < TILE_SIZE && !launched; dx++) {
+                  const x = x0 + dx;
+                  const y = y0 - 1;
+                  if (y >= 0) {
+                    const i = y * GRID_W + x;
                     const mat = this.cells[i] as Material;
                     if (isSolidMovable(mat)) {
                       this.cells[i] = Material.EMPTY;
                       this.projectiles.push({
-                        x: x0 + TILE_SIZE / 2,
-                        y: y0 - 1,
+                        x: x + 0.5,
+                        y: y - 0.5,
                         vx: tile.dir * (1.35 + this.rand() * 0.4),
                         vy: -(2.35 + this.rand() * 0.45),
                         mat,
@@ -749,102 +831,130 @@ export class SandEngine {
                       });
                       tile.activeTick = this.tick;
                       launched = true;
-                      break;
                     }
                   }
                 }
-              }
-            }
-            break;
-          }
-
-          case MachineType.FILTER: {
-            const topY = y0 - 1;
-            const botY = y0 + TILE_SIZE;
-            if (topY < 0 || botY >= GRID_H) break;
-            for (let dx = 0; dx < TILE_SIZE; dx++) {
-              const x = x0 + dx;
-              const ti = topY * GRID_W + x;
-              const mat = this.cells[ti] as Material;
-              if (mat === Material.EMPTY || MATERIALS[mat].state === MaterialState.STATIC) continue;
-              const passes =
-                tile.filterMode === 'ALLOW'
-                  ? mat === tile.filterMaterial
-                  : mat !== tile.filterMaterial;
-              if (passes && !this.isSolidBlocked(x, botY)) {
-                const bi = botY * GRID_W + x;
-                if (this.cells[bi] === Material.EMPTY) {
-                  this.cells[bi] = mat;
-                  this.cells[ti] = Material.EMPTY;
-                  tile.activeTick = this.tick;
+                if (!launched) {
+                  for (let dy = 0; dy < TILE_SIZE && !launched; dy++) {
+                    const y = y0 + dy;
+                    for (const sx of [x0 - 1, x0 + TILE_SIZE]) {
+                      if (this.inBounds(sx, y)) {
+                        const i = y * GRID_W + sx;
+                        const mat = this.cells[i] as Material;
+                        if (isSolidMovable(mat)) {
+                          this.cells[i] = Material.EMPTY;
+                          this.projectiles.push({
+                            x: x0 + TILE_SIZE / 2,
+                            y: y0 - 1,
+                            vx: tile.dir * (1.35 + this.rand() * 0.4),
+                            vy: -(2.35 + this.rand() * 0.45),
+                            mat,
+                            noise: this.noise[i],
+                          });
+                          tile.activeTick = this.tick;
+                          launched = true;
+                          break;
+                        }
+                      }
+                    }
+                  }
                 }
+                break;
               }
-            }
-            break;
-          }
 
-          case MachineType.PUMP: {
-            pumps.push({ tx, ty });
-            break;
-          }
-
-          case MachineType.BURNER: {
-            if (this.tick % 4 !== 0) break;
-            const topY = y0 - 1;
-            if (topY < 0) break;
-            const dx = this.randInt(TILE_SIZE);
-            const x = x0 + dx;
-            const ti = topY * GRID_W + x;
-            if (this.cells[ti] === Material.EMPTY) {
-              this.cells[ti] = Material.FIRE;
-              this.life[ti] = 18 + this.randInt(16);
-              tile.activeTick = this.tick;
-            }
-            break;
-          }
-
-          case MachineType.KINETIC_PRESS: {
-            const topY = y0 - 1;
-            const botY = y0 + TILE_SIZE;
-            if (topY < 0 || botY >= GRID_H) break;
-            for (let dx = 0; dx < TILE_SIZE; dx++) {
-              const x = x0 + dx;
-              const ti = topY * GRID_W + x;
-              if (this.cells[ti] === Material.BURNT_RESIDUE) {
-                const x2 = dx + 1 < TILE_SIZE ? x + 1 : x - 1;
-                if (
-                  !this.isSolidBlocked(x, botY) &&
-                  !this.isSolidBlocked(x2, botY) &&
-                  (this.cells[botY * GRID_W + x] === Material.EMPTY || this.cells[botY * GRID_W + x] === Material.WATER) &&
-                  (this.cells[botY * GRID_W + x2] === Material.EMPTY || this.cells[botY * GRID_W + x2] === Material.WATER)
-                ) {
-                  this.cells[ti] = Material.EMPTY;
-                  this.cells[botY * GRID_W + x] = Material.GOLD;
-                  this.cells[botY * GRID_W + x2] = Material.SEED;
-                  tile.activeTick = this.tick;
-                  this.callbacks.onReaction?.('press');
+              case MachineType.FILTER: {
+                const topY = y0 - 1;
+                const botY = y0 + TILE_SIZE;
+                if (topY < 0 || botY >= GRID_H) break;
+                for (let dx = 0; dx < TILE_SIZE; dx++) {
+                  const x = x0 + dx;
+                  const ti = topY * GRID_W + x;
+                  const mat = this.cells[ti] as Material;
+                  if (mat === Material.EMPTY || MATERIALS[mat].state === MaterialState.STATIC) continue;
+                  const passes =
+                    tile.filterMode === 'ALLOW'
+                      ? mat === tile.filterMaterial
+                      : mat !== tile.filterMaterial;
+                  if (passes && !this.isSolidBlocked(x, botY)) {
+                    const bi = botY * GRID_W + x;
+                    if (this.cells[bi] === Material.EMPTY) {
+                      this.cells[bi] = mat;
+                      this.cells[ti] = Material.EMPTY;
+                      tile.activeTick = this.tick;
+                      this.wakeChunkAtPixel(x, botY);
+                    }
+                  }
                 }
+                break;
+              }
+
+              case MachineType.PUMP: {
+                pumps.push({ tx, ty });
+                break;
+              }
+
+              case MachineType.BURNER: {
+                if (this.tick % 4 !== 0) break;
+                const topY = y0 - 1;
+                if (topY < 0) break;
+                const dx = this.randInt(TILE_SIZE);
+                const x = x0 + dx;
+                const ti = topY * GRID_W + x;
+                if (this.cells[ti] === Material.EMPTY) {
+                  this.cells[ti] = Material.FIRE;
+                  this.life[ti] = 18 + this.randInt(16);
+                  tile.activeTick = this.tick;
+                  this.wakeChunkAtPixel(x, topY);
+                }
+                break;
+              }
+
+              case MachineType.KINETIC_PRESS: {
+                const topY = y0 - 1;
+                const botY = y0 + TILE_SIZE;
+                if (topY < 0 || botY >= GRID_H) break;
+                for (let dx = 0; dx < TILE_SIZE; dx++) {
+                  const x = x0 + dx;
+                  const ti = topY * GRID_W + x;
+                  if (this.cells[ti] === Material.BURNT_RESIDUE) {
+                    const x2 = dx + 1 < TILE_SIZE ? x + 1 : x - 1;
+                    if (
+                      !this.isSolidBlocked(x, botY) &&
+                      !this.isSolidBlocked(x2, botY) &&
+                      (this.cells[botY * GRID_W + x] === Material.EMPTY || this.cells[botY * GRID_W + x] === Material.WATER) &&
+                      (this.cells[botY * GRID_W + x2] === Material.EMPTY || this.cells[botY * GRID_W + x2] === Material.WATER)
+                    ) {
+                      this.cells[ti] = Material.EMPTY;
+                      this.cells[botY * GRID_W + x] = Material.GOLD;
+                      this.cells[botY * GRID_W + x2] = Material.SEED;
+                      tile.activeTick = this.tick;
+                      this.wakeChunkAtPixel(x, botY);
+                      this.wakeChunkAtPixel(x2, botY);
+                      this.callbacks.onReaction?.('press');
+                    }
+                  }
+                }
+                break;
+              }
+
+              case MachineType.WATER_SOURCE: {
+                if (this.tick % 5 !== 0) break;
+                const botY = y0 + TILE_SIZE;
+                if (botY >= GRID_H) break;
+                const x = x0 + 1 + this.randInt(2);
+                if (!this.isSolidBlocked(x, botY) && this.cells[botY * GRID_W + x] === Material.EMPTY) {
+                  this.cells[botY * GRID_W + x] = Material.WATER;
+                  tile.activeTick = this.tick;
+                  this.wakeChunkAtPixel(x, botY);
+                }
+                break;
               }
             }
-            break;
-          }
-
-          case MachineType.WATER_SOURCE: {
-            if (this.tick % 5 !== 0) break;
-            const botY = y0 + TILE_SIZE;
-            if (botY >= GRID_H) break;
-            const x = x0 + 1 + this.randInt(2);
-            if (!this.isSolidBlocked(x, botY) && this.cells[botY * GRID_W + x] === Material.EMPTY) {
-              this.cells[botY * GRID_W + x] = Material.WATER;
-              tile.activeTick = this.tick;
-            }
-            break;
           }
         }
       }
     }
 
-    // Process Pump -> Pipe -> Liquid Vent network
     if (pumps.length > 0 && (this.tick & 1) === 0) {
       for (const pump of pumps) {
         this.processPump(pump.tx, pump.ty);
@@ -855,7 +965,6 @@ export class SandEngine {
   private processPump(ptx: number, pty: number): void {
     const px0 = ptx * TILE_SIZE;
     const py0 = pty * TILE_SIZE;
-    // Find a WATER pixel touching the pump
     let waterIdx = -1;
     for (let dy = -1; dy <= TILE_SIZE && waterIdx === -1; dy++) {
       for (let dx = -1; dx <= TILE_SIZE && waterIdx === -1; dx++) {
@@ -869,12 +978,11 @@ export class SandEngine {
     }
     if (waterIdx === -1) return;
 
-    // BFS through PIPE tiles to find a LIQUID_VENT with open output
-    const visited = new Uint8Array(TILES_W * TILES_H);
+    const visited = new Set<number>();
     const queue: number[] = [pty * TILES_W + ptx];
-    visited[pty * TILES_W + ptx] = 1;
+    visited.add(pty * TILES_W + ptx);
 
-    while (queue.length > 0) {
+    while (queue.length > 0 && visited.size < 400) {
       const curr = queue.shift()!;
       const cx = curr % TILES_W;
       const cy = (curr / TILES_W) | 0;
@@ -888,14 +996,13 @@ export class SandEngine {
       for (const [nx, ny] of neighbors) {
         if (nx < 0 || nx >= TILES_W || ny < 0 || ny >= TILES_H) continue;
         const ni = ny * TILES_W + nx;
-        if (visited[ni]) continue;
+        if (visited.has(ni)) continue;
         const nt = this.machines[ni];
         if (nt.type === MachineType.PIPE) {
-          visited[ni] = 1;
+          visited.add(ni);
           queue.push(ni);
         } else if (nt.type === MachineType.LIQUID_VENT) {
-          visited[ni] = 1;
-          // Try to emit water below or beside vent
+          visited.add(ni);
           const vx0 = nx * TILE_SIZE;
           const vy0 = ny * TILE_SIZE;
           const botY = vy0 + TILE_SIZE;
@@ -906,6 +1013,7 @@ export class SandEngine {
               this.cells[botY * GRID_W + ox] = Material.WATER;
               this.machines[pty * TILES_W + ptx].activeTick = this.tick;
               nt.activeTick = this.tick;
+              this.wakeChunkAtPixel(ox, botY);
               return;
             }
           }
@@ -914,39 +1022,65 @@ export class SandEngine {
     }
   }
 
-  /** Render cellular automata pixels into this.pixels */
-  renderPixels(): void {
-    const len = GRID_W * GRID_H;
+  /** Render only the visible viewport [vx0..vx0+vw) x [vy0..vy0+vh) into outPixels */
+  renderViewport(vx0: number, vy0: number, vw: number, vh: number, outPixels: Uint32Array): void {
     const t = this.tick;
-    for (let i = 0; i < len; i++) {
-      const mat = this.cells[i] as Material;
-      this.pixels[i] = pixelColorFor(mat, this.noise[i], t);
-    }
+    const bg = packColor(10, 14, 20, 255);
 
-    // Draw airborne projectiles into pixel buffer
-    for (const p of this.projectiles) {
-      const gx = Math.floor(p.x);
-      const gy = Math.floor(p.y);
-      if (this.inBounds(gx, gy)) {
-        this.pixels[gy * GRID_W + gx] = pixelColorFor(p.mat, p.noise, t);
+    for (let y = 0; y < vh; y++) {
+      const gy = vy0 + y;
+      const rowOut = y * vw;
+      if (gy < 0 || gy >= GRID_H) {
+        outPixels.fill(bg, rowOut, rowOut + vw);
+        continue;
+      }
+      const rowGrid = gy * GRID_W;
+      for (let x = 0; x < vw; x++) {
+        const gx = vx0 + x;
+        if (gx < 0 || gx >= GRID_W) {
+          outPixels[rowOut + x] = bg;
+        } else {
+          const gi = rowGrid + gx;
+          outPixels[rowOut + x] = pixelColorFor(this.cells[gi] as Material, this.noise[gi], t);
+        }
       }
     }
 
-    // Subtle background pipe tint on empty cells
-    for (let ty = 0; ty < TILES_H; ty++) {
-      for (let tx = 0; tx < TILES_W; tx++) {
-        const m = this.machines[ty * TILES_W + tx];
-        if (m.type === MachineType.PIPE) {
-          const x0 = tx * TILE_SIZE;
-          const y0 = ty * TILE_SIZE;
-          for (let dy = 1; dy <= 2; dy++) {
-            for (let dx = 1; dx <= 2; dx++) {
-              const idx = (y0 + dy) * GRID_W + (x0 + dx);
-              if (this.cells[idx] === Material.EMPTY) {
-                this.pixels[idx] = packColor(24, 78, 102, 255);
-              }
-            }
-          }
+    // Airborne projectiles within viewport
+    for (const p of this.projectiles) {
+      const gx = Math.floor(p.x) - vx0;
+      const gy = Math.floor(p.y) - vy0;
+      if (gx >= 0 && gx < vw && gy >= 0 && gy < vh) {
+        outPixels[gy * vw + gx] = pixelColorFor(p.mat, p.noise, t);
+      }
+    }
+  }
+
+  rebuildMinimap(): void {
+    this.minimapScanRow = 0;
+    this.refreshMinimapRows(MINIMAP_H);
+  }
+
+  refreshMinimapRows(rowCount: number): void {
+    for (let r = 0; r < rowCount; r++) {
+      const my = this.minimapScanRow;
+      this.minimapScanRow = (this.minimapScanRow + 1) % MINIMAP_H;
+      const gy = my * MINIMAP_SCALE + 6;
+      const rowOut = my * MINIMAP_W;
+
+      for (let mx = 0; mx < MINIMAP_W; mx++) {
+        const gx = mx * MINIMAP_SCALE + 6;
+        // Sample center, or prioritize non-empty/gold/water
+        let mat = this.cells[gy * GRID_W + gx] as Material;
+        if (mat === Material.EMPTY) {
+          mat = this.cells[(gy - 3) * GRID_W + gx] as Material;
+        }
+        const mTile = this.machines[((gy / TILE_SIZE) | 0) * TILES_W + ((gx / TILE_SIZE) | 0)];
+        if (mTile && mTile.type !== MachineType.NONE) {
+          this.minimapPixels[rowOut + mx] = packColor(56, 189, 248, 255);
+        } else {
+          const c = MATERIALS[mat].color;
+          this.minimapPixels[rowOut + mx] = packColor(c[0], c[1], c[2], 255);
         }
       }
     }

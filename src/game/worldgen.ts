@@ -2,6 +2,9 @@ import { SandEngine } from '../simulation/engine';
 import { GRID_H, GRID_W, TILE_SIZE, TILES_H, TILES_W, createEmptyMachineTile } from '../simulation/machines';
 import { Material } from '../simulation/materials';
 
+export const SPAWN_X = 1140;
+export const SPAWN_Y = 175;
+
 function hashString(str: string): number {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < str.length; i++) {
@@ -22,7 +25,6 @@ export function parseSeed(seedInput: string | number): number {
   return hashString(trimmed);
 }
 
-/** 1D value noise for smooth terrain */
 function makeNoise1D(seed: number) {
   let s = seed >>> 0 || 1;
   const next = () => {
@@ -31,15 +33,15 @@ function makeNoise1D(seed: number) {
     s ^= s << 5;
     return (s >>> 0) / 4294967296;
   };
-  const table = new Float32Array(256);
-  for (let i = 0; i < 256; i++) table[i] = next();
+  const table = new Float32Array(512);
+  for (let i = 0; i < 512; i++) table[i] = next();
 
   return (x: number): number => {
     const xi = Math.floor(x);
     const xf = x - xi;
     const t = xf * xf * (3 - 2 * xf);
-    const a = table[((xi % 256) + 256) % 256];
-    const b = table[(((xi + 1) % 256) + 256) % 256];
+    const a = table[((xi % 512) + 512) % 512];
+    const b = table[(((xi + 1) % 512) + 512) % 512];
     return a + (b - a) * t;
   };
 }
@@ -49,6 +51,10 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   engine.cells.fill(Material.EMPTY);
   engine.life.fill(0);
   engine.projectiles = [];
+  engine.chunkActive.fill(0);
+  engine.chunkNext.fill(0);
+  engine.chunkMachineCount.fill(0);
+
   for (let i = 0; i < TILES_W * TILES_H; i++) {
     engine.machines[i] = createEmptyMachineTile();
   }
@@ -56,31 +62,48 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   const noiseA = makeNoise1D(seed);
   const noiseB = makeNoise1D(seed ^ 0x9e3779b9);
 
-  // 1. Base surface height profile across X
   const surfaceY = new Int32Array(GRID_W);
   const rockTopY = new Int32Array(GRID_W);
 
+  // 1. Surface terrain across 2400px width
   for (let x = 0; x < GRID_W; x++) {
-    const h1 = noiseA(x * 0.025) * 26;
-    const h2 = noiseB(x * 0.07) * 10;
-    let sy = Math.round(72 + h1 + h2);
+    const h1 = noiseA(x * 0.008) * 55;
+    const h2 = noiseB(x * 0.028) * 22;
+    let sy = Math.round(155 + h1 + h2);
 
-    // Carve a natural water basin around x = 195..255
-    if (x >= 188 && x <= 262) {
-      const dist = Math.abs(x - 225) / 37;
-      const basinDepth = Math.max(0, 1 - dist * dist) * 26;
-      sy = Math.round(86 + basinDepth);
+    // Flatten spawn plateau around SPAWN_X (1110..1170)
+    if (x >= 1090 && x <= 1175) {
+      const dist = Math.abs(x - 1135) / 45;
+      const blend = Math.max(0, 1 - dist * dist);
+      sy = Math.round(sy * (1 - blend) + 185 * blend);
     }
 
-    // Create an abundant sand hill on the left (x = 75..165)
-    if (x >= 75 && x <= 165) {
-      const dist = Math.abs(x - 120) / 45;
-      const hill = Math.max(0, 1 - dist * dist) * 24;
+    // Starter sand hill to the left of spawn (x = 970..1090)
+    if (x >= 970 && x <= 1090) {
+      const dist = Math.abs(x - 1030) / 60;
+      const hill = Math.max(0, 1 - dist * dist) * 38;
       sy = Math.round(sy - hill);
     }
 
-    surfaceY[x] = Math.max(36, Math.min(130, sy));
-    rockTopY[x] = Math.min(GRID_H - 12, surfaceY[x] + 28 + Math.round(noiseB(x * 0.04) * 12));
+    // Natural starter water basin right next to spawn (x = 1180..1295)
+    if (x >= 1180 && x <= 1295) {
+      const dist = Math.abs(x - 1238) / 58;
+      const basin = Math.max(0, 1 - dist * dist) * 34;
+      sy = Math.round(192 + basin);
+    }
+
+    // Two additional surface lakes across the huge world
+    if (x >= 360 && x <= 480) {
+      const dist = Math.abs(x - 420) / 60;
+      sy = Math.round(195 + Math.max(0, 1 - dist * dist) * 32);
+    }
+    if (x >= 1840 && x <= 1970) {
+      const dist = Math.abs(x - 1905) / 65;
+      sy = Math.round(195 + Math.max(0, 1 - dist * dist) * 36);
+    }
+
+    surfaceY[x] = Math.max(80, Math.min(280, sy));
+    rockTopY[x] = Math.min(GRID_H - 40, surfaceY[x] + 45 + Math.round(noiseB(x * 0.02) * 24));
   }
 
   // 2. Fill terrain layers
@@ -89,59 +112,68 @@ export function generateWorld(engine: SandEngine, seed: number): void {
     const ry = rockTopY[x];
 
     for (let y = sy; y < GRID_H; y++) {
-      if (y >= GRID_H - 3) {
-        engine.setCell(x, y, Material.BEDROCK);
+      if (y >= GRID_H - 5) {
+        engine.setCellQuiet(x, y, Material.BEDROCK);
       } else if (y >= ry) {
-        engine.setCell(x, y, Material.STONE);
-      } else if (y < sy + 10 + Math.round(noiseA(x * 0.15) * 8)) {
-        engine.setCell(x, y, Material.SAND);
+        engine.setCellQuiet(x, y, Material.STONE);
+      } else if (y < sy + 18 + Math.round(noiseA(x * 0.06) * 14)) {
+        engine.setCellQuiet(x, y, Material.SAND);
       } else {
-        engine.setCell(x, y, Material.DIRT);
+        engine.setCellQuiet(x, y, Material.DIRT);
       }
     }
   }
 
-  // 3. Carve natural surface water pool in the basin (x = 196..254)
-  const waterLevel = 92;
-  for (let x = 194; x <= 256; x++) {
-    // Ensure stone basin floor so water doesn't leak immediately
-    const basinFloor = Math.max(waterLevel + 14, surfaceY[x] + 2);
-    for (let y = waterLevel; y < basinFloor; y++) {
-      if (y < GRID_H - 4) {
-        engine.setCell(x, y, Material.WATER);
-      }
+  // 3. Fill surface water lakes lined with stone
+  fillWaterBasin(engine, surfaceY, 1185, 1290, 198);
+  fillWaterBasin(engine, surfaceY, 368, 472, 200);
+  fillWaterBasin(engine, surfaceY, 1848, 1962, 202);
+
+  // 4. Carve starter cavern underneath the main water pool
+  carveEllipse(engine, 1238, 325, 115, 42);
+  drawStoneShelf(engine, 1155, 315, 52, 6);
+  drawStoneShelf(engine, 1255, 335, 56, 6);
+  drawStoneShelf(engine, 1195, 355, 76, 6);
+
+  // 5. Carve dozens of underground caverns across the 2400x1344 world
+  const cavernCount = 64;
+  for (let c = 0; c < cavernCount; c++) {
+    const cx = 80 + engine.randInt(GRID_W - 160);
+    const cy = 340 + engine.randInt(GRID_H - 410);
+    const rx = 45 + engine.randInt(85);
+    const ry = 20 + engine.randInt(38);
+    carveEllipse(engine, cx, cy, rx, ry);
+
+    // Add stone shelves inside larger caverns
+    if (rx > 70) {
+      drawStoneShelf(engine, cx - Math.floor(rx * 0.45), cy + Math.floor(ry * 0.2), Math.floor(rx * 0.45), 5);
     }
-    // Line the basin bottom with stone so water stays pooled
-    for (let y = basinFloor; y < basinFloor + 5 && y < GRID_H - 3; y++) {
-      engine.setCell(x, y, Material.STONE);
+    // Occasional underground water pool
+    if (c % 5 === 0) {
+      const wy0 = cy + Math.floor(ry * 0.35);
+      for (let x = cx - Math.floor(rx * 0.5); x <= cx + Math.floor(rx * 0.5); x++) {
+        for (let y = wy0; y < cy + ry - 2; y++) {
+          if (engine.inBounds(x, y) && engine.getCell(x, y) === Material.EMPTY) {
+            engine.setCellQuiet(x, y, Material.WATER);
+          }
+        }
+      }
     }
   }
 
-  // 4. Carve underground stone shelves & caverns (gravity-friendly factory space!)
-  // Main starter cavern underneath the water pool (x = 165..285, y = 128..185)
-  carveEllipse(engine, 225, 158, 58, 22);
-  // Secondary cavern to the left (x = 65..145, y = 148..195)
-  carveEllipse(engine, 105, 168, 40, 18);
-  // Right cavern (x = 295..365, y = 138..190)
-  carveEllipse(engine, 330, 162, 34, 20);
-
-  // Add flat stone shelves inside the main cavern so players can place shakers & collectors
-  drawStoneShelf(engine, 176, 154, 32, 4);
-  drawStoneShelf(engine, 236, 168, 36, 4);
-  drawStoneShelf(engine, 196, 180, 48, 4);
-
-  // 5. Scatter small pockets of raw Sand & rare Gold flecks underground
-  for (let k = 0; k < 14; k++) {
-    const cx = 30 + engine.randInt(GRID_W - 60);
-    const cy = 120 + engine.randInt(GRID_H - 140);
-    const r = 3 + engine.randInt(4);
+  // 6. Scatter rich Sand pockets and Gold veins deep underground
+  for (let k = 0; k < 95; k++) {
+    const cx = 40 + engine.randInt(GRID_W - 80);
+    const cy = 280 + engine.randInt(GRID_H - 320);
+    const r = 4 + engine.randInt(8);
+    const isGold = k < 32;
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (dx * dx + dy * dy <= r * r) {
           const x = cx + dx;
           const y = cy + dy;
           if (engine.getCell(x, y) === Material.STONE) {
-            engine.setCell(x, y, k < 4 ? Material.GOLD : Material.SAND);
+            engine.setCellQuiet(x, y, isGold ? Material.GOLD : Material.SAND);
           }
         }
       }
@@ -151,8 +183,28 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   // Ensure tile-aligned bedrock at bottom
   const bottomTileY = (TILES_H - 1) * TILE_SIZE;
   for (let x = 0; x < GRID_W; x++) {
-    for (let y = bottomTileY + 2; y < GRID_H; y++) {
-      engine.setCell(x, y, Material.BEDROCK);
+    for (let y = bottomTileY; y < GRID_H; y++) {
+      engine.setCellQuiet(x, y, Material.BEDROCK);
+    }
+  }
+
+  engine.rebuildMinimap();
+}
+
+function fillWaterBasin(
+  engine: SandEngine,
+  surfaceY: Int32Array,
+  xStart: number,
+  xEnd: number,
+  waterLevel: number
+): void {
+  for (let x = xStart; x <= xEnd; x++) {
+    const basinFloor = Math.max(waterLevel + 16, surfaceY[x] + 2);
+    for (let y = waterLevel; y < basinFloor && y < GRID_H - 6; y++) {
+      engine.setCellQuiet(x, y, Material.WATER);
+    }
+    for (let y = basinFloor; y < basinFloor + 6 && y < GRID_H - 5; y++) {
+      engine.setCellQuiet(x, y, Material.STONE);
     }
   }
 }
@@ -163,10 +215,10 @@ function carveEllipse(engine: SandEngine, cx: number, cy: number, rx: number, ry
       if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1) {
         const x = cx + dx;
         const y = cy + dy;
-        if (engine.inBounds(x, y) && y < GRID_H - 5) {
+        if (engine.inBounds(x, y) && y < GRID_H - 8) {
           const m = engine.getCell(x, y);
           if (m === Material.STONE || m === Material.DIRT) {
-            engine.setCell(x, y, Material.EMPTY);
+            engine.setCellQuiet(x, y, Material.EMPTY);
           }
         }
       }
@@ -177,8 +229,8 @@ function carveEllipse(engine: SandEngine, cx: number, cy: number, rx: number, ry
 function drawStoneShelf(engine: SandEngine, x0: number, y0: number, w: number, h: number): void {
   for (let y = y0; y < y0 + h; y++) {
     for (let x = x0; x < x0 + w; x++) {
-      if (engine.inBounds(x, y) && y < GRID_H - 4) {
-        engine.setCell(x, y, Material.STONE);
+      if (engine.inBounds(x, y) && y < GRID_H - 6) {
+        engine.setCellQuiet(x, y, Material.STONE);
       }
     }
   }
