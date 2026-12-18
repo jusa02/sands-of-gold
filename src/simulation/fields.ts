@@ -137,24 +137,18 @@ export class AirFields {
         this.sealedMask[ti] = blocked ? 1 : 0;
 
         // Apply active machine pressure/heat injections
-        if (m.type === MachineType.BLOWER && !blocked) {
-          const inX = tx - m.dir;
+        if (m.type === MachineType.BLOWER) {
           const outX = tx + m.dir;
-          const backP = this.pressureGrid[ty * TILES_W + outX] ?? 0;
-          // Backpressure reduces throughput slightly
-          const gain = Math.max(0.4, 3.2 - backP * 0.012);
           const outIdx = ty * TILES_W + outX;
+          const backP = this.pressureGrid[outIdx] ?? 0;
+          const gain = Math.max(0.8, 6.5 - backP * 0.015);
           if (!this.sealedMask[outIdx]) {
             this.pressureGrid[outIdx] = Math.min(240, this.pressureGrid[outIdx] + gain);
-            // Hot-air blower heats compressed air!
-            this.airTempGrid[outIdx] = Math.min(260, this.airTempGrid[outIdx] + (210 - this.airTempGrid[outIdx]) * 0.14);
-            this.airVelX[ti] = m.dir * 2.2;
+            this.airTempGrid[outIdx] = Math.min(280, this.airTempGrid[outIdx] + (240 - this.airTempGrid[outIdx]) * 0.25);
+            this.airVelX[ti] = m.dir * 2.6;
           }
-          // Draw slightly from intake
-          const inIdx = ty * TILES_W + inX;
-          if (!this.sealedMask[inIdx]) {
-            this.pressureGrid[inIdx] = Math.max(-35, this.pressureGrid[inIdx] - gain * 0.35);
-          }
+          // Block reverse pressure bleed through the blower housing
+          this.sealedMask[ti] = 1;
         } else if (m.type === MachineType.BURNER) {
           this.airTempGrid[ti] = Math.min(480, this.airTempGrid[ti] + (420 - this.airTempGrid[ti]) * 0.18);
           this.cellTempGrid[ti] = Math.min(480, this.cellTempGrid[ti] + (420 - this.cellTempGrid[ti]) * 0.15);
