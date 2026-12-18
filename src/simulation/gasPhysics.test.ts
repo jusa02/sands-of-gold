@@ -212,3 +212,58 @@ test('8. Removing hot ceiling above 150C room rises without dropping to -45C or 
   const avgDiff = Math.abs(finalOpenSum - initialOpenSum) / openCount;
   assert.ok(avgDiff < 2.0, `Total heat should be conserved within tolerance (avgDiff=${avgDiff}C)`);
 });
+
+import {
+  createGasColumnCell,
+  MAX_PRESSURE_BAR,
+  MAX_PRESSURE_KPA,
+  stepColumnFloorVenting,
+  updateGasState,
+} from './gasPhysics.ts';
+
+test('9. Floor venting: overpressurized room with ceiling steam vents downward through floor opening', () => {
+  // 3-cell vertical column at 5.0 bar, 140°C: steam at ceiling (index 0), air below (1, 2)
+  const cells = [
+    createGasColumnCell(5, 140, 5.0, 0.9), // ceiling: 90% steam
+    createGasColumnCell(5, 140, 5.0, 0.0), // middle: air
+    createGasColumnCell(5, 140, 5.0, 0.0), // floor: air
+  ];
+  const ambient = createGasSpace(10000, 20, 1.0);
+  const initialTotalSteam = cells.reduce((s, c) => s + c.steamMoles, 0);
+
+  for (let i = 0; i < 600; i++) {
+    stepColumnFloorVenting(cells, ambient, 0.35, 1 / 60);
+    for (const c of cells) {
+      assert.ok(Number.isFinite(c.gas.pressureBar) && Number.isFinite(c.steamMoles));
+    }
+  }
+
+  const finalTotalSteam = cells.reduce((s, c) => s + c.steamMoles, 0);
+  assert.ok(
+    finalTotalSteam < initialTotalSteam * 0.5,
+    `Ceiling steam must vent through floor opening (initial=${initialTotalSteam.toFixed(1)}, final=${finalTotalSteam.toFixed(1)})`
+  );
+  assert.ok(
+    cells[0].gas.pressureBar < 1.5,
+    `Room pressure should trend toward ambient 1.0 bar (got ${cells[0].gas.pressureBar.toFixed(2)} bar)`
+  );
+});
+
+test('10. 5000 kPa ceiling: sealed vessel reaches and holds 5000 kPa (50 bar) without 200 kPa cap or NaN', () => {
+  assert.equal(MAX_PRESSURE_KPA, 5000);
+  assert.equal(MAX_PRESSURE_BAR, 50.0);
+
+  const vessel = createGasSpace(10, 200, 50.0);
+  updateGasState(vessel);
+  assert.ok(
+    Math.abs(vessel.pressureBar - 50.0) < 0.05,
+    `Vessel should hold 50 bar / 5000 kPa (got ${vessel.pressureBar} bar)`
+  );
+  assert.ok(Number.isFinite(vessel.densityKgM3) && vessel.densityKgM3 > 20);
+
+  // Injecting extra moles clamps cleanly at 50 bar without NaN or oscillation
+  vessel.moles *= 1.5;
+  updateGasState(vessel);
+  assert.equal(vessel.pressureBar, 50.0);
+  assert.ok(Number.isFinite(vessel.densityKgM3));
+});

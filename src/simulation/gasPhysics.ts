@@ -10,6 +10,9 @@ export const MOLAR_MASS_AIR = 0.02897; // kg/mol
 /** Reference moles per m³ at 1 bar, 20 °C: P*V / (R*T) = 100000 / (8.31446 * 293.15) */
 export const MOLES_PER_M3_BASE = 41.035;
 export const DEFAULT_AIR_COOLING_DAMPING = 1.5;
+export const MAX_PRESSURE_BAR = 50.0;
+export const MAX_PRESSURE_KPA = 5000;
+export const MAX_PRESSURE_PA = 5_000_000;
 
 export function stepAirCooling(
   tempC: number,
@@ -81,8 +84,10 @@ export function updateGasState(space: GasSpace): GasSpace {
   space.moles = Math.max(1e-9, space.moles);
 
   const baseMoles = space.volume * MOLES_PER_M3_BASE;
-  space.pressureBar = P_BASE_BAR * (space.moles / baseMoles) * (space.temperatureK / T_BASE_K);
-  space.densityKgM3 = RHO_BASE * (space.pressureBar / P_BASE_BAR) * (T_BASE_K / space.temperatureK);
+  const rawP = P_BASE_BAR * (space.moles / baseMoles) * (space.temperatureK / T_BASE_K);
+  space.pressureBar = Number.isFinite(rawP) ? Math.max(0.01, Math.min(MAX_PRESSURE_BAR, rawP)) : P_BASE_BAR;
+  const rawRho = RHO_BASE * (space.pressureBar / P_BASE_BAR) * (T_BASE_K / space.temperatureK);
+  space.densityKgM3 = Number.isFinite(rawRho) ? Math.max(1e-4, rawRho) : RHO_BASE;
   return space;
 }
 
@@ -339,5 +344,109 @@ export function step2DBuoyancyGrid(
     if (!Number.isFinite(t)) t = ambientC;
     if (t < -272.15) t = -272.15;
     tempGrid[i] = t;
+  }
+}
+
+export interface GasColumnCell {
+  gas: GasSpace;
+  steamMoles: number;
+  airMoles: number;
+  condensedLiquidMassKg: number;
+}
+
+export function createGasColumnCell(
+  volumeM3: number,
+  tempC: number,
+  pressureBar: number,
+  steamFraction: number
+): GasColumnCell {
+  const gas = createGasSpace(volumeM3, tempC, pressureBar);
+  const f = Math.max(0, Math.min(1, steamFraction));
+  return {
+    gas,
+    steamMoles: gas.moles * f,
+    airMoles: gas.moles * (1 - f),
+    condensedLiquidMassKg: 0,
+  };
+}
+
+/**
+ * Simulates a vertical column of gas cells (index 0 = ceiling, index n-1 = floor)
+ * with a floor opening to ambientSpace.
+ * - Under strong overpressure (deltaP > 0.005 bar), floor venting induces downward
+ *   bulk advection & turbulent mixing so ceiling steam descends and evacuates.
+ * - Near equilibrium, buoyancy keeps lighter steam stratified at the ceiling.
+ * - Preserves condensation if steam cools below 373.15 K (100 °C).
+ */
+export function stepColumnFloorVenting(
+  cells: GasColumnCell[],
+  ambientSpace: GasSpace,
+  floorOpeningAreaM2: number,
+  dt: number
+): void {
+  if (cells.length === 0 || dt <= 0) return;
+  const n = cells.length;
+
+  // 1. Floor cell vents to ambient
+  const floor = cells[n - 1];
+  const preFloorMoles = Math.max(1e-9, floor.gas.moles);
+  const preSteamFrac = Math.max(0, Math.min(1, floor.steamMoles / preFloorMoles));
+  stepGasConnection(floor.gas, ambientSpace, floorOpeningAreaM2, dt);
+  const ventedMoles = Math.max(0, preFloorMoles - floor.gas.moles);
+  floor.steamMoles = Math.max(0, floor.steamMoles - ventedMoles * preSteamFrac);
+  floor.airMoles = Math.max(0, floor.gas.moles - floor.steamMoles);
+
+  // 2. Vertical bulk advection & buoyancy between adjacent cells (top -> bottom)
+  for (let i = 0; i < n - 1; i++) {
+    const upper = cells[i];
+    const lower = cells[i + 1];
+    const deltaP = upper.gas.pressureBar - lower.gas.pressureBar;
+
+    if (deltaP > 0.002) {
+      // Pressure-driven bulk advection pulls upper gas (including ceiling steam) downward
+      const preUpperMoles = Math.max(1e-9, upper.gas.moles);
+      const upperSteamFrac = Math.max(0, Math.min(1, upper.steamMoles / preUpperMoles));
+      const flow = stepGasConnection(upper.gas, lower.gas, Math.max(0.1, floorOpeningAreaM2), dt);
+      const movedMoles = Math.max(0, preUpperMoles - upper.gas.moles);
+      const movedSteam = movedMoles * upperSteamFrac;
+      upper.steamMoles = Math.max(0, upper.steamMoles - movedSteam);
+      upper.airMoles = Math.max(0, upper.gas.moles - upper.steamMoles);
+      lower.steamMoles += movedSteam;
+      lower.airMoles = Math.max(0, lower.gas.moles - lower.steamMoles);
+
+      // Turbulent/convective mixing proportional to bulk flow velocity
+      if (flow.flowVelocity > 2.0 && upper.steamMoles > 1e-6) {
+        const mixRate = Math.min(0.25, flow.flowVelocity * 0.004) * Math.min(1, dt * 10);
+        const mixSteam = upper.steamMoles * mixRate;
+        const mixAir = Math.min(lower.airMoles, mixSteam);
+        upper.steamMoles -= mixSteam;
+        upper.airMoles += mixAir;
+        lower.steamMoles += mixSteam;
+        lower.airMoles -= mixAir;
+        upper.gas.moles = Math.max(1e-9, upper.steamMoles + upper.airMoles);
+        lower.gas.moles = Math.max(1e-9, lower.steamMoles + lower.airMoles);
+        updateGasState(upper.gas);
+        updateGasState(lower.gas);
+      }
+    } else if (Math.abs(deltaP) <= 0.002 && lower.steamMoles > 1e-6 && upper.airMoles > 1e-6) {
+      // Near equilibrium: buoyancy stratifies lighter steam upward
+      const buoyExchange = Math.min(lower.steamMoles, upper.airMoles) * Math.min(0.2, 0.5 * dt);
+      lower.steamMoles -= buoyExchange;
+      lower.airMoles += buoyExchange;
+      upper.steamMoles += buoyExchange;
+      upper.airMoles -= buoyExchange;
+    }
+  }
+
+  // 3. Condensation check if steam cools below 373.15 K
+  for (const cell of cells) {
+    if (cell.gas.temperatureK < 373.15 && cell.steamMoles > 1e-6) {
+      const condenseFrac = Math.min(0.5, (373.15 - cell.gas.temperatureK) * 0.02 * dt);
+      const condensedMoles = cell.steamMoles * condenseFrac;
+      cell.steamMoles = Math.max(0, cell.steamMoles - condensedMoles);
+      cell.condensedLiquidMassKg += condensedMoles * 0.018;
+      cell.gas.moles = Math.max(1e-9, cell.steamMoles + cell.airMoles);
+      updateGasState(cell.gas);
+    }
   }
 }

@@ -13,7 +13,7 @@ import { Material, MaterialState, MATERIALS } from './materials';
 export { DEFAULT_AIR_COOLING_DAMPING };
 
 export class AirFields {
-  /** Relative air pressure in kPa (-50 to +250, 0 = 1.0 bar ambient) */
+  /** Relative air pressure in kPa (-50 to +5000, 0 = 1.0 bar ambient) */
   pressureGrid: Float32Array;
   pressureNext: Float32Array;
   /** Relative gas moles (n / n_base, 1.0 = normal 1 bar @ 20°C) */
@@ -145,7 +145,7 @@ export class AirFields {
     if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return;
     const i = ty * TILES_W + tx;
     this.airTempGrid[i] = Math.max(-45, Math.min(600, this.airTempGrid[i] + deltaTemp));
-    this.pressureGrid[i] = Math.max(-50, Math.min(250, this.pressureGrid[i] + deltaPressure));
+    this.pressureGrid[i] = Math.max(-50, Math.min(5000, this.pressureGrid[i] + deltaPressure));
   }
 
   /**
@@ -236,7 +236,7 @@ export class AirFields {
           this.cellTempGrid[ti] = Math.min(300, this.cellTempGrid[ti] + dT * 0.4);
           const expansionKPa = (100 * dT) / T_BASE_K;
           const exhaustKPa = firePixels * 0.16;
-          this.pressureGrid[ti] = Math.min(200, this.pressureGrid[ti] + expansionKPa + exhaustKPa);
+          this.pressureGrid[ti] = Math.min(5000, this.pressureGrid[ti] + expansionKPa + exhaustKPa);
         }
 
         // Apply active machine pressure/heat/power injections
@@ -245,9 +245,9 @@ export class AirFields {
           const outX = tx + m.dir;
           const outIdx = ty * TILES_W + outX;
           const backP = this.pressureGrid[outIdx] ?? 0;
-          const gain = Math.max(0.8, 6.5 - backP * 0.015);
+          const gain = Math.max(0.8, 6.5 - backP * 0.0012);
           if (!this.sealedMask[outIdx]) {
-            this.pressureGrid[outIdx] = Math.min(240, this.pressureGrid[outIdx] + gain);
+            this.pressureGrid[outIdx] = Math.min(5000, this.pressureGrid[outIdx] + gain);
             this.airTempGrid[outIdx] = Math.min(280, this.airTempGrid[outIdx] + (240 - this.airTempGrid[outIdx]) * 0.25);
             this.airVelX[ti] = m.dir * 2.6;
           }
@@ -261,7 +261,7 @@ export class AirFields {
           this.cellTempGrid[ti] = Math.min(480, this.cellTempGrid[ti] + (420 - this.cellTempGrid[ti]) * 0.15);
           const upIdx = (ty - 1) * TILES_W + tx;
           if (ty > 1 && !this.sealedMask[upIdx]) {
-            this.pressureGrid[upIdx] = Math.min(180, this.pressureGrid[upIdx] + 0.8 + (100 * dT) / T_BASE_K);
+            this.pressureGrid[upIdx] = Math.min(5000, this.pressureGrid[upIdx] + 0.8 + (100 * dT) / T_BASE_K);
           }
         } else if (m.type === MachineType.WIND_TURBINE) {
           const rho = Math.max(0.2, this.densityGrid[ti]);
@@ -398,9 +398,9 @@ export class AirFields {
           const m = machines[ti];
           const maxSafeP =
             m.type === MachineType.STEEL_BLOCK
-              ? 280
+              ? 5000
               : m.type === MachineType.COPPER_BLOCK
-                ? 250
+                ? 1500
                 : m.type === MachineType.SEAL_WALL
                   ? 210
                   : 125;
@@ -666,7 +666,7 @@ export class AirFields {
               if (this.cellTempGrid[ti] >= boilC && tC > boilC) {
                 const airExcessC = Math.min(25, (tC - boilC) * 0.25);
                 tC -= airExcessC;
-                this.pressureGrid[ti] = Math.min(240, this.pressureGrid[ti] + 0.6);
+                this.pressureGrid[ti] = Math.min(5000, this.pressureGrid[ti] + 0.6);
                 latentPowerW += airExcessC * 120;
               }
               if (ty + 1 < TILES_H) {
@@ -691,7 +691,7 @@ export class AirFields {
                       this.cellTempGrid[ti] = Math.min(600, this.cellTempGrid[ti] + heatTransfer * 0.85);
                       this.cellTempGrid[belowTi] = Math.max(-45, solidT - heatTransfer * 0.65);
                       if (this.cellTempGrid[ti] >= boilC) {
-                        this.pressureGrid[ti] = Math.min(240, this.pressureGrid[ti] + 1.2);
+                        this.pressureGrid[ti] = Math.min(5000, this.pressureGrid[ti] + 1.2);
                         latentPowerW += heatTransfer * solidU * 85;
                       }
                     }

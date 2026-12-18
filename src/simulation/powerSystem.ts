@@ -162,7 +162,7 @@ export function createFluidVessel(config: FluidVesselConfig): FluidVesselState {
     fillRatio: 0,
     ambientTempK: Math.max(200, config.ambientTempK ?? T_BASE_K),
     ambientLossWPerK: Math.max(0, config.ambientLossWPerK ?? 12),
-    maxPressureBar: Math.max(2, config.maxPressureBar ?? 25),
+    maxPressureBar: Math.max(2, config.maxPressureBar ?? 50),
     maxTempK: Math.max(380, config.maxTempK ?? 900),
     latentHeatJKg: Math.max(10_000, config.latentHeatJKg ?? DEFAULT_LATENT_HEAT_J_KG),
     ruptured: false,

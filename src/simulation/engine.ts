@@ -741,7 +741,9 @@ export class SandEngine {
       }
       this.wakeChunkAtPixel(x, y);
     } else if (mat === Material.STEAM) {
-      const airT = this.air.getAirTemp((x / TILE_SIZE) | 0, (y / TILE_SIZE) | 0);
+      const tx = (x / TILE_SIZE) | 0;
+      const ty = (y / TILE_SIZE) | 0;
+      const airT = this.air.getAirTemp(tx, ty);
       const localT = Math.min(this.temp[i], airT);
       if (y <= 2 || localT < 5) {
         this.cells[i] = Material.WATER;
@@ -754,16 +756,38 @@ export class SandEngine {
       }
       this.wakeChunkAtPixel(x, y);
 
-      const dx = climate && Math.abs(climate.wind) > 0.2 && this.rand() < 0.25
-        ? (climate.wind >= 0 ? 1 : -1)
-        : this.randInt(3) - 1;
-      const ny = y - 1;
+      const ti = ty * TILES_W + tx;
+      const vx = this.air.airVelX[ti];
+      const vy = this.air.airVelY[ti];
+      const flowSpeed = Math.hypot(vx, vy);
+
+      let dx = 0;
+      let dy = -1; // Default buoyancy upward near equilibrium
+
+      if (flowSpeed > 0.35) {
+        // Strong pressure-driven bulk advection dominates buoyancy (e.g. floor venting pulls ceiling steam down)
+        dx = Math.abs(vx) > 0.25 ? (vx > 0 ? 1 : -1) : this.randInt(3) - 1;
+        dy = vy > 0.25 ? 1 : vy < -0.25 ? -1 : 0;
+        // Turbulent/convective mixing when venting strongly
+        if (dy === 0 && this.rand() < 0.35) {
+          dy = vy >= 0 ? 1 : -1;
+        }
+      } else {
+        dx =
+          climate && Math.abs(climate.wind) > 0.2 && this.rand() < 0.25
+            ? climate.wind >= 0
+              ? 1
+              : -1
+            : this.randInt(3) - 1;
+      }
+
       const nx = x + dx;
+      const ny = y + dy;
       if (this.inBounds(nx, ny) && !this.isSolidBlocked(nx, ny) && this.cells[ny * GRID_W + nx] === Material.EMPTY) {
         this.swapCells(x, y, nx, ny, stamp);
-      } else if (this.inBounds(x + (this.rand() < 0.5 ? -1 : 1), y)) {
-        const sx = x + (this.rand() < 0.5 ? -1 : 1);
-        if (!this.isSolidBlocked(sx, y) && this.cells[y * GRID_W + sx] === Material.EMPTY) {
+      } else {
+        const sx = x + (dx !== 0 ? dx : this.rand() < 0.5 ? -1 : 1);
+        if (this.inBounds(sx, y) && !this.isSolidBlocked(sx, y) && this.cells[y * GRID_W + sx] === Material.EMPTY) {
           this.swapCells(x, y, sx, y, stamp);
         }
       }

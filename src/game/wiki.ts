@@ -231,7 +231,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     keywords: ['compressor', 'fan', 'pressure', 'airflow', 'convection'],
     getLiveStats: () => [
       { label: 'Power Draw', value: '120 W' },
-      { label: 'Max Boost', value: '+250 kPa' },
+      { label: 'Max Boost', value: '+5000 kPa (50 bar)' },
       { label: 'Directional', value: 'Left / Right (R)' },
     ],
   },
