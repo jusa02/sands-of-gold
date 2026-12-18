@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createGasSpace, kelvinToCelsius, stepGasConnection } from './gasPhysics.ts';
+import { createGasSpace, kelvinToCelsius, stepFireInGasSpace, stepGasConnection } from './gasPhysics.ts';
 
 test('1. Two sealed spaces (100°C and 20°C, equal moles) yield deltaP ≈ 0.27 bar', () => {
   const hot = createGasSpace(10, 20, 1.0);
@@ -52,4 +52,46 @@ test('3. Doubling opening area (0.5 m² -> 1.0 m²) doubles mass flow rate', () 
 
   const ratio = resFull.massFlowRate / resHalf.massFlowRate;
   assert.ok(Math.abs(ratio - 2.0) < 1e-6, `Expected 2.0x mass flow rate, got ${ratio}`);
+});
+
+test('4. 7 kPa room venting: 1.07 bar room vents smoothly to 1.0 bar ambient without stalling', () => {
+  const room = createGasSpace(10, 20, 1.07); // +7 kPa overpressure
+  const ambient = createGasSpace(1000, 20, 1.0); // Large ambient exterior
+
+  const initialFlow = stepGasConnection(room, ambient, 0.25, 1 / 60, { physicsMode: 'realistic' });
+  assert.ok(initialFlow.flowVelocity > 10, `Expected strong subsonic outflow, got ${initialFlow.flowVelocity}`);
+  assert.ok(initialFlow.massFlowRate > 1, `Expected positive outward mass flow, got ${initialFlow.massFlowRate}`);
+  assert.equal(initialFlow.choked, false, '7 kPa should be subsonic (not choked)');
+  assert.equal(initialFlow.isOverpressurized, true);
+
+  for (let i = 0; i < 600; i++) {
+    stepGasConnection(room, ambient, 0.25, 1 / 60, { physicsMode: 'realistic' });
+  }
+
+  assert.ok(
+    Math.abs(room.pressureBar - ambient.pressureBar) < 0.002,
+    `Room should vent down to ambient: room=${room.pressureBar}, ambient=${ambient.pressureBar}`
+  );
+});
+
+test('5. Fire pressure rise: fire in sealed room raises temperatureK and pressureBar; opening vent relieves pressure', () => {
+  const sealedRoom = createGasSpace(4, 20, 1.0);
+  const ambient = createGasSpace(1000, 20, 1.0);
+  const startTempK = sealedRoom.temperatureK;
+
+  // Ignite fire in sealed room (heat + small exhaust gas generation)
+  for (let i = 0; i < 300; i++) {
+    const fireRes = stepFireInGasSpace(sealedRoom, 25_000, 1 / 60, 0.5);
+    assert.ok(Number.isFinite(fireRes.pressureBar) && Number.isFinite(fireRes.temperatureK));
+  }
+
+  assert.ok(sealedRoom.temperatureK > startTempK + 20, `Fire should heat room, got ${sealedRoom.temperatureK}K`);
+  assert.ok(sealedRoom.pressureBar > 1.12, `Fire should raise sealed pressure, got ${sealedRoom.pressureBar} bar`);
+  const peakPressure = sealedRoom.pressureBar;
+
+  // Open a vent -> excess pressure escapes
+  for (let i = 0; i < 300; i++) {
+    stepGasConnection(sealedRoom, ambient, 0.4, 1 / 60, { physicsMode: 'arcade' });
+  }
+  assert.ok(sealedRoom.pressureBar < peakPressure - 0.1, 'Opening vent should relieve fire pressure');
 });

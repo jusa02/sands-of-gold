@@ -47,6 +47,7 @@ export interface FlowResult {
   rho: number; // Upstream air density kg/m³
   convectionSpeed: number; // m/s thermal convection component
   choked: boolean;
+  isOverpressurized: boolean;
 }
 
 export function celsiusToKelvin(tempC: number): number {
@@ -95,6 +96,7 @@ export function stepGasConnection(
   updateGasState(spaceA);
   updateGasState(spaceB);
 
+  const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
   const cd = options.cd ?? 0.62;
   const mode: PhysicsMode = options.physicsMode ?? 'arcade';
   const maxSpeed = options.maxFlowSpeed ?? (mode === 'realistic' ? 310 : 60);
@@ -103,12 +105,13 @@ export function stepGasConnection(
   const maxP = Math.max(spaceA.pressureBar, spaceB.pressureBar, 1e-6);
   const minP = Math.max(0, Math.min(spaceA.pressureBar, spaceB.pressureBar));
   const ratio = minP / maxP;
+  const isOverpressurized = Math.abs(deltaP) > 0.005 || maxP > P_BASE_BAR + 0.02;
 
   // Lightweight thermal convection speed (2.0-4.0 m/s for 100°C vs 20°C = 80 K diff)
   const tempDiff = Math.abs(spaceA.temperatureK - spaceB.temperatureK);
   const convectionSpeed = openingAreaM2 > 0 ? Math.min(6.0, tempDiff * 0.035) : 0;
 
-  if (openingAreaM2 <= 0 || dt <= 0) {
+  if (openingAreaM2 <= 0 || safeDt <= 0) {
     return {
       flowVelocity: 0,
       massFlowRate: 0,
@@ -117,6 +120,7 @@ export function stepGasConnection(
       rho: spaceA.densityKgM3,
       convectionSpeed: 0,
       choked: false,
+      isOverpressurized,
     };
   }
 
@@ -126,16 +130,16 @@ export function stepGasConnection(
   const rho = Math.max(0.05, src.densityKgM3);
 
   const deltaPPa = Math.abs(deltaP) * BAR_TO_PA;
+  const localSoundSpeed = Math.sqrt(1.4 * 287.05 * src.temperatureK);
+  const speedCap = Math.min(maxSpeed, localSoundSpeed);
   let speed = deltaPPa > 1e-3 ? cd * Math.sqrt((2 * deltaPPa) / rho) : 0;
-  const choked = speed >= maxSpeed || (ratio < 0.528 && deltaPPa > 1000);
-  if (speed > maxSpeed) speed = maxSpeed;
+  const choked = speed >= speedCap || (ratio < 0.528 && deltaPPa > 1000);
+  if (speed > speedCap) speed = speedCap;
 
   const massFlowRate = rho * openingAreaM2 * speed; // kg/s
-  const molesWanted = (massFlowRate * dt) / MOLAR_MASS_AIR;
+  const molesWanted = (massFlowRate * safeDt) / MOLAR_MASS_AIR;
 
   // Implicit-style anti-overshoot clamp: compute exact moles dn to equalize P_src == P_dst
-  // P_src_new = P_base * ((n_src - dn)/V_src) * T_src / (M3 * T_base)
-  // P_dst_new = P_base * ((n_dst + dn)/V_dst) * T_dst / (M3 * T_base)
   const kSrc = src.temperatureK / src.volume;
   const kDst = dst.temperatureK / dst.volume;
   const maxEqualizeMoles = Math.max(
@@ -158,7 +162,7 @@ export function stepGasConnection(
     const convMoles = Math.min(
       src.moles * 0.1,
       dst.moles * 0.1,
-      convectionSpeed * openingAreaM2 * dt * 0.5
+      convectionSpeed * openingAreaM2 * safeDt * 0.5
     );
     if (convMoles > 1e-9) {
       const tA = spaceA.temperatureK;
@@ -179,5 +183,46 @@ export function stepGasConnection(
     rho,
     convectionSpeed,
     choked,
+    isOverpressurized,
+  };
+}
+
+const CV_AIR_J_MOL_K = 20.8;
+
+/**
+ * Models fire-induced thermal expansion and combustion exhaust gas generation inside a GasSpace.
+ */
+export function stepFireInGasSpace(
+  space: GasSpace,
+  heatRateW: number,
+  dt: number,
+  exhaustMolesPerS = 0
+): { pressureBar: number; temperatureK: number; isOverpressurized: boolean } {
+  updateGasState(space);
+  const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
+  if (safeDt <= 0) {
+    return {
+      pressureBar: space.pressureBar,
+      temperatureK: space.temperatureK,
+      isOverpressurized: space.pressureBar > P_BASE_BAR + 0.02,
+    };
+  }
+
+  const heatJ = Math.max(0, Number.isFinite(heatRateW) ? heatRateW : 0) * safeDt;
+  const exhaustMoles = Math.max(0, Number.isFinite(exhaustMolesPerS) ? exhaustMolesPerS : 0) * safeDt;
+
+  if (exhaustMoles > 0) {
+    space.moles += exhaustMoles;
+  }
+
+  const heatCapJK = Math.max(10, space.moles * CV_AIR_J_MOL_K);
+  const dT = Math.min(50, heatJ / heatCapJK);
+  space.temperatureK = Math.min(2000, space.temperatureK + dT);
+
+  updateGasState(space);
+  return {
+    pressureBar: space.pressureBar,
+    temperatureK: space.temperatureK,
+    isOverpressurized: space.pressureBar > P_BASE_BAR + 0.02,
   };
 }

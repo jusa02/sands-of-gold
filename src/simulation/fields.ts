@@ -140,6 +140,7 @@ export class AirFields {
         let solidPixels = 0;
         let waterPixels = 0;
         let steamPixels = 0;
+        let firePixels = 0;
         const px0 = tx * TILE_SIZE;
         for (let dy = 0; dy < TILE_SIZE; dy++) {
           const row = (py0 + dy) * gridW + px0;
@@ -149,6 +150,7 @@ export class AirFields {
             if (st === MaterialState.STATIC || st === MaterialState.POWDER) solidPixels++;
             else if (mat === Material.WATER) waterPixels++;
             else if (mat === Material.STEAM) steamPixels++;
+            else if (mat === Material.FIRE) firePixels++;
           }
         }
 
@@ -161,7 +163,10 @@ export class AirFields {
           m.type === MachineType.BLOWER ||
           m.type === MachineType.WIND_TURBINE ||
           m.type === MachineType.ELECTRIC_HEATER ||
-          m.type === MachineType.STEAM_TURBINE
+          m.type === MachineType.STEAM_TURBINE ||
+          m.type === MachineType.PURIFICATION_PYLON ||
+          m.type === MachineType.AIR_CANNON ||
+          m.type === MachineType.LASER_TURRET
         ) {
           blocked = false; // Hollow/flow-through air machines
         } else if (m.type !== MachineType.NONE && mDef.solidToSand) {
@@ -171,6 +176,19 @@ export class AirFields {
         }
 
         this.sealedMask[ti] = blocked ? 1 : 0;
+
+        // Fire-induced thermal expansion + combustion gas pressure rise
+        if (firePixels > 0 && !blocked) {
+          const prevT = this.airTempGrid[ti];
+          const targetFireT = Math.min(520, prevT + firePixels * 18);
+          const nextT = prevT + (targetFireT - prevT) * 0.22;
+          const dT = Math.max(0, nextT - prevT);
+          this.airTempGrid[ti] = nextT;
+          this.cellTempGrid[ti] = Math.min(520, this.cellTempGrid[ti] + dT * 0.5);
+          const expansionKPa = (100 * dT) / T_BASE_K;
+          const exhaustKPa = firePixels * 0.22;
+          this.pressureGrid[ti] = Math.min(220, this.pressureGrid[ti] + expansionKPa + exhaustKPa);
+        }
 
         // Apply active machine pressure/heat/power injections
         if (m.type === MachineType.BLOWER) {
@@ -187,8 +205,15 @@ export class AirFields {
           // Block reverse pressure bleed through the blower housing
           this.sealedMask[ti] = 1;
         } else if (m.type === MachineType.BURNER) {
-          this.airTempGrid[ti] = Math.min(480, this.airTempGrid[ti] + (420 - this.airTempGrid[ti]) * 0.18);
+          const prevT = this.airTempGrid[ti];
+          const nextT = Math.min(480, prevT + (420 - prevT) * 0.18);
+          const dT = Math.max(0, nextT - prevT);
+          this.airTempGrid[ti] = nextT;
           this.cellTempGrid[ti] = Math.min(480, this.cellTempGrid[ti] + (420 - this.cellTempGrid[ti]) * 0.15);
+          const upIdx = (ty - 1) * TILES_W + tx;
+          if (ty > 1 && !this.sealedMask[upIdx]) {
+            this.pressureGrid[upIdx] = Math.min(180, this.pressureGrid[upIdx] + 0.8 + (100 * dT) / T_BASE_K);
+          }
         } else if (m.type === MachineType.WIND_TURBINE) {
           const rho = Math.max(0.2, this.densityGrid[ti]);
           if (windSpeedMs >= 3.0 && windSpeedMs <= 25.0) {
