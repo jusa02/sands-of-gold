@@ -51,7 +51,7 @@ export class BiomeWorld {
     const purified = this.isPurified(x, y);
 
     // Safe starting zone in center surface
-    if (x >= 220 && x <= 380 && y < 270) {
+    if (x >= 245 && x <= 335 && y < 270) {
       return {
         biome: 'SAFE_START',
         ambientTempC: 18,
@@ -64,8 +64,8 @@ export class BiomeWorld {
     }
 
     // Left surface: Toxic Wasteland (corrupted)
-    if (x < 220 && y < 270) {
-      const dist = (220 - x) / 220;
+    if (x < 245 && y < 270) {
+      const dist = (245 - x) / 245;
       return {
         biome: 'TOXIC_WASTELAND',
         ambientTempC: purified ? 22 : 34 + dist * 20,
@@ -78,8 +78,8 @@ export class BiomeWorld {
     }
 
     // Right surface: Frozen Tundra (corrupted)
-    if (x > 380 && y < 270) {
-      const dist = (x - 380) / (TILES_W - 380);
+    if (x > 335 && y < 270) {
+      const dist = (x - 335) / (TILES_W - 335);
       return {
         biome: 'FROZEN_TUNDRA',
         ambientTempC: purified ? 8 : -15 - dist * 20,

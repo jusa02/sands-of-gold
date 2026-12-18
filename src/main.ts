@@ -861,19 +861,14 @@ function stepEnemiesAndDefenses(vx0: number, vy0: number, vwGrid: number, vhGrid
     if (laserBeams[i].life <= 0) laserBeams.splice(i, 1);
   }
 
-  // Spawn corrupted enemies from Left (Toxic Wasteland), Right (Frozen Tundra), or Deep Underground
-  if (engine.tick % 240 === 0 && enemies.length < 8) {
+  // Spawn corrupted enemies immediately near the player & periodically from biome borders
+  if ((engine.tick === 15 || engine.tick % 180 === 0) && enemies.length < 8) {
     const kinds: EnemyKind[] = ['heat_seeker', 'saboteur', 'emp_drain', 'coolant_blocker'];
     const kind = kinds[enemyIdCounter % kinds.length];
-    const side = enemyIdCounter % 3;
-    const sx = side === 0 ? 780 : side === 1 ? 1620 : player.x + (enemyIdCounter % 2 === 0 ? -180 : 180);
-    const sy = side === 2 ? Math.min(GRID_H - 30, player.y + 80) : Math.max(40, player.y - 30);
-    const tx = Math.floor(sx / TILE_SIZE);
-    const ty = Math.floor(sy / TILE_SIZE);
-    const sample = biomeWorld.sampleTile(tx, ty);
-    if (sample.corruption > 0 || side < 2) {
-      enemies.push(createEnemy(`e${enemyIdCounter++}`, kind, sx, sy, 90));
-    }
+    const dir = enemyIdCounter % 2 === 0 ? -1 : 1;
+    const sx = Math.max(40, Math.min(GRID_W - 40, player.x + dir * (90 + (enemyIdCounter % 3) * 25)));
+    const sy = Math.max(40, Math.min(GRID_H - 40, player.y - 24));
+    enemies.push(createEnemy(`e${enemyIdCounter++}`, kind, sx, sy, 90));
   }
 
   // Move enemies toward player / nearest hot machine & apply environmental burn

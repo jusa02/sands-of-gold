@@ -201,22 +201,22 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   // 6B. Biome terrain features: Left = Toxic Wasteland, Right = Frozen Tundra
   for (let x = 0; x < GRID_W; x++) {
     const sy = surfaceY[x];
-    if (x < 860) {
+    if (x < 980) {
       // Toxic Wasteland: burnt/residue crust on top
-      for (let y = sy; y < Math.min(GRID_H - 5, sy + 10); y++) {
+      for (let y = sy; y < Math.min(GRID_H - 5, sy + 14); y++) {
         const cur = engine.getCell(x, y);
         if (cur === Material.SAND || cur === Material.DIRT) {
-          engine.setCellQuiet(x, y, engine.rand() < 0.45 ? Material.BURNT_RESIDUE : Material.RESIDUE);
+          engine.setCellQuiet(x, y, engine.rand() < 0.5 ? Material.BURNT_RESIDUE : Material.RESIDUE);
         }
       }
-    } else if (x > 1540) {
+    } else if (x > 1340) {
       // Frozen Tundra: snow layer on surface, ice over water
-      for (let y = Math.max(0, sy - 4); y < Math.min(GRID_H - 5, sy + 12); y++) {
+      for (let y = Math.max(0, sy - 5); y < Math.min(GRID_H - 5, sy + 14); y++) {
         const cur = engine.getCell(x, y);
         if (cur === Material.WATER) {
           engine.setCellQuiet(x, y, Material.ICE);
-        } else if (cur === Material.SAND || cur === Material.DIRT || (y >= sy - 3 && y < sy && cur === Material.EMPTY)) {
-          engine.setCellQuiet(x, y, y < sy + 4 ? Material.SNOW : Material.ICE);
+        } else if (cur === Material.SAND || cur === Material.DIRT || (y >= sy - 4 && y < sy && cur === Material.EMPTY)) {
+          engine.setCellQuiet(x, y, y < sy + 5 ? Material.SNOW : Material.ICE);
         }
       }
     }
@@ -227,10 +227,10 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   for (let ty = 0; ty < TILES_H; ty++) {
     for (let tx = 0; tx < TILES_W; tx++) {
       const ti = ty * TILES_W + tx;
-      if (tx < 215 && ty < 270) {
-        engine.air.airTempGrid[ti] = 40;
-        engine.air.cellTempGrid[ti] = 40;
-      } else if (tx > 385 && ty < 270) {
+      if (tx < 245 && ty < 270) {
+        engine.air.airTempGrid[ti] = 42;
+        engine.air.cellTempGrid[ti] = 42;
+      } else if (tx > 335 && ty < 270) {
         engine.air.airTempGrid[ti] = -22;
         engine.air.cellTempGrid[ti] = -22;
       } else if (ty >= 270) {
