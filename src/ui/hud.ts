@@ -80,7 +80,6 @@ export class GameHUD {
   private godBtn!: HTMLButtonElement;
   private pressureBtn!: HTMLButtonElement;
   private heatBtn!: HTMLButtonElement;
-  private windBtn!: HTMLButtonElement;
   private pauseBtn!: HTMLButtonElement;
   private speedBtn!: HTMLButtonElement;
   private inspectorTitleEl!: HTMLElement;
@@ -143,7 +142,6 @@ export class GameHUD {
       <button class="btn btn-god" id="btn-godmode" title="Unlock all research & infinite materials">Godmode</button>
       <button class="btn" id="btn-pressure" title="Show Air Pressure & Airflow Differences">Pressure</button>
       <button class="btn" id="btn-heat" title="Show Temperature Differences">Temp</button>
-      <button class="btn" id="btn-wind" title="Show Wind Vectors">Wind</button>
       <button class="btn" id="btn-pause" title="P">Pause</button>
       <button class="btn" id="btn-speed">1x</button>
       <button class="btn btn-primary" id="btn-research" title="U">Research (U)</button>
@@ -213,7 +211,7 @@ export class GameHUD {
     const legend = document.createElement('div');
     legend.className = 'controls-mini';
     legend.textContent =
-      'A/D: Move • W/Space: Jump & Jetpack • L-Click: Dig/Place • R-Click: Dump/Salvage (90%) • Ctrl+Z: Undo • R: Flip • T: Wind • P: Pause • U: Research';
+      'A/D: Move • W/Space: Jump & Jetpack • L-Click: Dig/Place • R-Click: Dump/Salvage (90%) • Ctrl+Z: Undo • R: Flip • T: Overlay • P: Pause • U: Research';
 
     bottomWrap.appendChild(filterBar);
     bottomWrap.appendChild(hotbar);
@@ -242,7 +240,6 @@ export class GameHUD {
     this.godBtn = topBar.querySelector('#btn-godmode')!;
     this.pressureBtn = topBar.querySelector('#btn-pressure')!;
     this.heatBtn = topBar.querySelector('#btn-heat')!;
-    this.windBtn = topBar.querySelector('#btn-wind')!;
     this.pauseBtn = topBar.querySelector('#btn-pause')!;
     this.speedBtn = topBar.querySelector('#btn-speed')!;
     this.inspectorTitleEl = inspector.querySelector('#hud-insp-title')!;
@@ -266,10 +263,6 @@ export class GameHUD {
     };
     this.heatBtn.onclick = () => {
       this.state.overlayMode = this.state.overlayMode === 'HEAT' ? 'NONE' : 'HEAT';
-      this.syncTopBar();
-    };
-    this.windBtn.onclick = () => {
-      this.state.overlayMode = this.state.overlayMode === 'WIND' ? 'NONE' : 'WIND';
       this.syncTopBar();
     };
     this.pauseBtn.onclick = () => {
@@ -297,8 +290,8 @@ export class GameHUD {
   }
 
   cycleOverlay(): void {
-    const order = ['NONE', 'PRESSURE', 'HEAT', 'WIND'] as const;
-    const idx = order.indexOf(this.state.overlayMode);
+    const order = ['NONE', 'PRESSURE', 'HEAT'] as const;
+    const idx = order.indexOf(this.state.overlayMode as 'NONE' | 'PRESSURE' | 'HEAT');
     this.state.overlayMode = order[(idx + 1) % order.length];
     this.syncTopBar();
   }
@@ -433,7 +426,6 @@ export class GameHUD {
     this.godBtn.className = `btn btn-god${this.state.economy.godMode ? ' active' : ''}`;
     this.pressureBtn.className = `btn${this.state.overlayMode === 'PRESSURE' ? ' btn-accent' : ''}`;
     this.heatBtn.className = `btn${this.state.overlayMode === 'HEAT' ? ' btn-accent' : ''}`;
-    this.windBtn.className = `btn${this.state.overlayMode === 'WIND' ? ' btn-accent' : ''}`;
     this.pauseBtn.textContent = this.state.paused ? 'Resume' : 'Pause';
     this.speedBtn.textContent = `${this.state.settings.simSpeed}x`;
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
