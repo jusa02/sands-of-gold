@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createDefaultInventory, HOTBAR_SIZE } from '../game/inventory.ts';
 import {
   computeEffectiveUValue,
+  simulateEnclosed3x3Fire,
   stepWallHeatTransfer,
   WALL_MATERIALS,
 } from './insulation.ts';
@@ -69,4 +70,34 @@ test('2. Insulation block & series resistance: U=0.2 reduces transfer and combin
   assert.equal(inv.slots[bagIdx]?.uValue, 0.2);
   inv.moveOrSwapSlot(bagIdx, 8);
   assert.equal(inv.slots[8]?.itemId, 'insulation_block');
+});
+
+test('3. 2-tile-thick 3x3 enclosed fire: U=0.2 yields strictly lower outerAirTempK rise than U=2.15', () => {
+  const concrete2Tile = simulateEnclosed3x3Fire([WALL_MATERIALS.CONCRETE, WALL_MATERIALS.CONCRETE], 18_000, 1200);
+  const insulation2Tile = simulateEnclosed3x3Fire([WALL_MATERIALS.INSULATION, WALL_MATERIALS.INSULATION], 18_000, 1200);
+
+  // Verify series U_eff: 2x concrete = 2.15/2 = 1.075, 2x insulation = 0.2/2 = 0.10
+  assert.ok(Math.abs(concrete2Tile.final.uEff - 1.075) < 1e-6);
+  assert.ok(Math.abs(insulation2Tile.final.uEff - 0.1) < 1e-6);
+
+  // Verify all logged fields are finite
+  for (const snap of [...concrete2Tile.history, ...insulation2Tile.history]) {
+    assert.ok(
+      Number.isFinite(snap.innerTempK) &&
+        Number.isFinite(snap.wallTempK) &&
+        Number.isFinite(snap.outerAirTempK) &&
+        Number.isFinite(snap.heatLossW) &&
+        Number.isFinite(snap.uEff)
+    );
+  }
+
+  // Insulated 3x3 retains heat inside and keeps outside strictly cooler
+  assert.ok(
+    insulation2Tile.final.outerAirTempK < concrete2Tile.final.outerAirTempK,
+    `Expected insulated outerAirTempK (${insulation2Tile.final.outerAirTempK}K) < concrete (${concrete2Tile.final.outerAirTempK}K)`
+  );
+  assert.ok(
+    insulation2Tile.final.innerTempK > concrete2Tile.final.innerTempK,
+    `Expected insulated innerTempK (${insulation2Tile.final.innerTempK}K) > concrete (${concrete2Tile.final.innerTempK}K)`
+  );
 });

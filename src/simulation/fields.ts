@@ -400,7 +400,7 @@ export class AirFields {
             m.type === MachineType.SEAL_WALL
               ? 1.05
               : m.type === MachineType.INSULATION_BLOCK
-                ? 0.45
+                ? 1.0
                 : Math.max(0.25, matDef.specificHeat);
 
           let cT = this.cellTempGrid[ti];
@@ -411,12 +411,15 @@ export class AirFields {
             let effU = uSelf;
             if (isSolidN) {
               const nm = machines[ni];
+              const nty = (ni / TILES_W) | 0;
+              const ntx = ni % TILES_W;
+              const nMat = cells[(nty * TILE_SIZE + 1) * gridW + (ntx * TILE_SIZE + 1)] as Material;
               const uN =
                 nm.type === MachineType.SEAL_WALL
                   ? 2.15
                   : nm.type === MachineType.INSULATION_BLOCK
                     ? 0.2
-                    : Math.max(0.1, matDef.conductivity * 5.5);
+                    : Math.max(0.1, MATERIALS[nMat].conductivity * 5.5);
               effU = 1 / (1 / uSelf + 1 / uN);
             }
             const cond = Math.min(0.45, effU * 0.14);
@@ -424,7 +427,6 @@ export class AirFields {
           }
           const maxDT = Math.max(-15, Math.min(15, (sumFlux * 0.12) / cp));
           cT = Math.max(-45, Math.min(600, cT + maxDT));
-          this.cellTempGrid[ti] = cT;
           this.airTempNext[ti] = cT;
           continue;
         }
@@ -465,6 +467,15 @@ export class AirFields {
         if (speed > 1.6 && pC > 12) {
           this.leakDetected = true;
           if (Math.random() < 0.03) onLeak?.(tx, ty);
+        }
+      }
+    }
+
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const ti = ty * TILES_W + tx;
+        if (this.sealedMask[ti]) {
+          this.cellTempGrid[ti] = this.airTempNext[ti];
         }
       }
     }
@@ -529,7 +540,7 @@ export class AirFields {
             tAdv -= (tCur - tAbove) * leaveFrac;
           }
 
-          // Turbulent mixing with adjacent open air & wall conduction
+          // Turbulent mixing with adjacent open air & U-value scaled wall conduction
           let tSum = 0;
           let tCount = 0;
           let wallHeat = 0;
@@ -538,7 +549,17 @@ export class AirFields {
               tSum += this.airTempGrid[ni];
               tCount++;
             } else if (sub === 0) {
-              wallHeat += (this.cellTempGrid[ni] - tAdv) * 0.09;
+              const nm = machines[ni];
+              let uWall = 1.5;
+              if (nm.type === MachineType.SEAL_WALL) uWall = 2.15;
+              else if (nm.type === MachineType.INSULATION_BLOCK) uWall = 0.2;
+              else {
+                const nty = (ni / TILES_W) | 0;
+                const ntx = ni % TILES_W;
+                const nMat = cells[(nty * TILE_SIZE + 1) * gridW + (ntx * TILE_SIZE + 1)] as Material;
+                uWall = Math.max(0.1, MATERIALS[nMat].conductivity * 5.5);
+              }
+              wallHeat += (this.cellTempGrid[ni] - tAdv) * Math.min(0.12, uWall * 0.04);
             }
           }
           if (tCount > 0) {

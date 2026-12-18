@@ -1,3 +1,5 @@
+import { createGasSpace, stepFireInGasSpace, T_BASE_K } from './gasPhysics.ts';
+
 export interface WallMaterialProps {
   id: string;
   thermalConductivity: number; // W/(m*K) relative
@@ -112,6 +114,82 @@ export function stepWallHeatTransfer(
     heatTransferW: clampedDeltaJ / safeDt,
     heatDeltaJ: clampedDeltaJ,
   };
+}
+
+export interface Enclosed3x3FireSnapshot {
+  tick: number;
+  innerTempK: number;
+  wallTempK: number;
+  outerAirTempK: number;
+  heatLossW: number;
+  uEff: number;
+}
+
+/**
+ * Simulates a 2-tile-thick 3x3 enclosed structure with a fire inside,
+ * returning snapshots of innerTempK, wallTempK, outerAirTempK, heatLossW, and uEff.
+ */
+export function simulateEnclosed3x3Fire(
+  wallLayers: WallMaterialProps[],
+  fireHeatW = 18_000,
+  ticks = 1200,
+  dt = 1 / 60
+): { final: Enclosed3x3FireSnapshot; history: Enclosed3x3FireSnapshot[] } {
+  const innerAir = createGasSpace(1.5, 20, 1.0);
+  const outerAir = createGasSpace(25.0, 20, 1.0);
+  const uEff = computeEffectiveUValue(wallLayers);
+
+  const wallCap = wallLayers.reduce((s, l) => s + Math.max(100, l.heatCapacity), 0);
+  const innerNode: ThermalSpaceNode = { temperatureK: innerAir.temperatureK, heatCapacityJK: 1200 };
+  const wallNode: ThermalSpaceNode = { temperatureK: T_BASE_K, heatCapacityJK: Math.max(400, wallCap) };
+  const outerNode: ThermalSpaceNode = { temperatureK: outerAir.temperatureK, heatCapacityJK: 25_000 };
+
+  const history: Enclosed3x3FireSnapshot[] = [];
+  const halfLayers = wallLayers.slice(0, Math.max(1, Math.ceil(wallLayers.length / 2)));
+  const outerHalf = wallLayers.slice(Math.max(1, Math.ceil(wallLayers.length / 2)));
+  const secondLayers = outerHalf.length > 0 ? outerHalf : halfLayers;
+
+  let lastSnap: Enclosed3x3FireSnapshot = {
+    tick: 0,
+    innerTempK: innerAir.temperatureK,
+    wallTempK: wallNode.temperatureK,
+    outerAirTempK: outerNode.temperatureK,
+    heatLossW: 0,
+    uEff,
+  };
+
+  for (let t = 1; t <= ticks; t++) {
+    // 1. Fire heats inner air with equilibrium-bounded heat loss
+    const fireRes = stepFireInGasSpace(innerAir, fireHeatW, dt, 0, {
+      flameTempK: 900,
+      ambientTempK: wallNode.temperatureK,
+      wallConductanceWPerK: Math.max(1, uEff * 12),
+    });
+    innerNode.temperatureK = innerAir.temperatureK;
+
+    // 2. Inner air -> wall -> outer air using series U-value
+    stepWallHeatTransfer(innerNode, wallNode, halfLayers, 12.0, dt);
+    const outerTransfer = stepWallHeatTransfer(wallNode, outerNode, secondLayers, 12.0, dt);
+    innerAir.temperatureK = innerNode.temperatureK;
+
+    // 3. Outer air gentle ambient dissipation
+    outerNode.temperatureK += (T_BASE_K - outerNode.temperatureK) * Math.min(0.2, 0.05 * dt);
+
+    lastSnap = {
+      tick: t,
+      innerTempK: innerAir.temperatureK,
+      wallTempK: wallNode.temperatureK,
+      outerAirTempK: outerNode.temperatureK,
+      heatLossW: outerTransfer.heatTransferW + fireRes.heatLossW * 0.1,
+      uEff,
+    };
+
+    if (t % 300 === 0 || t === ticks) {
+      history.push(lastSnap);
+    }
+  }
+
+  return { final: lastSnap, history };
 }
 
 export interface WallAttenuationResult {
