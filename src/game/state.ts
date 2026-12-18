@@ -211,8 +211,8 @@ export class GameState {
   undoStack: UndoAction[] = [];
 
   camera: CameraState = {
-    x: 1140,
-    y: 175,
+    x: 1120,
+    y: 748,
     zoom: 5.5,
   };
 

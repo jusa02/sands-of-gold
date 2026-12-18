@@ -2,8 +2,12 @@ import { SandEngine } from '../simulation/engine';
 import { GRID_H, GRID_W, MachineType, TILE_SIZE, TILES_H, TILES_W, createEmptyMachineTile } from '../simulation/machines';
 import { Material } from '../simulation/materials';
 
+/** Sky height offset (+576px = +144 tiles) for a 4x taller sky */
+const SKY_Y = 576;
+const SKY_TILE_Y = SKY_Y / TILE_SIZE; // 144
+
 export const SPAWN_X = 1120;
-export const SPAWN_Y = 172;
+export const SPAWN_Y = 172 + SKY_Y; // 748
 
 function hashString(str: string): number {
   let h = 2166136261 >>> 0;
@@ -65,44 +69,40 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   const surfaceY = new Int32Array(GRID_W);
   const rockTopY = new Int32Array(GRID_W);
 
-  // 1. Surface terrain across 2400px width
+  // 1. Surface terrain across 2400px width (shifted down for 4x taller sky)
   for (let x = 0; x < GRID_W; x++) {
     const h1 = noiseA(x * 0.008) * 55;
     const h2 = noiseB(x * 0.028) * 22;
-    let sy = Math.round(155 + h1 + h2);
+    let sy = Math.round(SKY_Y + 155 + h1 + h2);
 
-    // Flatten spawn plateau around SPAWN_X (1110..1170)
     if (x >= 1090 && x <= 1175) {
       const dist = Math.abs(x - 1135) / 45;
       const blend = Math.max(0, 1 - dist * dist);
-      sy = Math.round(sy * (1 - blend) + 185 * blend);
+      sy = Math.round(sy * (1 - blend) + (SKY_Y + 185) * blend);
     }
 
-    // Starter sand hill to the left of spawn (x = 970..1090)
     if (x >= 970 && x <= 1090) {
       const dist = Math.abs(x - 1030) / 60;
       const hill = Math.max(0, 1 - dist * dist) * 38;
       sy = Math.round(sy - hill);
     }
 
-    // Natural starter water basin right next to spawn (x = 1180..1295)
     if (x >= 1180 && x <= 1295) {
       const dist = Math.abs(x - 1238) / 58;
       const basin = Math.max(0, 1 - dist * dist) * 34;
-      sy = Math.round(192 + basin);
+      sy = Math.round(SKY_Y + 192 + basin);
     }
 
-    // Two additional surface lakes across the huge world
     if (x >= 360 && x <= 480) {
       const dist = Math.abs(x - 420) / 60;
-      sy = Math.round(195 + Math.max(0, 1 - dist * dist) * 32);
+      sy = Math.round(SKY_Y + 195 + Math.max(0, 1 - dist * dist) * 32);
     }
     if (x >= 1840 && x <= 1970) {
       const dist = Math.abs(x - 1905) / 65;
-      sy = Math.round(195 + Math.max(0, 1 - dist * dist) * 36);
+      sy = Math.round(SKY_Y + 195 + Math.max(0, 1 - dist * dist) * 36);
     }
 
-    surfaceY[x] = Math.max(80, Math.min(280, sy));
+    surfaceY[x] = Math.max(SKY_Y + 80, Math.min(SKY_Y + 280, sy));
     rockTopY[x] = Math.min(GRID_H - 40, surfaceY[x] + 45 + Math.round(noiseB(x * 0.02) * 24));
   }
 
@@ -125,30 +125,28 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   }
 
   // 3. Fill surface water lakes lined with stone
-  fillWaterBasin(engine, surfaceY, 1185, 1290, 198);
-  fillWaterBasin(engine, surfaceY, 368, 472, 200);
-  fillWaterBasin(engine, surfaceY, 1848, 1962, 202);
+  fillWaterBasin(engine, surfaceY, 1185, 1290, SKY_Y + 198);
+  fillWaterBasin(engine, surfaceY, 368, 472, SKY_Y + 200);
+  fillWaterBasin(engine, surfaceY, 1848, 1962, SKY_Y + 202);
 
   // 4. Carve starter cavern underneath the main water pool
-  carveEllipse(engine, 1238, 325, 115, 42);
-  drawStoneShelf(engine, 1155, 315, 52, 6);
-  drawStoneShelf(engine, 1255, 335, 56, 6);
-  drawStoneShelf(engine, 1195, 355, 76, 6);
+  carveEllipse(engine, 1238, SKY_Y + 325, 115, 42);
+  drawStoneShelf(engine, 1155, SKY_Y + 315, 52, 6);
+  drawStoneShelf(engine, 1255, SKY_Y + 335, 56, 6);
+  drawStoneShelf(engine, 1195, SKY_Y + 355, 76, 6);
 
-  // 5. Carve dozens of underground caverns across the 2400x1344 world
+  // 5. Carve dozens of underground caverns
   const cavernCount = 64;
   for (let c = 0; c < cavernCount; c++) {
     const cx = 80 + engine.randInt(GRID_W - 160);
-    const cy = 340 + engine.randInt(GRID_H - 410);
+    const cy = SKY_Y + 340 + engine.randInt(GRID_H - SKY_Y - 410);
     const rx = 45 + engine.randInt(85);
     const ry = 20 + engine.randInt(38);
     carveEllipse(engine, cx, cy, rx, ry);
 
-    // Add stone shelves inside larger caverns
     if (rx > 70) {
       drawStoneShelf(engine, cx - Math.floor(rx * 0.45), cy + Math.floor(ry * 0.2), Math.floor(rx * 0.45), 5);
     }
-    // Occasional underground water pool
     if (c % 5 === 0) {
       const wy0 = cy + Math.floor(ry * 0.35);
       for (let x = cx - Math.floor(rx * 0.5); x <= cx + Math.floor(rx * 0.5); x++) {
@@ -164,7 +162,7 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   // 6. Scatter rich Sand pockets and Gold veins deep underground
   for (let k = 0; k < 95; k++) {
     const cx = 40 + engine.randInt(GRID_W - 80);
-    const cy = 280 + engine.randInt(GRID_H - 320);
+    const cy = SKY_Y + 280 + engine.randInt(GRID_H - SKY_Y - 320);
     const r = 4 + engine.randInt(8);
     const isGold = k < 32;
     for (let dy = -r; dy <= r; dy++) {
@@ -180,7 +178,19 @@ export function generateWorld(engine: SandEngine, seed: number): void {
     }
   }
 
-  // Ensure tile-aligned bedrock at bottom
+  // High-altitude clouds in the 4x taller sky
+  for (let c = 0; c < 12; c++) {
+    const cx = 120 + c * 180 + engine.randInt(60);
+    const cy = 120 + engine.randInt(240);
+    for (let dy = -6; dy <= 6; dy++) {
+      for (let dx = -24; dx <= 24; dx++) {
+        if ((dx * dx) / 576 + (dy * dy) / 36 <= 1 && engine.rand() < 0.75) {
+          engine.setCellQuiet(cx + dx, cy + dy, Material.CLOUD, 220);
+        }
+      }
+    }
+  }
+
   const bottomTileY = (TILES_H - 1) * TILE_SIZE;
   for (let x = 0; x < GRID_W; x++) {
     for (let y = bottomTileY; y < GRID_H; y++) {
@@ -189,11 +199,12 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   }
 
   // Starter Pressurized Hot-Air Chamber next to the main water pool
-  // Chamber tiles: tx = 287..295, ty = 45..49 (x = 1148..1180, y = 180..196)
   engine.air.reset(15);
-  for (let ty = 45; ty <= 49; ty++) {
+  const cTop = SKY_TILE_Y + 45;
+  const cBot = SKY_TILE_Y + 49;
+  for (let ty = cTop; ty <= cBot; ty++) {
     for (let tx = 287; tx <= 295; tx++) {
-      const isBorder = ty === 45 || ty === 49 || tx === 287 || tx === 295;
+      const isBorder = ty === cTop || ty === cBot || tx === 287 || tx === 295;
       if (isBorder) {
         engine.placeMachine(tx, ty, MachineType.SEAL_WALL, 1);
       } else {
@@ -205,12 +216,10 @@ export function generateWorld(engine: SandEngine, seed: number): void {
       }
     }
   }
-  // Blower on left wall pumping hot air in, Valve + Nozzle on right wall aiming directly onto water pool
-  engine.placeMachine(287, 47, MachineType.BLOWER, 1);
-  engine.placeMachine(295, 48, MachineType.VALVE, 1);
-  engine.placeMachine(296, 48, MachineType.NOZZLE, 1);
-  // Blast Airlock on roof so player can enter/inspect
-  engine.placeMachine(291, 45, MachineType.AIRLOCK, 1);
+  engine.placeMachine(287, SKY_TILE_Y + 47, MachineType.BLOWER, 1);
+  engine.placeMachine(295, SKY_TILE_Y + 48, MachineType.VALVE, 1);
+  engine.placeMachine(296, SKY_TILE_Y + 48, MachineType.NOZZLE, 1);
+  engine.placeMachine(291, cTop, MachineType.AIRLOCK, 1);
 
   engine.rebuildMinimap();
 }

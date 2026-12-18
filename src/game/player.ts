@@ -32,7 +32,7 @@ export class Player {
     this.facing = 1;
     this.onGround = false;
     // Drop onto surface cleanly
-    for (let y = 40; y < 300; y++) {
+    for (let y = 600; y < 880; y++) {
       if (this.isSolidForBody(engine, Math.floor(this.x), y + this.h)) {
         this.y = y - 2;
         break;

@@ -501,7 +501,7 @@ export class SandEngine {
         this.wakeChunkAtPixel(x, y);
         return;
       }
-      if (ambient < -1 && pTemp < 0 && y < 250 && this.rand() < 0.02) {
+      if (ambient < -1 && pTemp < 0 && y < 830 && this.rand() < 0.02) {
         this.cells[i] = Material.ICE;
         this.updated[i] = stamp;
         this.wakeChunkAtPixel(x, y);
@@ -522,7 +522,7 @@ export class SandEngine {
       this.wakeChunkAtPixel(x, y);
       return;
     }
-    if ((mat === Material.SNOW || mat === Material.WATER) && y < 220 && climate && Math.abs(climate.wind) > 0.25) {
+    if ((mat === Material.SNOW || mat === Material.WATER) && y < 800 && climate && Math.abs(climate.wind) > 0.25) {
       if (this.rand() < Math.abs(climate.wind) * (mat === Material.SNOW ? 0.45 : 0.15)) {
         const wx = x + (climate.wind >= 0 ? 1 : -1);
         if (this.inBounds(wx, y) && !this.isSolidBlocked(wx, y) && this.cells[y * GRID_W + wx] === Material.EMPTY) {
@@ -678,14 +678,14 @@ export class SandEngine {
         this.swapCells(x, y, nx, ny, stamp);
       }
     } else if (mat === Material.STEAM) {
-      if (y < 90 && this.rand() < 0.1) {
+      if (y < 480 && this.rand() < 0.08) {
         this.cells[i] = Material.CLOUD;
         this.life[i] = 220;
         this.wakeChunkAtPixel(x, y);
         return;
       }
       if (this.life[i] <= 1) {
-        this.cells[i] = y < 100 ? Material.CLOUD : Material.WATER;
+        this.cells[i] = y < 520 ? Material.CLOUD : Material.WATER;
         this.life[i] = this.cells[i] === Material.CLOUD ? 200 : 0;
         this.wakeChunkAtPixel(x, y);
         return;

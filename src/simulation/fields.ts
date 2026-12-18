@@ -155,7 +155,7 @@ export class AirFields {
         }
 
         // Sky / open outdoor boundary gently equalizes to 0 kPa & ambient temp
-        if (ty < 22 && !blocked && m.type === MachineType.NONE) {
+        if (ty < 35 && !blocked && m.type === MachineType.NONE) {
           this.pressureGrid[ti] *= 0.72;
           this.airTempGrid[ti] += (ambient - this.airTempGrid[ti]) * 0.08;
         }
@@ -296,17 +296,35 @@ export class AirFields {
           if (Math.random() < 0.03) onLeak?.(tx, ty);
         }
 
-        // Fractional upwind thermal advection so even gentle airflow carries heat across rooms
-        const upwindX = vx >= 0 ? Math.max(x0, tx - 1) : Math.min(x1, tx + 1);
-        const upwindY = vy >= 0 ? Math.max(y0, ty - 1) : Math.min(y1, ty + 1);
-        const fx = Math.min(0.65, Math.abs(vx) * 0.35);
-        const fy = Math.min(0.65, Math.abs(vy) * 0.35);
+        // Upwind advection using incoming velocities (so hot air at ty+1 with vy<0 rises into ty!)
+        const vxInL = !this.sealedMask[ti - 1] ? Math.max(0, this.airVelX[ti - 1]) : 0;
+        const vxInR = !this.sealedMask[ti + 1] ? Math.max(0, -this.airVelX[ti + 1]) : 0;
+        const vyInD = !this.sealedMask[ti + TILES_W] ? Math.max(0, -this.airVelY[ti + TILES_W]) : 0;
+        const vyInU = !this.sealedMask[ti - TILES_W] ? Math.max(0, this.airVelY[ti - TILES_W]) : 0;
+
         let tAdv = tCur;
-        if (!this.sealedMask[ty * TILES_W + upwindX]) {
-          tAdv += (this.airTempGrid[ty * TILES_W + upwindX] - tAdv) * fx;
+        if (vxInL > 0.05) {
+          tAdv += (this.airTempGrid[ti - 1] - tAdv) * Math.min(0.5, vxInL * 0.25);
         }
-        if (!this.sealedMask[upwindY * TILES_W + tx]) {
-          tAdv += (this.airTempGrid[upwindY * TILES_W + tx] - tAdv) * fy;
+        if (vxInR > 0.05) {
+          tAdv += (this.airTempGrid[ti + 1] - tAdv) * Math.min(0.5, vxInR * 0.25);
+        }
+        if (vyInD > 0.05) {
+          tAdv += (this.airTempGrid[ti + TILES_W] - tAdv) * Math.min(0.55, vyInD * 0.3);
+        }
+        if (vyInU > 0.05) {
+          tAdv += (this.airTempGrid[ti - TILES_W] - tAdv) * Math.min(0.45, vyInU * 0.22);
+        }
+
+        // Buoyant convection: if air below is hotter, warm air rises up & cool air sinks down
+        if (!this.sealedMask[ti + TILES_W] && tBelow > tAdv + 0.5) {
+          const rise = (tBelow - tAdv) * 0.22;
+          tAdv += rise;
+        }
+        if (!this.sealedMask[ti - TILES_W] && tAdv > tAbove + 0.5) {
+          // Heat leaves this cell as it rises into the cooler cell above
+          const leave = (tAdv - tAbove) * 0.16;
+          tAdv -= leave;
         }
 
         // Insulated neighbor thermal diffusion (skip sealed walls so chambers hold heat)
