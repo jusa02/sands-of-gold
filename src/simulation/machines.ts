@@ -1,0 +1,184 @@
+import { Material } from './materials';
+
+export const GRID_W = 400;
+export const GRID_H = 224;
+export const TILE_SIZE = 4;
+export const TILES_W = GRID_W / TILE_SIZE; // 100
+export const TILES_H = GRID_H / TILE_SIZE; // 56
+
+export const enum MachineType {
+  NONE = 0,
+  CONVEYOR = 1,
+  SHAKER = 2,
+  LAUNCHER = 3,
+  COLLECTOR = 4,
+  FILTER = 5,
+  PUMP = 6,
+  PIPE = 7,
+  LIQUID_VENT = 8,
+  BURNER = 9,
+  KINETIC_PRESS = 10,
+  WATER_SOURCE = 11,
+}
+
+export type FilterMode = 'ALLOW' | 'BLOCK';
+
+export interface MachineTile {
+  type: MachineType;
+  dir: -1 | 1; // 1 = right, -1 = left
+  filterMaterial: Material;
+  filterMode: FilterMode;
+  grounded: boolean;
+  clogged: boolean;
+  activeTick: number;
+}
+
+export interface MachineDef {
+  type: MachineType;
+  name: string;
+  shortName: string;
+  description: string;
+  cost: number; // Gold cost to place (0 = free)
+  solidToSand: boolean;
+  color: string;
+  accent: string;
+}
+
+export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
+  [MachineType.NONE]: {
+    type: MachineType.NONE,
+    name: 'None',
+    shortName: 'None',
+    description: '',
+    cost: 0,
+    solidToSand: false,
+    color: '#000000',
+    accent: '#000000',
+  },
+  [MachineType.CONVEYOR]: {
+    type: MachineType.CONVEYOR,
+    name: 'Conveyor Belt',
+    shortName: 'Conveyor',
+    description: 'Moves solid particles horizontally in the arrow direction.',
+    cost: 0,
+    solidToSand: true,
+    color: '#475569',
+    accent: '#38bdf8',
+  },
+  [MachineType.SHAKER]: {
+    type: MachineType.SHAKER,
+    name: 'Gold Shaker',
+    shortName: 'Shaker',
+    description: 'Separates Wet Sand into Gold (drops down) and Residue (kicks sideways). Keep side clear!',
+    cost: 0,
+    solidToSand: true,
+    color: '#92400e',
+    accent: '#fbbf24',
+  },
+  [MachineType.LAUNCHER]: {
+    type: MachineType.LAUNCHER,
+    name: 'Launcher',
+    shortName: 'Launcher',
+    description: 'Scoops solids and throws them in a parabolic arc.',
+    cost: 0,
+    solidToSand: true,
+    color: '#334155',
+    accent: '#fb923c',
+  },
+  [MachineType.COLLECTOR]: {
+    type: MachineType.COLLECTOR,
+    name: 'Collector',
+    shortName: 'Collector',
+    description: 'Absorbs Gold into your treasury. Must rest on solid ground.',
+    cost: 0,
+    solidToSand: true,
+    color: '#78350f',
+    accent: '#facc15',
+  },
+  [MachineType.FILTER]: {
+    type: MachineType.FILTER,
+    name: 'Basic Filter',
+    shortName: 'Filter',
+    description: 'Allows or blocks a chosen material from passing downward.',
+    cost: 0,
+    solidToSand: true,
+    color: '#1e3a8a',
+    accent: '#60a5fa',
+  },
+  [MachineType.PUMP]: {
+    type: MachineType.PUMP,
+    name: 'Water Pump',
+    shortName: 'Pump',
+    description: 'Draws Water into connected Pipes toward Liquid Vents.',
+    cost: 0,
+    solidToSand: true,
+    color: '#0e7490',
+    accent: '#22d3ee',
+  },
+  [MachineType.PIPE]: {
+    type: MachineType.PIPE,
+    name: 'Pipe',
+    shortName: 'Pipe',
+    description: 'Transports pumped Water in the background without blocking sand.',
+    cost: 0,
+    solidToSand: false,
+    color: '#155e75',
+    accent: '#67e8f9',
+  },
+  [MachineType.LIQUID_VENT]: {
+    type: MachineType.LIQUID_VENT,
+    name: 'Liquid Vent',
+    shortName: 'Vent',
+    description: 'Outputs Water pumped through connected Pipes.',
+    cost: 0,
+    solidToSand: true,
+    color: '#164e63',
+    accent: '#38bdf8',
+  },
+  [MachineType.BURNER]: {
+    type: MachineType.BURNER,
+    name: 'Burner',
+    shortName: 'Burner',
+    description: 'Emits Fire upward to burn Residue into Burnt Residue.',
+    cost: 0,
+    solidToSand: true,
+    color: '#7f1d1d',
+    accent: '#f97316',
+  },
+  [MachineType.KINETIC_PRESS]: {
+    type: MachineType.KINETIC_PRESS,
+    name: 'Kinetic Press',
+    shortName: 'Press',
+    description: 'Crushes Burnt Residue into 1 Seed + 1 Gold below.',
+    cost: 0,
+    solidToSand: true,
+    color: '#4c1d95',
+    accent: '#c084fc',
+  },
+  [MachineType.WATER_SOURCE]: {
+    type: MachineType.WATER_SOURCE,
+    name: 'Infinite Spring',
+    shortName: 'Spring',
+    description: 'Slowly emits Water into open space below.',
+    cost: 0,
+    solidToSand: true,
+    color: '#1d4ed8',
+    accent: '#93c5fd',
+  },
+};
+
+export function createEmptyMachineTile(): MachineTile {
+  return {
+    type: MachineType.NONE,
+    dir: 1,
+    filterMaterial: Material.GOLD,
+    filterMode: 'ALLOW',
+    grounded: true,
+    clogged: false,
+    activeTick: -100,
+  };
+}
+
+export function isMachineSolid(type: MachineType): boolean {
+  return MACHINE_DEFS[type].solidToSand;
+}

@@ -1,0 +1,6 @@
+@echo off
+cd /d "%~dp0"
+echo Checking for updates...
+git pull --ff-only
+echo Starting Sands of Gold...
+start "" "%~dp0SandsOfGold.html"

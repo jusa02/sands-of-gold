@@ -1,0 +1,40 @@
+{
+  "name": "sandustry-factory",
+  "private": true,
+  "version": "1.0.0",
+  "main": "electron-main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "build:exe": "npm run build && cargo build --release --manifest-path launcher/Cargo.toml --target x86_64-pc-windows-gnu && cp launcher/target/x86_64-pc-windows-gnu/release/SandsOfGold.exe SandsOfGold.exe",
+    "package:win": "npm run build && electron-builder --win portable --x64",
+    "preview": "vite preview"
+  },
+  "build": {
+    "appId": "com.sandsofgold.game",
+    "productName": "Sands of Gold",
+    "files": [
+      "dist/**/*",
+      "electron-main.cjs"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "SandsOfGold.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
+  }
+}

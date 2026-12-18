@@ -1,0 +1,257 @@
+export const enum Material {
+  EMPTY = 0,
+  DIRT = 1,
+  SAND = 2,
+  WATER = 3,
+  WET_SAND = 4,
+  RESIDUE = 5,
+  BURNT_RESIDUE = 6,
+  GOLD = 7,
+  STONE = 8,
+  BEDROCK = 9,
+  FIRE = 10,
+  STEAM = 11,
+  SEED = 12,
+  WET_SEED = 13,
+}
+
+export const enum MaterialState {
+  GAS = 0,
+  LIQUID = 1,
+  POWDER = 2,
+  STATIC = 3,
+}
+
+export interface MaterialDef {
+  id: Material;
+  name: string;
+  description: string;
+  state: MaterialState;
+  density: number;
+  flammable: boolean;
+  /** Base RGB color [r, g, b] */
+  color: [number, number, number];
+  /** Per-pixel color noise amplitude */
+  noise: number;
+  /** Dispersion rate for liquids/gases */
+  dispersion: number;
+}
+
+export const MATERIALS: Record<Material, MaterialDef> = {
+  [Material.EMPTY]: {
+    id: Material.EMPTY,
+    name: 'Air',
+    description: 'Empty space.',
+    state: MaterialState.GAS,
+    density: 0,
+    flammable: false,
+    color: [16, 20, 28],
+    noise: 0,
+    dispersion: 0,
+  },
+  [Material.DIRT]: {
+    id: Material.DIRT,
+    name: 'Dirt',
+    description: 'Earthy topsoil. Dig it up and wash it with water.',
+    state: MaterialState.POWDER,
+    density: 52,
+    flammable: false,
+    color: [126, 86, 54],
+    noise: 14,
+    dispersion: 0,
+  },
+  [Material.SAND]: {
+    id: Material.SAND,
+    name: 'Sand',
+    description: 'Dry mineral sand. Mix with water to form Wet Sand.',
+    state: MaterialState.POWDER,
+    density: 50,
+    flammable: false,
+    color: [216, 182, 108],
+    noise: 16,
+    dispersion: 0,
+  },
+  [Material.WATER]: {
+    id: Material.WATER,
+    name: 'Water',
+    description: 'Liquid water. Doubles sand volume into Wet Sand.',
+    state: MaterialState.LIQUID,
+    density: 20,
+    flammable: false,
+    color: [44, 130, 212],
+    noise: 10,
+    dispersion: 5,
+  },
+  [Material.WET_SAND]: {
+    id: Material.WET_SAND,
+    name: 'Wet Sand',
+    description: 'Heavy slurry. Feed into a Shaker to extract Gold.',
+    state: MaterialState.POWDER,
+    density: 65,
+    flammable: false,
+    color: [148, 114, 62],
+    noise: 12,
+    dispersion: 0,
+  },
+  [Material.RESIDUE]: {
+    id: Material.RESIDUE,
+    name: 'Residue',
+    description: 'Light shaker slag. Clear it or burn with Fire.',
+    state: MaterialState.POWDER,
+    density: 40,
+    flammable: true,
+    color: [112, 106, 98],
+    noise: 12,
+    dispersion: 0,
+  },
+  [Material.BURNT_RESIDUE]: {
+    id: Material.BURNT_RESIDUE,
+    name: 'Burnt Residue',
+    description: 'Dense ash. Crush in a Kinetic Press for Seed + Gold.',
+    state: MaterialState.POWDER,
+    density: 45,
+    flammable: false,
+    color: [56, 54, 58],
+    noise: 10,
+    dispersion: 0,
+  },
+  [Material.GOLD]: {
+    id: Material.GOLD,
+    name: 'Gold',
+    description: 'Heavy gleaming gold grain. Route into a Collector.',
+    state: MaterialState.POWDER,
+    density: 95,
+    flammable: false,
+    color: [252, 206, 46],
+    noise: 18,
+    dispersion: 0,
+  },
+  [Material.STONE]: {
+    id: Material.STONE,
+    name: 'Stone',
+    description: 'Solid rock shelf. Carve channels with your Shovel.',
+    state: MaterialState.STATIC,
+    density: 255,
+    flammable: false,
+    color: [92, 98, 110],
+    noise: 12,
+    dispersion: 0,
+  },
+  [Material.BEDROCK]: {
+    id: Material.BEDROCK,
+    name: 'Bedrock',
+    description: 'Indestructible deep crust.',
+    state: MaterialState.STATIC,
+    density: 255,
+    flammable: false,
+    color: [38, 40, 48],
+    noise: 6,
+    dispersion: 0,
+  },
+  [Material.FIRE]: {
+    id: Material.FIRE,
+    name: 'Fire',
+    description: 'Rising plasma. Burns Residue and boils Water.',
+    state: MaterialState.GAS,
+    density: -20,
+    flammable: false,
+    color: [255, 118, 28],
+    noise: 28,
+    dispersion: 2,
+  },
+  [Material.STEAM]: {
+    id: Material.STEAM,
+    name: 'Steam',
+    description: 'Rising vapor. Condenses back into Water.',
+    state: MaterialState.GAS,
+    density: -10,
+    flammable: false,
+    color: [195, 212, 226],
+    noise: 14,
+    dispersion: 3,
+  },
+  [Material.SEED]: {
+    id: Material.SEED,
+    name: 'Seed',
+    description: 'Refined mineral seed from Kinetic Press.',
+    state: MaterialState.POWDER,
+    density: 48,
+    flammable: true,
+    color: [154, 186, 72],
+    noise: 14,
+    dispersion: 0,
+  },
+  [Material.WET_SEED]: {
+    id: Material.WET_SEED,
+    name: 'Wet Seed',
+    description: 'Saturated seed. Shake for extra Gold!',
+    state: MaterialState.POWDER,
+    density: 62,
+    flammable: false,
+    color: [96, 138, 62],
+    noise: 12,
+    dispersion: 0,
+  },
+};
+
+export const MATERIAL_LIST: MaterialDef[] = Object.values(MATERIALS);
+
+/** Pack RGBA into little-endian Uint32 (ABGR) for ImageData */
+export function packColor(r: number, g: number, b: number, a = 255): number {
+  return ((a & 0xff) << 24) | ((b & 0xff) << 16) | ((g & 0xff) << 8) | (r & 0xff);
+}
+
+/** Deterministic fast hash for per-pixel color variation */
+export function pixelColorFor(mat: Material, noiseByte: number, tick = 0): number {
+  const def = MATERIALS[mat];
+  if (mat === Material.EMPTY) {
+    return packColor(def.color[0], def.color[1], def.color[2], 255);
+  }
+  const signedNoise = ((noiseByte & 0x1f) - 16) / 16; // -1..+1
+  const delta = Math.round(signedNoise * def.noise);
+
+  let r = def.color[0] + delta;
+  let g = def.color[1] + delta;
+  let b = def.color[2] + delta;
+
+  // Subtle gold glint
+  if (mat === Material.GOLD && ((noiseByte + tick) & 0x1f) === 0) {
+    r = 255;
+    g = 248;
+    b = 175;
+  } else if (mat === Material.FIRE) {
+    const flicker = (noiseByte + tick * 3) & 0x0f;
+    r = 255;
+    g = 80 + flicker * 10;
+    b = 15 + (flicker >> 1) * 4;
+  } else if (mat === Material.WATER) {
+    const shimmer = ((noiseByte + tick) & 0x0f) === 0 ? 18 : 0;
+    r += shimmer;
+    g += shimmer;
+    b += shimmer;
+  }
+
+  r = r < 0 ? 0 : r > 255 ? 255 : r;
+  g = g < 0 ? 0 : g > 255 ? 255 : g;
+  b = b < 0 ? 0 : b > 255 ? 255 : b;
+  return packColor(r, g, b, 255);
+}
+
+export function isDiggable(mat: Material): boolean {
+  return (
+    mat === Material.DIRT ||
+    mat === Material.SAND ||
+    mat === Material.WET_SAND ||
+    mat === Material.RESIDUE ||
+    mat === Material.BURNT_RESIDUE ||
+    mat === Material.GOLD ||
+    mat === Material.STONE ||
+    mat === Material.SEED ||
+    mat === Material.WET_SEED
+  );
+}
+
+export function isSolidMovable(mat: Material): boolean {
+  const s = MATERIALS[mat].state;
+  return s === MaterialState.POWDER;
+}

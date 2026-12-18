@@ -1,0 +1,8 @@
+[package]
+name = "sands-of-gold-launcher"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "SandsOfGold"
+path = "src/main.rs"

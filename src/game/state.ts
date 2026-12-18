@@ -1,0 +1,393 @@
+import { SandEngine } from '../simulation/engine';
+import {
+  FilterMode,
+  GRID_H,
+  GRID_W,
+  MachineTile,
+  MachineType,
+  TILES_H,
+  TILES_W,
+  createEmptyMachineTile,
+} from '../simulation/machines';
+import { Material } from '../simulation/materials';
+
+export type ToolId =
+  | 'SHOVEL'
+  | 'CONVEYOR'
+  | 'SHAKER'
+  | 'LAUNCHER'
+  | 'COLLECTOR'
+  | 'FILTER'
+  | 'PUMP'
+  | 'PIPE'
+  | 'LIQUID_VENT'
+  | 'BURNER'
+  | 'KINETIC_PRESS'
+  | 'WATER_SOURCE'
+  | 'DEMOLISH';
+
+export interface ResearchItem {
+  id: string;
+  name: string;
+  description: string;
+  cost: number;
+  unlocked: boolean;
+  unlocksTool?: ToolId;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export interface GameSettings {
+  volume: number; // 0..1
+  muted: boolean;
+  simSpeed: 1 | 2;
+  autoSave: boolean;
+}
+
+export interface CameraState {
+  x: number; // world center x in grid pixels
+  y: number; // world center y in grid pixels
+  zoom: number; // pixels per grid cell
+}
+
+export interface SaveDataV1 {
+  version: 1;
+  savedAt: string;
+  seed: number;
+  gold: number;
+  totalGoldEarned: number;
+  shovelCapacity: number;
+  shovelRadius: number;
+  unlockedIds: string[];
+  settings: GameSettings;
+  camera: CameraState;
+  cellsRle: number[]; // [count, mat, count, mat, ...]
+  machinesList: Array<{
+    tx: number;
+    ty: number;
+    type: MachineType;
+    dir: -1 | 1;
+    filterMaterial: Material;
+    filterMode: FilterMode;
+  }>;
+}
+
+export const SAVE_STORAGE_KEY = 'sands_of_gold_save_v1';
+
+export function createInitialResearch(): ResearchItem[] {
+  return [
+    {
+      id: 'shovel_upgrade',
+      name: 'Deep Scoop & Wide Dig',
+      description: 'Increases Shovel capacity (160 -> 400) and dig radius (4 -> 6).',
+      cost: 10,
+      unlocked: false,
+    },
+    {
+      id: 'conveyor',
+      name: 'Conveyor Belt',
+      description: 'Unlocks Conveyor Belts to move solids horizontally for free.',
+      cost: 15,
+      unlocked: false,
+      unlocksTool: 'CONVEYOR',
+    },
+    {
+      id: 'launcher',
+      name: 'Parabolic Launcher',
+      description: 'Unlocks Launchers to throw sand and residue onto higher shelves.',
+      cost: 30,
+      unlocked: false,
+      unlocksTool: 'LAUNCHER',
+    },
+    {
+      id: 'filter',
+      name: 'Basic Filter',
+      description: 'Unlocks Filters (Allow/Block mode) to separate mixed particle streams.',
+      cost: 40,
+      unlocked: false,
+      unlocksTool: 'FILTER',
+    },
+    {
+      id: 'scanner',
+      name: 'Material Scanner',
+      description: 'Shows detailed density, state, and production hints on hover.',
+      cost: 20,
+      unlocked: false,
+    },
+    {
+      id: 'hydraulics',
+      name: 'Pump, Pipe & Vent',
+      description: 'Unlocks Water Pumps, Pipes, and Liquid Vents to route water anywhere.',
+      cost: 60,
+      unlocked: false,
+      unlocksTool: 'PUMP',
+    },
+    {
+      id: 'burner',
+      name: 'Slag Burner',
+      description: 'Unlocks Burners to combust Residue into Burnt Residue.',
+      cost: 80,
+      unlocked: false,
+      unlocksTool: 'BURNER',
+    },
+    {
+      id: 'press',
+      name: 'Kinetic Press',
+      description: 'Unlocks Kinetic Press to crush Burnt Residue into Seed + Gold.',
+      cost: 120,
+      unlocked: false,
+      unlocksTool: 'KINETIC_PRESS',
+    },
+    {
+      id: 'spring',
+      name: 'Infinite Spring',
+      description: 'Unlocks a self-sustaining Water Source tile.',
+      cost: 150,
+      unlocked: false,
+      unlocksTool: 'WATER_SOURCE',
+    },
+  ];
+}
+
+export class GameState {
+  seed = 42069;
+  gold = 0;
+  totalGoldEarned = 0;
+  paused = false;
+  started = false;
+
+  activeTool: ToolId = 'SHOVEL';
+  placeDir: -1 | 1 = 1;
+  rectMode = false; // toggled with R or shift, or R rotates dir
+  filterMaterial: Material = Material.GOLD;
+  filterMode: FilterMode = 'ALLOW';
+
+  shovelBuffer: Material[] = [];
+  shovelCapacity = 160;
+  shovelRadius = 4;
+
+  research: ResearchItem[] = createInitialResearch();
+  floatingTexts: FloatingText[] = [];
+
+  camera: CameraState = {
+    x: GRID_W / 2,
+    y: GRID_H / 2,
+    zoom: 3,
+  };
+
+  settings: GameSettings = {
+    volume: 0.45,
+    muted: false,
+    simSpeed: 1,
+    autoSave: true,
+  };
+
+  showHint = true;
+
+  isToolUnlocked(tool: ToolId): boolean {
+    if (tool === 'SHOVEL' || tool === 'SHAKER' || tool === 'COLLECTOR' || tool === 'DEMOLISH') {
+      return true;
+    }
+    if (tool === 'PIPE' || tool === 'LIQUID_VENT' || tool === 'PUMP') {
+      return this.isResearchUnlocked('hydraulics');
+    }
+    return this.research.some((r) => r.unlocksTool === tool && r.unlocked);
+  }
+
+  isResearchUnlocked(id: string): boolean {
+    return this.research.find((r) => r.id === id)?.unlocked ?? false;
+  }
+
+  buyResearch(id: string): boolean {
+    const item = this.research.find((r) => r.id === id);
+    if (!item || item.unlocked || this.gold < item.cost) return false;
+    this.gold -= item.cost;
+    item.unlocked = true;
+    if (id === 'shovel_upgrade') {
+      this.shovelCapacity = 400;
+      this.shovelRadius = 6;
+    }
+    return true;
+  }
+
+  addFloatingText(x: number, y: number, text: string, color = '#facc15'): void {
+    if (this.floatingTexts.length > 60) this.floatingTexts.shift();
+    this.floatingTexts.push({
+      x,
+      y,
+      vy: -0.22,
+      text,
+      life: 42,
+      maxLife: 42,
+      color,
+    });
+  }
+
+  stepFloatingTexts(): void {
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.y += ft.vy;
+      ft.life--;
+      if (ft.life <= 0) {
+        this.floatingTexts.splice(i, 1);
+      }
+    }
+  }
+
+  resetForNewGame(seed: number): void {
+    this.seed = seed;
+    this.gold = 0;
+    this.totalGoldEarned = 0;
+    this.shovelBuffer = [];
+    this.shovelCapacity = 160;
+    this.shovelRadius = 4;
+    this.research = createInitialResearch();
+    this.floatingTexts = [];
+    this.activeTool = 'SHOVEL';
+    this.placeDir = 1;
+    this.showHint = true;
+    this.camera = { x: GRID_W / 2, y: GRID_H / 2, zoom: 3 };
+  }
+
+  exportSave(engine: SandEngine): SaveDataV1 {
+    const cellsRle: number[] = [];
+    const cells = engine.cells;
+    let cur = cells[0];
+    let count = 1;
+    for (let i = 1; i < cells.length; i++) {
+      if (cells[i] === cur) {
+        count++;
+      } else {
+        cellsRle.push(count, cur);
+        cur = cells[i];
+        count = 1;
+      }
+    }
+    cellsRle.push(count, cur);
+
+    const machinesList: SaveDataV1['machinesList'] = [];
+    for (let ty = 0; ty < TILES_H; ty++) {
+      for (let tx = 0; tx < TILES_W; tx++) {
+        const m = engine.machines[ty * TILES_W + tx];
+        if (m.type !== MachineType.NONE) {
+          machinesList.push({
+            tx,
+            ty,
+            type: m.type,
+            dir: m.dir,
+            filterMaterial: m.filterMaterial,
+            filterMode: m.filterMode,
+          });
+        }
+      }
+    }
+
+    return {
+      version: 1,
+      savedAt: new Date().toISOString(),
+      seed: this.seed,
+      gold: this.gold,
+      totalGoldEarned: this.totalGoldEarned,
+      shovelCapacity: this.shovelCapacity,
+      shovelRadius: this.shovelRadius,
+      unlockedIds: this.research.filter((r) => r.unlocked).map((r) => r.id),
+      settings: { ...this.settings },
+      camera: { ...this.camera },
+      cellsRle,
+      machinesList,
+    };
+  }
+
+  importSave(data: SaveDataV1, engine: SandEngine): boolean {
+    if (!data || data.version !== 1 || !Array.isArray(data.cellsRle)) return false;
+
+    this.seed = data.seed ?? 42069;
+    this.gold = data.gold ?? 0;
+    this.totalGoldEarned = data.totalGoldEarned ?? this.gold;
+    this.shovelCapacity = data.shovelCapacity ?? 160;
+    this.shovelRadius = data.shovelRadius ?? 4;
+    this.shovelBuffer = [];
+    this.floatingTexts = [];
+    this.showHint = false;
+
+    this.research = createInitialResearch();
+    const unlockedSet = new Set(data.unlockedIds ?? []);
+    for (const r of this.research) {
+      if (unlockedSet.has(r.id)) r.unlocked = true;
+    }
+
+    if (data.settings) {
+      this.settings = { ...this.settings, ...data.settings };
+    }
+    if (data.camera) {
+      this.camera = { ...this.camera, ...data.camera };
+    }
+
+    // Restore cells from RLE
+    engine.cells.fill(Material.EMPTY);
+    engine.life.fill(0);
+    engine.projectiles = [];
+    let writeIdx = 0;
+    for (let i = 0; i + 1 < data.cellsRle.length; i += 2) {
+      const count = data.cellsRle[i];
+      const mat = data.cellsRle[i + 1];
+      for (let k = 0; k < count && writeIdx < GRID_W * GRID_H; k++) {
+        engine.cells[writeIdx++] = mat;
+      }
+    }
+
+    // Restore machines
+    for (let i = 0; i < TILES_W * TILES_H; i++) {
+      engine.machines[i] = createEmptyMachineTile();
+    }
+    for (const m of data.machinesList ?? []) {
+      if (m.tx >= 0 && m.tx < TILES_W && m.ty >= 0 && m.ty < TILES_H) {
+        const tile: MachineTile = createEmptyMachineTile();
+        tile.type = m.type;
+        tile.dir = m.dir;
+        tile.filterMaterial = m.filterMaterial;
+        tile.filterMode = m.filterMode;
+        engine.machines[m.ty * TILES_W + m.tx] = tile;
+      }
+    }
+
+    return true;
+  }
+
+  saveToLocalStorage(engine: SandEngine): boolean {
+    try {
+      const json = JSON.stringify(this.exportSave(engine));
+      localStorage.setItem(SAVE_STORAGE_KEY, json);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  hasLocalSave(): boolean {
+    try {
+      return Boolean(localStorage.getItem(SAVE_STORAGE_KEY));
+    } catch {
+      return false;
+    }
+  }
+
+  loadFromLocalStorage(engine: SandEngine): boolean {
+    try {
+      const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as SaveDataV1;
+      return this.importSave(parsed, engine);
+    } catch {
+      return false;
+    }
+  }
+}
