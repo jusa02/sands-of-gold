@@ -130,7 +130,7 @@ export class GameHUD {
     minimapBox.innerHTML = `
       <canvas id="minimap-canvas" class="minimap-canvas" width="200" height="112" title="Click/drag to peek around the map"></canvas>
       <div class="minimap-label">
-        <span>MAP (2400×1344)</span>
+        <span>MINIMAP (2x)</span>
         <span id="minimap-coords">1140, 175</span>
       </div>
     `;

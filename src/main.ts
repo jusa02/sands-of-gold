@@ -2,7 +2,7 @@ import { SoundFX } from './audio/sfx';
 import { Player } from './game/player';
 import { GameState, ToolId } from './game/state';
 import { SPAWN_X, SPAWN_Y, generateWorld } from './game/worldgen';
-import { MINIMAP_H, MINIMAP_SCALE, MINIMAP_W, SandEngine } from './simulation/engine';
+import { MINIMAP_H, MINIMAP_W, SandEngine } from './simulation/engine';
 import {
   GRID_H,
   GRID_W,
@@ -12,7 +12,7 @@ import {
   TILES_H,
   TILES_W,
 } from './simulation/machines';
-import { MATERIALS } from './simulation/materials';
+import { MATERIALS, Material, isDiggable } from './simulation/materials';
 import { GameHUD } from './ui/hud';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -98,15 +98,25 @@ state.camera.x = player.x + player.w / 2;
 state.camera.y = player.y + player.h / 2;
 state.camera.zoom = 5.5;
 
+function getMinimapBounds() {
+  const { vwGrid, vhGrid } = getVisibleBounds();
+  const spanW = Math.min(GRID_W, vwGrid * 2);
+  const spanH = Math.min(GRID_H, vhGrid * 2);
+  const minX = Math.max(0, Math.min(GRID_W - spanW, state.camera.x - spanW / 2));
+  const minY = Math.max(0, Math.min(GRID_H - spanH, state.camera.y - spanH / 2));
+  return { minX, minY, spanW, spanH };
+}
+
 // Minimap click/drag to peek
 let minimapDragging = false;
 function peekFromMinimap(e: MouseEvent): void {
   const rect = minimapCanvas.getBoundingClientRect();
   const mx = Math.max(0, Math.min(MINIMAP_W - 1, ((e.clientX - rect.left) / rect.width) * MINIMAP_W));
   const my = Math.max(0, Math.min(MINIMAP_H - 1, ((e.clientY - rect.top) / rect.height) * MINIMAP_H));
+  const { minX, minY, spanW, spanH } = getMinimapBounds();
   cameraPeeking = true;
-  state.camera.x = mx * MINIMAP_SCALE;
-  state.camera.y = my * MINIMAP_SCALE;
+  state.camera.x = minX + (mx / MINIMAP_W) * spanW;
+  state.camera.y = minY + (my / MINIMAP_H) * spanH;
   clampCamera();
 }
 minimapCanvas.addEventListener('mousedown', (e) => {
@@ -179,6 +189,7 @@ let middleDown = false;
 let lastMouseX = 0;
 let lastMouseY = 0;
 let lastDragGridX = 0;
+let lockedDigMaterial: Material | null = null;
 
 function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
   if (!state.started || hud.isModalOpen()) return;
@@ -201,16 +212,25 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
 
   if (state.activeTool === 'SHOVEL') {
     if (engine.inBounds(gx, gy)) {
-      const scooped = engine.digCircle(
-        gx,
-        gy,
-        state.shovelRadius,
-        state.shovelCapacity,
-        state.shovelBuffer.length
-      );
-      if (scooped.length > 0) {
-        state.shovelBuffer.push(...scooped);
-        sfx.playDig();
+      if (lockedDigMaterial === null) {
+        const mat = engine.getCell(gx, gy);
+        if (isDiggable(mat)) {
+          lockedDigMaterial = mat;
+        }
+      }
+      if (lockedDigMaterial !== null) {
+        const scooped = engine.digCircle(
+          gx,
+          gy,
+          state.shovelRadius,
+          state.shovelCapacity,
+          state.shovelBuffer.length,
+          lockedDigMaterial
+        );
+        if (scooped.length > 0) {
+          state.shovelBuffer.push(...scooped);
+          sfx.playDig();
+        }
       }
     }
     return;
@@ -300,7 +320,10 @@ window.addEventListener('mousemove', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
-  if (e.button === 0) leftDown = false;
+  if (e.button === 0) {
+    leftDown = false;
+    lockedDigMaterial = null;
+  }
   if (e.button === 1) middleDown = false;
   if (e.button === 2) rightDown = false;
 });
@@ -541,24 +564,25 @@ function renderScene(): void {
 
   ctx.restore();
 
-  // Render top-right Minimap
-  minimapImg32.set(engine.minimapPixels);
+  // Render top-right local Minimap (2x camera span)
+  const { minX: mMinX, minY: mMinY, spanW: mSpanW, spanH: mSpanH } = getMinimapBounds();
+  engine.renderLocalMinimap(mMinX, mMinY, mSpanW, mSpanH, minimapImg32);
   minimapCtx.putImageData(minimapImg, 0, 0);
 
   // Camera viewport box on minimap
-  const mx0 = (vx0 / GRID_W) * MINIMAP_W;
-  const my0 = (vy0 / GRID_H) * MINIMAP_H;
-  const mw = (vwGrid / GRID_W) * MINIMAP_W;
-  const mh = (vhGrid / GRID_H) * MINIMAP_H;
+  const mx0 = ((vx0 - mMinX) / mSpanW) * MINIMAP_W;
+  const my0 = ((vy0 - mMinY) / mSpanH) * MINIMAP_H;
+  const mw = (vwGrid / mSpanW) * MINIMAP_W;
+  const mh = (vhGrid / mSpanH) * MINIMAP_H;
   minimapCtx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
   minimapCtx.lineWidth = 1;
-  minimapCtx.strokeRect(mx0, my0, Math.max(3, mw), Math.max(3, mh));
+  minimapCtx.strokeRect(mx0, my0, Math.max(4, mw), Math.max(4, mh));
 
   // Player dot on minimap
-  const pmx = ((player.x + player.w / 2) / GRID_W) * MINIMAP_W;
-  const pmy = ((player.y + player.h / 2) / GRID_H) * MINIMAP_H;
+  const pmx = ((player.x + player.w / 2 - mMinX) / mSpanW) * MINIMAP_W;
+  const pmy = ((player.y + player.h / 2 - mMinY) / mSpanH) * MINIMAP_H;
   minimapCtx.fillStyle = (engine.tick & 8) === 0 ? '#38bdf8' : '#facc15';
-  minimapCtx.fillRect(pmx - 1.5, pmy - 1.5, 3, 3);
+  minimapCtx.fillRect(pmx - 2, pmy - 2, 4, 4);
 
   hud.updateMinimapCoords(player.x, player.y);
 }

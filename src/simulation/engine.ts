@@ -221,8 +221,15 @@ export class SandEngine {
     return true;
   }
 
-  /** Dig particles in a circular radius, returning count per material */
-  digCircle(cx: number, cy: number, radius: number, maxCap: number, currentCount: number): Material[] {
+  /** Dig particles in a circular radius, optionally restricted to a single material */
+  digCircle(
+    cx: number,
+    cy: number,
+    radius: number,
+    maxCap: number,
+    currentCount: number,
+    onlyMat: Material | null = null
+  ): Material[] {
     const collected: Material[] = [];
     const r2 = radius * radius;
     const x0 = Math.max(0, Math.floor(cx - radius));
@@ -238,6 +245,7 @@ export class SandEngine {
         if (dx * dx + dy * dy > r2) continue;
         const i = y * GRID_W + x;
         const mat = this.cells[i] as Material;
+        if (onlyMat !== null && mat !== onlyMat) continue;
         if (isDiggable(mat)) {
           const scooped = mat === Material.STONE ? Material.SAND : mat;
           collected.push(scooped);
@@ -1059,6 +1067,43 @@ export class SandEngine {
   rebuildMinimap(): void {
     this.minimapScanRow = 0;
     this.refreshMinimapRows(MINIMAP_H);
+  }
+
+  /** Render a local minimap covering [minX..minX+spanW) x [minY..minY+spanH) into outPixels */
+  renderLocalMinimap(
+    minX: number,
+    minY: number,
+    spanW: number,
+    spanH: number,
+    outPixels: Uint32Array
+  ): void {
+    const bg = packColor(10, 14, 20, 255);
+    for (let my = 0; my < MINIMAP_H; my++) {
+      const gy = Math.floor(minY + ((my + 0.5) / MINIMAP_H) * spanH);
+      const rowOut = my * MINIMAP_W;
+      if (gy < 0 || gy >= GRID_H) {
+        outPixels.fill(bg, rowOut, rowOut + MINIMAP_W);
+        continue;
+      }
+      const ty = (gy / TILE_SIZE) | 0;
+      const rowGrid = gy * GRID_W;
+      const rowTiles = ty * TILES_W;
+      for (let mx = 0; mx < MINIMAP_W; mx++) {
+        const gx = Math.floor(minX + ((mx + 0.5) / MINIMAP_W) * spanW);
+        if (gx < 0 || gx >= GRID_W) {
+          outPixels[rowOut + mx] = bg;
+          continue;
+        }
+        const mTile = this.machines[rowTiles + ((gx / TILE_SIZE) | 0)];
+        if (mTile && mTile.type !== MachineType.NONE) {
+          outPixels[rowOut + mx] = packColor(56, 189, 248, 255);
+        } else {
+          const mat = this.cells[rowGrid + gx] as Material;
+          const c = MATERIALS[mat].color;
+          outPixels[rowOut + mx] = packColor(c[0], c[1], c[2], 255);
+        }
+      }
+    }
   }
 
   refreshMinimapRows(rowCount: number): void {
