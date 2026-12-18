@@ -841,6 +841,36 @@ function renderScene(): void {
   minimapCtx.fillRect(pmx - 2, pmy - 2, 4, 4);
 
   hud.updateMinimapCoords(player.x, player.y);
+
+  // Draw current Biome & Enemy status badge on canvas
+  if (state.started) {
+    const ptx = Math.floor((player.x + player.w / 2) / TILE_SIZE);
+    const pty = Math.floor((player.y + player.h / 2) / TILE_SIZE);
+    const bSample = biomeWorld.sampleTile(ptx, pty);
+    const biomeLabel =
+      bSample.biome === 'SAFE_START'
+        ? 'Safe Zone'
+        : bSample.biome === 'TOXIC_WASTELAND'
+          ? 'Toxic Wasteland'
+          : bSample.biome === 'FROZEN_TUNDRA'
+            ? 'Frozen Tundra'
+            : bSample.biome === 'DEEP_CORRUPTION'
+              ? 'Deep Corruption'
+              : 'Abyssal Geothermal';
+    ctx.save();
+    ctx.font = 'bold 12px sans-serif';
+    const text = `Biome: ${biomeLabel}  |  Corruption: ${Math.round(bSample.corruption * 100)}%  |  Enemies: ${enemies.length}`;
+    const w = ctx.measureText(text).width + 20;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.fillRect(14, 62, w, 24);
+    ctx.strokeStyle = bSample.corruption > 0 ? '#f43f5e' : '#34d399';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(14, 62, w, 24);
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'left';
+    ctx.fillText(text, 24, 78);
+    ctx.restore();
+  }
 }
 
 // Fixed-timestep loop (60 ticks/sec)
