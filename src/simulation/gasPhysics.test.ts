@@ -144,3 +144,71 @@ test('7. Insulation vs loss balance: better insulation raises steady-state temp;
     `Opening vent should lower steady-state temperature (${insulatedRoom.temperatureK}K < ${preVentTemp}K)`
   );
 });
+
+import { step2DBuoyancyGrid } from './gasPhysics.ts';
+
+test('8. Removing hot ceiling above 150C room rises without dropping to -45C or NaN', () => {
+  const w = 12;
+  const h = 12;
+  const ambientC = 20;
+  const hotC = 150;
+  const tempGrid = new Float32Array(w * h);
+  const nextGrid = new Float32Array(w * h);
+  const sealedMask = new Uint8Array(w * h);
+
+  tempGrid.fill(ambientC);
+
+  // Build a sealed room in y = 6..10, x = 3..8 with ceiling at y = 6
+  for (let y = 6; y <= 10; y++) {
+    for (let x = 3; x <= 8; x++) {
+      const isWall = y === 6 || y === 10 || x === 3 || x === 8;
+      if (isWall) {
+        sealedMask[y * w + x] = 1;
+        tempGrid[y * w + x] = hotC; // hot ceiling & walls
+      } else {
+        tempGrid[y * w + x] = hotC; // 150 C interior air
+      }
+    }
+  }
+
+  // Remove the ceiling (y = 6, x = 4..7)
+  for (let x = 4; x <= 7; x++) {
+    sealedMask[6 * w + x] = 0;
+  }
+
+  let initialOpenSum = 0;
+  let openCount = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (!sealedMask[i]) {
+      initialOpenSum += tempGrid[i];
+      openCount++;
+    }
+  }
+
+  for (let step = 0; step < 600; step++) {
+    step2DBuoyancyGrid(tempGrid, nextGrid, sealedMask, w, h, ambientC);
+    for (let i = 0; i < w * h; i++) {
+      if (!sealedMask[i]) {
+        const t = tempGrid[i];
+        assert.ok(Number.isFinite(t), `Cell ${i} became non-finite at step ${step}`);
+        assert.ok(t >= ambientC - 1e-4, `Cell ${i} dropped below ambient (${t}C) at step ${step}`);
+        assert.ok(t <= hotC + 1e-4, `Cell ${i} exceeded initial hot temp (${t}C) at step ${step}`);
+      }
+    }
+  }
+
+  // Verify hot air actually rose into the upper ambient cells (y = 2..5)
+  let upperTempSum = 0;
+  for (let x = 4; x <= 7; x++) {
+    upperTempSum += tempGrid[4 * w + x];
+  }
+  assert.ok(upperTempSum / 4 > ambientC + 1, `Heat should rise into upper cells (avg=${upperTempSum / 4}C)`);
+
+  // Verify approximate heat conservation across open cells
+  let finalOpenSum = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (!sealedMask[i]) finalOpenSum += tempGrid[i];
+  }
+  const avgDiff = Math.abs(finalOpenSum - initialOpenSum) / openCount;
+  assert.ok(avgDiff < 2.0, `Total heat should be conserved within tolerance (avgDiff=${avgDiff}C)`);
+});

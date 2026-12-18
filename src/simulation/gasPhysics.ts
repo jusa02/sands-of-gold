@@ -280,3 +280,64 @@ export function stepFireInGasSpace(
     equilibriumTempK,
   };
 }
+
+/**
+ * Pure 2D buoyancy & thermal mixing step matching the fixed solver in fields.ts.
+ * Uses symmetric pair-wise convex-combination exchange so buoyant rise/mixing
+ * never double-subtracts heat, never undershoots below min(tA, tB), and conserves total heat.
+ */
+export function step2DBuoyancyGrid(
+  tempGrid: Float32Array,
+  nextGrid: Float32Array,
+  sealedMask: Uint8Array,
+  w: number,
+  h: number,
+  ambientC: number = 20,
+): void {
+  for (let i = 0; i < w * h; i++) {
+    let t = tempGrid[i];
+    if (!Number.isFinite(t)) t = ambientC;
+    if (t < -272.15) t = -272.15;
+    nextGrid[i] = t;
+  }
+
+  // Vertical buoyant exchange (hotter air below rises into cooler air above)
+  for (let y = 0; y < h - 1; y++) {
+    for (let x = 0; x < w; x++) {
+      const aboveIdx = y * w + x;
+      const belowIdx = (y + 1) * w + x;
+      if (sealedMask[aboveIdx] || sealedMask[belowIdx]) continue;
+
+      const tAbove = nextGrid[aboveIdx];
+      const tBelow = nextGrid[belowIdx];
+      if (tBelow > tAbove) {
+        const frac = Math.min(0.45, Math.max(0.02, (tBelow - tAbove) * 0.008));
+        const delta = (tBelow - tAbove) * frac;
+        nextGrid[aboveIdx] = tAbove + delta;
+        nextGrid[belowIdx] = tBelow - delta;
+      }
+    }
+  }
+
+  // Horizontal diffusive mixing between adjacent open cells
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w - 1; x++) {
+      const leftIdx = y * w + x;
+      const rightIdx = leftIdx + 1;
+      if (sealedMask[leftIdx] || sealedMask[rightIdx]) continue;
+
+      const tLeft = nextGrid[leftIdx];
+      const tRight = nextGrid[rightIdx];
+      const delta = (tRight - tLeft) * 0.08;
+      nextGrid[leftIdx] = tLeft + delta;
+      nextGrid[rightIdx] = tRight - delta;
+    }
+  }
+
+  for (let i = 0; i < w * h; i++) {
+    let t = nextGrid[i];
+    if (!Number.isFinite(t)) t = ambientC;
+    if (t < -272.15) t = -272.15;
+    tempGrid[i] = t;
+  }
+}

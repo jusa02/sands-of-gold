@@ -528,16 +528,16 @@ export class AirFields {
           if (vyInD > 0.02) tAdv += (this.airTempGrid[ti + TILES_W] - tAdv) * Math.min(0.75, vyInD * 0.38);
           if (vyInU > 0.02) tAdv += (this.airTempGrid[ti - TILES_W] - tAdv) * Math.min(0.75, vyInU * 0.35);
 
-          // Buoyant rise: hot air below rises into cooler air above
-          const tAbove = !this.sealedMask[ti - TILES_W] ? this.airTempGrid[ti - TILES_W] : tCur;
-          const tBelow = !this.sealedMask[ti + TILES_W] ? this.airTempGrid[ti + TILES_W] : tCur;
-          if (!this.sealedMask[ti + TILES_W] && tBelow > tCur + 0.5) {
-            const riseFrac = Math.min(0.45, (tBelow - tCur) * 0.015);
-            tAdv += (tBelow - tCur) * riseFrac;
+          // Buoyant rise: convex-combination mixing so temperatures can never undershoot below min(tAdv, tAbove)
+          const tAbove = !this.sealedMask[ti - TILES_W] ? this.airTempGrid[ti - TILES_W] : tAdv;
+          const tBelow = !this.sealedMask[ti + TILES_W] ? this.airTempGrid[ti + TILES_W] : tAdv;
+          if (!this.sealedMask[ti + TILES_W] && tBelow > tAdv + 0.5) {
+            const riseFrac = Math.min(0.45, (tBelow - tAdv) * 0.015);
+            tAdv += (tBelow - tAdv) * riseFrac;
           }
-          if (!this.sealedMask[ti - TILES_W] && tCur > tAbove + 0.5) {
-            const leaveFrac = Math.min(0.45, (tCur - tAbove) * 0.015);
-            tAdv -= (tCur - tAbove) * leaveFrac;
+          if (!this.sealedMask[ti - TILES_W] && tAdv > tAbove + 0.5) {
+            const leaveFrac = Math.min(0.45, (tAdv - tAbove) * 0.015);
+            tAdv += (tAbove - tAdv) * leaveFrac;
           }
 
           // Turbulent mixing with adjacent open air & U-value scaled wall conduction
@@ -567,7 +567,8 @@ export class AirFields {
           }
           tAdv += wallHeat;
 
-          this.airTempNext[ti] = Math.max(-45, Math.min(600, tAdv));
+          if (!Number.isFinite(tAdv)) tAdv = ambient;
+          this.airTempNext[ti] = Math.max(-272.15, Math.min(600, Math.max(-45, tAdv)));
         }
       }
 
