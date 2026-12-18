@@ -226,49 +226,53 @@ export class InventorySystem {
   }
 }
 
+export const HOTBAR_DEFAULT_ITEMS: InventoryItem[] = [
+  { itemId: 'SHOVEL', name: 'Shovel', icon: '⛏', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'SHOVEL' },
+  { itemId: 'SHAKER', name: 'Shaker', icon: '⚙', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'SHAKER' },
+  { itemId: 'COLLECTOR', name: 'Collector', icon: '◈', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'COLLECTOR' },
+  { itemId: 'SEAL_WALL', name: 'Concrete', icon: '▓', stackCount: 50, maxStack: 999, category: 'block', toolId: 'SEAL_WALL' },
+  { itemId: 'BLOWER', name: 'Blower', icon: '➤', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'BLOWER' },
+  { itemId: 'DUCT', name: 'Duct', icon: '═', stackCount: 20, maxStack: 999, category: 'pipe', toolId: 'DUCT' },
+  { itemId: 'VALVE', name: 'Valve', icon: '⋈', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'VALVE' },
+  { itemId: 'AIR_CANNON', name: 'AirGun', icon: '⌖', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'AIR_CANNON' },
+  { itemId: 'FLAMETHROWER', name: 'Flamer', icon: '🔥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'FLAMETHROWER' },
+  { itemId: 'WATER_BRUSH', name: 'Water Brush', icon: '💧', stackCount: 1, maxStack: 1, category: 'god', toolId: 'WATER_BRUSH' },
+];
+
+export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
+  { itemId: 'PURIFICATION_PYLON', name: 'Pylon', icon: '✦', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'PURIFICATION_PYLON' },
+  { itemId: 'CONVEYOR', name: 'Conveyor', icon: '→', stackCount: 10, maxStack: 99, category: 'machine', toolId: 'CONVEYOR' },
+  { itemId: 'LAUNCHER', name: 'Launcher', icon: '↗', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'LAUNCHER' },
+  { itemId: 'FILTER', name: 'Filter', icon: '▼', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'FILTER' },
+  { itemId: 'PUMP', name: 'Pump', icon: '⏏', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'PUMP' },
+  { itemId: 'PIPE', name: 'Pipe', icon: '║', stackCount: 25, maxStack: 999, category: 'pipe', toolId: 'PIPE' },
+  { itemId: 'LIQUID_VENT', name: 'Vent', icon: '⌵', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'LIQUID_VENT' },
+  { itemId: 'BURNER', name: 'Burner', icon: '♨', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'BURNER' },
+  { itemId: 'WIND_TURBINE', name: 'Wind Turbine', icon: '❋', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'WIND_TURBINE' },
+  { itemId: 'ELECTRIC_HEATER', name: 'Heater', icon: '☀', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'ELECTRIC_HEATER' },
+  { itemId: 'STEAM_TURBINE', name: 'Steam Turbine', icon: '✺', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'STEAM_TURBINE' },
+  { itemId: 'LASER_TURRET', name: 'Laser Turret', icon: '⚡', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'LASER_TURRET' },
+  { itemId: 'AIRLOCK', name: 'Airlock', icon: '🚪', stackCount: 4, maxStack: 99, category: 'block', toolId: 'AIRLOCK' },
+  { itemId: 'NOZZLE', name: 'Nozzle', icon: '⟐', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'NOZZLE' },
+  { itemId: 'DEMOLISH', name: 'Salvage', icon: '✕', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'DEMOLISH' },
+  { itemId: 'COAL', name: 'Coal', icon: '◆', stackCount: 30, maxStack: 999, category: 'resource', toolId: 'COAL_BLOCK' },
+  { itemId: 'insulation_block', name: 'Insulation', icon: '🧱', stackCount: 30, maxStack: 999, category: 'block', toolId: 'INSULATION_BLOCK', uValue: 0.2 },
+  { itemId: 'URANIUM', name: 'Uranium', icon: '☢', stackCount: 10, maxStack: 999, category: 'resource' },
+];
+
+export const ALL_REGISTERED_ITEMS: InventoryItem[] = [
+  ...HOTBAR_DEFAULT_ITEMS,
+  ...BAG_DEFAULT_ITEMS,
+];
+
 export function createDefaultInventory(): InventorySystem {
   const inv = new InventorySystem();
 
-  // Persistent 10-slot Hotbar (slots 0..9)
-  const hotbarDefaults: InventoryItem[] = [
-    { itemId: 'SHOVEL', name: 'Shovel', icon: '⛏', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'SHOVEL' },
-    { itemId: 'SHAKER', name: 'Shaker', icon: '⚙', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'SHAKER' },
-    { itemId: 'COLLECTOR', name: 'Collector', icon: '◈', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'COLLECTOR' },
-    { itemId: 'SEAL_WALL', name: 'Concrete', icon: '▓', stackCount: 50, maxStack: 999, category: 'block', toolId: 'SEAL_WALL' },
-    { itemId: 'BLOWER', name: 'Blower', icon: '➤', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'BLOWER' },
-    { itemId: 'DUCT', name: 'Duct', icon: '═', stackCount: 20, maxStack: 999, category: 'pipe', toolId: 'DUCT' },
-    { itemId: 'VALVE', name: 'Valve', icon: '⋈', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'VALVE' },
-    { itemId: 'AIR_CANNON', name: 'AirGun', icon: '⌖', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'AIR_CANNON' },
-    { itemId: 'FLAMETHROWER', name: 'Flamer', icon: '🔥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'FLAMETHROWER' },
-    { itemId: 'WATER_BRUSH', name: 'Water Brush', icon: '💧', stackCount: 1, maxStack: 1, category: 'god', toolId: 'WATER_BRUSH' },
-  ];
-  for (let i = 0; i < hotbarDefaults.length; i++) {
-    inv.slots[i] = hotbarDefaults[i];
+  for (let i = 0; i < HOTBAR_DEFAULT_ITEMS.length; i++) {
+    inv.slots[i] = cloneItem(HOTBAR_DEFAULT_ITEMS[i]);
   }
-
-  // Compact 2x10 Bag (slots 10..29)
-  const bagDefaults: InventoryItem[] = [
-    { itemId: 'PURIFICATION_PYLON', name: 'Pylon', icon: '✦', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'PURIFICATION_PYLON' },
-    { itemId: 'CONVEYOR', name: 'Conveyor', icon: '→', stackCount: 10, maxStack: 99, category: 'machine', toolId: 'CONVEYOR' },
-    { itemId: 'LAUNCHER', name: 'Launcher', icon: '↗', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'LAUNCHER' },
-    { itemId: 'FILTER', name: 'Filter', icon: '▼', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'FILTER' },
-    { itemId: 'PUMP', name: 'Pump', icon: '⏏', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'PUMP' },
-    { itemId: 'PIPE', name: 'Pipe', icon: '║', stackCount: 25, maxStack: 999, category: 'pipe', toolId: 'PIPE' },
-    { itemId: 'LIQUID_VENT', name: 'Vent', icon: '⌵', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'LIQUID_VENT' },
-    { itemId: 'BURNER', name: 'Burner', icon: '♨', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'BURNER' },
-    { itemId: 'WIND_TURBINE', name: 'Wind Turbine', icon: '❋', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'WIND_TURBINE' },
-    { itemId: 'ELECTRIC_HEATER', name: 'Heater', icon: '☀', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'ELECTRIC_HEATER' },
-    { itemId: 'STEAM_TURBINE', name: 'Steam Turbine', icon: '✺', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'STEAM_TURBINE' },
-    { itemId: 'LASER_TURRET', name: 'Laser Turret', icon: '⚡', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'LASER_TURRET' },
-    { itemId: 'AIRLOCK', name: 'Airlock', icon: '🚪', stackCount: 4, maxStack: 99, category: 'block', toolId: 'AIRLOCK' },
-    { itemId: 'NOZZLE', name: 'Nozzle', icon: '⟐', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'NOZZLE' },
-    { itemId: 'DEMOLISH', name: 'Salvage', icon: '✕', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'DEMOLISH' },
-    { itemId: 'COAL', name: 'Coal', icon: '◆', stackCount: 30, maxStack: 999, category: 'resource', toolId: 'COAL_BLOCK' },
-    { itemId: 'insulation_block', name: 'Insulation', icon: '🧱', stackCount: 30, maxStack: 999, category: 'block', toolId: 'INSULATION_BLOCK', uValue: 0.2 },
-    { itemId: 'URANIUM', name: 'Uranium', icon: '☢', stackCount: 10, maxStack: 999, category: 'resource' },
-  ];
-  for (let i = 0; i < bagDefaults.length; i++) {
-    inv.slots[HOTBAR_SIZE + i] = bagDefaults[i];
+  for (let i = 0; i < BAG_DEFAULT_ITEMS.length; i++) {
+    inv.slots[HOTBAR_SIZE + i] = cloneItem(BAG_DEFAULT_ITEMS[i]);
   }
 
   return inv;

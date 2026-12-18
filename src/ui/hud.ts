@@ -5,6 +5,13 @@ import { parseSeed } from '../game/worldgen';
 import { SandEngine } from '../simulation/engine';
 import { MACHINE_DEFS, MachineType } from '../simulation/machines';
 import { MATERIALS, Material } from '../simulation/materials';
+import {
+  WIKI_CATEGORIES,
+  WikiCategory,
+  getWikiEntry,
+  groupWikiEntriesByCategory,
+  searchWikiEntries,
+} from '../game/wiki';
 
 interface HotbarDef {
   id: ToolId;
@@ -71,6 +78,11 @@ export class GameHUD {
 
   private researchOpen = false;
   private settingsOpen = false;
+  private wikiOpen = false;
+  private wikiSearch = '';
+  private wikiSelectedId = 'SEAL_WALL';
+  private wikiCollapsedCategories = new Set<WikiCategory>();
+  private hoveredSlotItemId: string | null = null;
 
   private goldEl!: HTMLElement;
   private climateEl!: HTMLElement;
@@ -82,6 +94,7 @@ export class GameHUD {
   private heatBtn!: HTMLButtonElement;
   private waterBrushBtn!: HTMLButtonElement;
   private bagBtn!: HTMLButtonElement;
+  private wikiBtn!: HTMLButtonElement;
   private pauseBtn!: HTMLButtonElement;
   private speedBtn!: HTMLButtonElement;
   private inspectorTitleEl!: HTMLElement;
@@ -145,6 +158,7 @@ export class GameHUD {
       <button class="btn btn-god" id="btn-godmode" title="Unlock all research & infinite materials">Godmode</button>
       <button class="btn" id="btn-water-brush" title="God Mode Water Brush (L-Click: Place, R-Click: Erase)">Water Brush</button>
       <button class="btn" id="btn-bag" title="Toggle Compact Inventory (Tab / I)">Bag (Tab)</button>
+      <button class="btn" id="btn-wiki" title="In-Game Encyclopedia (H / F1)">Wiki (H)</button>
       <button class="btn" id="btn-pressure" title="Show Air Pressure & Airflow Differences">Pressure</button>
       <button class="btn" id="btn-heat" title="Show Temperature Differences">Temp</button>
       <button class="btn" id="btn-pause" title="P">Pause</button>
@@ -253,6 +267,7 @@ export class GameHUD {
     this.godBtn = topBar.querySelector('#btn-godmode')!;
     this.waterBrushBtn = topBar.querySelector('#btn-water-brush')!;
     this.bagBtn = topBar.querySelector('#btn-bag')!;
+    this.wikiBtn = topBar.querySelector('#btn-wiki')!;
     this.pressureBtn = topBar.querySelector('#btn-pressure')!;
     this.heatBtn = topBar.querySelector('#btn-heat')!;
     this.pauseBtn = topBar.querySelector('#btn-pause')!;
@@ -295,6 +310,10 @@ export class GameHUD {
       this.state.bag.toggleInventory();
       this.renderInventory();
       this.syncTopBar();
+    };
+    this.wikiBtn.onclick = () => {
+      const activeItem = this.state.bag.getActiveHotbarItem();
+      this.toggleWiki(activeItem?.itemId);
     };
     this.pressureBtn.onclick = () => {
       this.state.overlayMode = this.state.overlayMode === 'PRESSURE' ? 'NONE' : 'PRESSURE';
@@ -583,6 +602,7 @@ export class GameHUD {
     this.godBtn.className = `btn btn-god${this.state.economy.godMode ? ' active' : ''}`;
     this.waterBrushBtn.className = `btn${this.state.activeTool === 'WATER_BRUSH' ? ' btn-accent' : ''}`;
     this.bagBtn.className = `btn${this.state.bag.inventoryOpen ? ' btn-accent' : ''}`;
+    this.wikiBtn.className = `btn${this.wikiOpen ? ' btn-accent' : ''}`;
     this.pressureBtn.className = `btn${this.state.overlayMode === 'PRESSURE' ? ' btn-accent' : ''}`;
     this.heatBtn.className = `btn${this.state.overlayMode === 'HEAT' ? ' btn-accent' : ''}`;
     this.pauseBtn.textContent = this.state.paused ? 'Resume' : 'Pause';
@@ -670,28 +690,271 @@ export class GameHUD {
 
   toggleResearch(): void {
     this.settingsOpen = false;
+    this.wikiOpen = false;
     this.researchOpen = !this.researchOpen;
+    this.syncTopBar();
     this.renderModal();
   }
 
   toggleSettings(): void {
     this.researchOpen = false;
+    this.wikiOpen = false;
     this.settingsOpen = !this.settingsOpen;
+    this.syncTopBar();
     this.renderModal();
+  }
+
+  toggleWiki(targetId?: string): void {
+    this.researchOpen = false;
+    this.settingsOpen = false;
+    this.wikiOpen = !this.wikiOpen;
+    if (this.wikiOpen && targetId) {
+      this.wikiSelectedId = getWikiEntry(targetId).id;
+    }
+    this.syncTopBar();
+    this.renderModal();
+  }
+
+  openWikiForItem(targetId: string): void {
+    this.researchOpen = false;
+    this.settingsOpen = false;
+    this.wikiOpen = true;
+    this.wikiSelectedId = getWikiEntry(targetId).id;
+    this.syncTopBar();
+    this.renderModal();
+  }
+
+  toggleWikiContextual(gx: number, gy: number): void {
+    if (this.wikiOpen) {
+      this.toggleWiki();
+      return;
+    }
+    if (this.hoveredSlotItemId) {
+      this.openWikiForItem(this.hoveredSlotItemId);
+      return;
+    }
+    if (this.engine.inBounds(gx, gy)) {
+      const tx = Math.floor(gx / 4);
+      const ty = Math.floor(gy / 4);
+      const m = this.engine.machines[ty * this.engine.tilesW + tx];
+      if (m && m.type !== MachineType.NONE) {
+        const keyMap: Partial<Record<MachineType, string>> = {
+          [MachineType.SEAL_WALL]: 'SEAL_WALL',
+          [MachineType.INSULATION_BLOCK]: 'insulation_block',
+          [MachineType.BLOWER]: 'BLOWER',
+          [MachineType.DUCT]: 'DUCT',
+          [MachineType.VALVE]: 'VALVE',
+          [MachineType.AIRLOCK]: 'AIRLOCK',
+          [MachineType.NOZZLE]: 'NOZZLE',
+          [MachineType.SHAKER]: 'SHAKER',
+          [MachineType.COLLECTOR]: 'COLLECTOR',
+          [MachineType.CONVEYOR]: 'CONVEYOR',
+          [MachineType.LAUNCHER]: 'LAUNCHER',
+          [MachineType.FILTER]: 'FILTER',
+          [MachineType.PUMP]: 'PUMP',
+          [MachineType.PIPE]: 'PIPE',
+          [MachineType.LIQUID_VENT]: 'LIQUID_VENT',
+          [MachineType.BURNER]: 'BURNER',
+          [MachineType.WIND_TURBINE]: 'WIND_TURBINE',
+          [MachineType.ELECTRIC_HEATER]: 'ELECTRIC_HEATER',
+          [MachineType.STEAM_TURBINE]: 'STEAM_TURBINE',
+          [MachineType.PURIFICATION_PYLON]: 'PURIFICATION_PYLON',
+          [MachineType.AIR_CANNON]: 'AIR_CANNON',
+          [MachineType.LASER_TURRET]: 'LASER_TURRET',
+        };
+        const mapped = keyMap[m.type];
+        if (mapped) {
+          this.openWikiForItem(mapped);
+          return;
+        }
+      }
+      const mat = this.engine.getCell(gx, gy);
+      if (mat === Material.COAL || mat === Material.BURNING_COAL) {
+        this.openWikiForItem('COAL');
+        return;
+      }
+      if (mat === Material.FIRE) {
+        this.openWikiForItem('FIRE');
+        return;
+      }
+      if (mat === Material.STEAM) {
+        this.openWikiForItem('STEAM');
+        return;
+      }
+      if (mat === Material.WATER) {
+        this.openWikiForItem('WATER_BRUSH');
+        return;
+      }
+    }
+    const activeItem = this.state.bag.getActiveHotbarItem();
+    this.openWikiForItem(activeItem?.itemId ?? 'SEAL_WALL');
   }
 
   closeModals(): void {
     this.researchOpen = false;
     this.settingsOpen = false;
+    this.wikiOpen = false;
+    this.syncTopBar();
     this.renderModal();
   }
 
   isModalOpen(): boolean {
-    return this.researchOpen || this.settingsOpen;
+    return this.researchOpen || this.settingsOpen || this.wikiOpen;
+  }
+
+  private renderWikiContent(): void {
+    const filtered = searchWikiEntries(this.wikiSearch, 'ALL');
+    const grouped = groupWikiEntriesByCategory(filtered);
+    const selected = getWikiEntry(this.wikiSelectedId);
+    const liveStats = selected.getLiveStats();
+
+    const listHtml = WIKI_CATEGORIES.map((cat) => {
+      const items = grouped[cat];
+      if (!items || items.length === 0) return '';
+      const collapsed = this.wikiCollapsedCategories.has(cat) && !this.wikiSearch.trim();
+      return `
+        <div style="margin-bottom:8px;">
+          <button class="wiki-cat-hdr" data-cat="${cat}" style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:5px 8px;background:rgba(30,41,59,0.8);border:1px solid rgba(148,163,184,0.2);border-radius:6px;color:#93c5fd;font-size:11px;font-weight:700;cursor:pointer;">
+            <span>${cat} (${items.length})</span>
+            <span>${collapsed ? '▸' : '▾'}</span>
+          </button>
+          ${
+            collapsed
+              ? ''
+              : `<div style="display:flex;flex-direction:column;gap:2px;margin-top:4px;padding-left:4px;">
+                  ${items
+                    .map(
+                      (e) => `
+                    <button class="wiki-item-btn" data-id="${e.id}" style="text-align:left;padding:5px 8px;border-radius:5px;border:1px solid ${e.id === selected.id ? '#38bdf8' : 'transparent'};background:${e.id === selected.id ? 'rgba(56,189,248,0.18)' : 'transparent'};color:${e.id === selected.id ? '#f8fafc' : '#cbd5e1'};font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;">
+                      <span>${e.icon}</span>
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.name}</span>
+                    </button>
+                  `
+                    )
+                    .join('')}
+                </div>`
+          }
+        </div>
+      `;
+    }).join('');
+
+    const statsHtml = liveStats
+      .map(
+        (s) => `
+        <div style="background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.2);border-radius:6px;padding:6px 8px;">
+          <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">${s.label}</div>
+          <div style="font-size:12px;color:#f8fafc;font-weight:700;margin-top:2px;">${s.value}</div>
+        </div>
+      `
+      )
+      .join('');
+
+    const relatedHtml =
+      selected.relatedIds.length > 0
+        ? `<div style="margin-top:12px;">
+            <div style="font-size:11px;font-weight:700;color:#94a3b8;margin-bottom:6px;text-transform:uppercase;">Related Items</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              ${selected.relatedIds
+                .map((rid) => {
+                  const rel = getWikiEntry(rid);
+                  return `<button class="btn wiki-related-btn" data-id="${rel.id}" style="font-size:11px;padding:4px 8px;">${rel.icon} ${rel.name}</button>`;
+                })
+                .join('')}
+            </div>
+          </div>`
+        : '';
+
+    this.modalContainer.innerHTML = `
+      <div class="modal-card" style="max-width:860px;width:92vw;max-height:84vh;display:flex;flex-direction:column;">
+        <div class="modal-header">
+          <h2>In-Game Encyclopedia <span style="font-size:12px;color:#94a3b8;font-weight:400;margin-left:8px;">(Live Simulation Stats)</span></h2>
+          <button class="btn" id="modal-close">Close (H / Esc)</button>
+        </div>
+        <div style="display:grid;grid-template-columns:250px 1fr;gap:14px;min-height:420px;max-height:68vh;">
+          <div style="display:flex;flex-direction:column;gap:8px;overflow:hidden;border-right:1px solid rgba(148,163,184,0.2);padding-right:10px;">
+            <input id="wiki-search" type="text" value="${this.wikiSearch.replace(/"/g, '&quot;')}" placeholder="Search insulation, steam, U-value..." style="width:100%;padding:7px 9px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:rgba(15,23,42,0.85);color:#f8fafc;font-size:12px;box-sizing:border-box;" />
+            <div style="overflow-y:auto;flex:1;padding-right:2px;">
+              ${listHtml || '<div style="font-size:12px;color:#94a3b8;padding:8px;">No matching entries.</div>'}
+            </div>
+          </div>
+          <div style="overflow-y:auto;padding-right:6px;">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+              <span style="font-size:26px;">${selected.icon}</span>
+              <div>
+                <div style="font-size:18px;font-weight:700;color:#f8fafc;">${selected.name}</div>
+                <span style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.18);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);">${selected.category}</span>
+              </div>
+            </div>
+            <p style="font-size:13px;color:#e2e8f0;line-height:1.45;margin:8px 0 12px 0;">${selected.summary}</p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;margin-bottom:14px;">
+              ${statsHtml}
+            </div>
+            <div style="margin-bottom:10px;">
+              <div style="font-size:11px;font-weight:700;color:#93c5fd;margin-bottom:4px;text-transform:uppercase;">How to Use</div>
+              <ul style="margin:0;padding-left:18px;font-size:12px;color:#cbd5e1;line-height:1.45;">
+                ${selected.howToUse.map((x) => `<li>${x}</li>`).join('')}
+              </ul>
+            </div>
+            <div style="margin-bottom:10px;">
+              <div style="font-size:11px;font-weight:700;color:#34d399;margin-bottom:4px;text-transform:uppercase;">Physics Interactions</div>
+              <ul style="margin:0;padding-left:18px;font-size:12px;color:#cbd5e1;line-height:1.45;">
+                ${selected.interactions.map((x) => `<li>${x}</li>`).join('')}
+              </ul>
+            </div>
+            ${
+              selected.warnings.length > 0
+                ? `<div style="margin-bottom:10px;padding:8px 10px;border-radius:6px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);">
+                    <div style="font-size:11px;font-weight:700;color:#fca5a5;margin-bottom:4px;text-transform:uppercase;">Warnings</div>
+                    <ul style="margin:0;padding-left:18px;font-size:12px;color:#fecaca;line-height:1.45;">
+                      ${selected.warnings.map((x) => `<li>${x}</li>`).join('')}
+                    </ul>
+                  </div>`
+                : ''
+            }
+            ${relatedHtml}
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.modalContainer.querySelector('#modal-close')!.addEventListener('click', () => this.closeModals());
+    const searchInput = this.modalContainer.querySelector('#wiki-search') as HTMLInputElement;
+    searchInput.addEventListener('input', () => {
+      this.wikiSearch = searchInput.value;
+      const caret = searchInput.selectionStart ?? this.wikiSearch.length;
+      this.renderWikiContent();
+      const nextInput = this.modalContainer.querySelector('#wiki-search') as HTMLInputElement | null;
+      if (nextInput) {
+        nextInput.focus();
+        nextInput.setSelectionRange(caret, caret);
+      }
+    });
+
+    this.modalContainer.querySelectorAll('.wiki-cat-hdr').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cat = (btn as HTMLElement).dataset.cat as WikiCategory;
+        if (this.wikiCollapsedCategories.has(cat)) {
+          this.wikiCollapsedCategories.delete(cat);
+        } else {
+          this.wikiCollapsedCategories.add(cat);
+        }
+        this.renderWikiContent();
+      });
+    });
+
+    this.modalContainer.querySelectorAll('.wiki-item-btn, .wiki-related-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = (btn as HTMLElement).dataset.id;
+        if (id) {
+          this.wikiSelectedId = getWikiEntry(id).id;
+          this.renderWikiContent();
+        }
+      });
+    });
   }
 
   private renderModal(): void {
-    if (!this.researchOpen && !this.settingsOpen) {
+    if (!this.researchOpen && !this.settingsOpen && !this.wikiOpen) {
       this.modalContainer.style.display = 'none';
       this.modalContainer.innerHTML = '';
       return;
@@ -699,6 +962,11 @@ export class GameHUD {
 
     this.modalContainer.style.display = 'flex';
     this.modalContainer.className = 'modal-backdrop hud-interactive';
+
+    if (this.wikiOpen) {
+      this.renderWikiContent();
+      return;
+    }
 
     if (this.researchOpen) {
       this.modalContainer.innerHTML = `

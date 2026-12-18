@@ -1,0 +1,1047 @@
+import { ALL_REGISTERED_ITEMS, type InventoryItem } from './inventory.ts';
+import { WALL_MATERIALS } from '../simulation/insulation.ts';
+import { DEFAULT_AIR_COOLING_DAMPING, P_BASE_BAR, T_BASE_K } from '../simulation/gasPhysics.ts';
+
+export type WikiCategory =
+  | 'Blocks & Insulation'
+  | 'Fluids & Pipes'
+  | 'Heat & Fuels'
+  | 'Power & Storage'
+  | 'Weapons'
+  | 'Tools'
+  | 'Resources';
+
+export const WIKI_CATEGORIES: WikiCategory[] = [
+  'Blocks & Insulation',
+  'Fluids & Pipes',
+  'Heat & Fuels',
+  'Power & Storage',
+  'Weapons',
+  'Tools',
+  'Resources',
+];
+
+export interface WikiStat {
+  label: string;
+  value: string;
+}
+
+export interface WikiEntry {
+  id: string;
+  name: string;
+  icon: string;
+  category: WikiCategory;
+  summary: string;
+  howToUse: string[];
+  interactions: string[];
+  warnings: string[];
+  relatedIds: string[];
+  keywords?: string[];
+  getLiveStats: () => WikiStat[];
+}
+
+function formatUValue(u: number | null | undefined): string {
+  if (u === null || u === undefined || !Number.isFinite(u)) return 'N/A';
+  return `${u} W/(m²·K)`;
+}
+
+function findItemMeta(itemId: string): InventoryItem | undefined {
+  return ALL_REGISTERED_ITEMS.find((it) => it.itemId === itemId || it.toolId === itemId);
+}
+
+function categoryFromItem(item: InventoryItem): WikiCategory {
+  if (item.category === 'block') return 'Blocks & Insulation';
+  if (item.category === 'pipe') return 'Fluids & Pipes';
+  if (item.category === 'tool' || item.category === 'god') return 'Tools';
+  if (item.category === 'resource') return 'Resources';
+  if (item.itemId === 'AIR_CANNON' || item.itemId === 'LASER_TURRET') return 'Weapons';
+  return 'Power & Storage';
+}
+
+const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
+  SEAL_WALL: {
+    id: 'SEAL_WALL',
+    name: 'Concrete Block',
+    icon: '▓',
+    category: 'Blocks & Insulation',
+    summary: 'Heavy structural wall block that seals rooms for air pressure, steam containment, and baseline thermal barriers.',
+    howToUse: [
+      'Select from the hotbar and left-drag to build sealed chambers, roofs, or furnace walls.',
+      'Combine with Airlocks to enter pressurized rooms without venting.',
+    ],
+    interactions: [
+      'Blocks airflow and holds pressure differentials across rooms.',
+      'Conducts heat using its U-value; stack with Insulation Blocks in series (R = sum(1/U)) to cut heat loss.',
+    ],
+    warnings: [
+      'Moderate thermal conductivity compared to Insulation Blocks—rooms will cool faster unless insulated.',
+    ],
+    relatedIds: ['insulation_block', 'AIRLOCK', 'BLOWER', 'VALVE'],
+    keywords: ['concrete', 'wall', 'seal', 'u-value', 'insulation', 'pressure'],
+    getLiveStats: () => {
+      const mat = WALL_MATERIALS.CONCRETE;
+      return [
+        { label: 'U-Value', value: formatUValue(mat?.uValue) },
+        { label: 'Heat Capacity', value: `${mat?.heatCapacity ?? 1050} J/K` },
+        { label: 'Attenuation', value: `${Math.round((mat?.attenuationFactor ?? 0.67) * 100)}% / layer` },
+        { label: 'Max Stack', value: `${findItemMeta('SEAL_WALL')?.maxStack ?? 999}` },
+      ];
+    },
+  },
+
+  insulation_block: {
+    id: 'insulation_block',
+    name: 'Insulation Block',
+    icon: '🧱',
+    category: 'Blocks & Insulation',
+    summary: 'Low-conductivity thermal barrier engineered to trap heat inside boilers, kilns, and heated habitats.',
+    howToUse: [
+      'Line the exterior or interior of a Concrete shell to drastically reduce conductive heat loss.',
+      'Stack multiple layers for series thermal resistance: U_eff = 1 / sum(1 / U_i).',
+    ],
+    interactions: [
+      'Combines in series with Concrete and Stone walls to lower outer surface temperature.',
+      'Seals air pressure just like structural Concrete.',
+    ],
+    warnings: [
+      'Lower heat capacity than Concrete—rely on an active heat sink or vents if internal fire runs continuously.',
+    ],
+    relatedIds: ['SEAL_WALL', 'ELECTRIC_HEATER', 'BURNER', 'STEAM_TURBINE'],
+    keywords: ['insulation', 'u-value', 'thermal', 'r-value', 'heat retention'],
+    getLiveStats: () => {
+      const mat = WALL_MATERIALS.INSULATION;
+      return [
+        { label: 'U-Value', value: formatUValue(mat?.uValue) },
+        { label: 'Heat Capacity', value: `${mat?.heatCapacity ?? 450} J/K` },
+        { label: 'Insulation Factor', value: `${mat?.insulationFactor ?? 3.5} R` },
+        { label: 'Attenuation', value: `${Math.round((mat?.attenuationFactor ?? 0.35) * 100)}% / layer` },
+      ];
+    },
+  },
+
+  AIRLOCK: {
+    id: 'AIRLOCK',
+    name: 'Airlock / Blast Door',
+    icon: '🚪',
+    category: 'Blocks & Insulation',
+    summary: 'Toggleable pressure-rated door that lets players pass while keeping pressurized or superheated rooms sealed.',
+    howToUse: [
+      'Place inside a Concrete or Insulation wall opening.',
+      'Toggle open/closed to equalize pressure or isolate a chamber.',
+    ],
+    interactions: [
+      'When closed, blocks airflow and maintains ΔP across rooms.',
+      'When open, subsonic/choked airflow equalizes pressure and mixes air temperatures.',
+    ],
+    warnings: [
+      'Opening an airlock on a high-pressure hot room triggers rapid venting and sudden temperature mixing.',
+    ],
+    relatedIds: ['SEAL_WALL', 'VALVE', 'BLOWER', 'DUCT'],
+    keywords: ['door', 'hatch', 'seal', 'pressure'],
+    getLiveStats: () => [
+      { label: 'Seal Mode', value: 'Toggleable' },
+      { label: 'Discharge Coeff (Cd)', value: '0.62' },
+      { label: 'Max Stack', value: `${findItemMeta('AIRLOCK')?.maxStack ?? 99}` },
+    ],
+  },
+
+  BLOWER: {
+    id: 'BLOWER',
+    name: 'Air Compressor / Blower',
+    icon: '➤',
+    category: 'Power & Storage',
+    summary: 'Pumps air in the faced direction, building overpressure and driving hot-air convection into connected chambers.',
+    howToUse: [
+      'Press R or drag while placing to set airflow direction.',
+      'Mount in a sealed wall to pressurize a target room or push hot air over water.',
+    ],
+    interactions: [
+      'Raises local air pressure (kPa) and pushes heated air along pressure gradients.',
+      'Hot pressurized air transfers thermal energy into Water and Brine.',
+    ],
+    warnings: [
+      'Throughput drops against extreme backpressure; pair with a Relief Valve.',
+    ],
+    relatedIds: ['DUCT', 'VALVE', 'NOZZLE', 'SEAL_WALL'],
+    keywords: ['compressor', 'fan', 'pressure', 'airflow', 'convection'],
+    getLiveStats: () => [
+      { label: 'Power Draw', value: '120 W' },
+      { label: 'Max Boost', value: '+250 kPa' },
+      { label: 'Directional', value: 'Left / Right (R)' },
+    ],
+  },
+
+  DUCT: {
+    id: 'DUCT',
+    name: 'Pressure / Thermal Duct',
+    icon: '═',
+    category: 'Fluids & Pipes',
+    summary: 'Insulated airflow channel for routing pressurized hot or cold air between rooms without leaking to the weather.',
+    howToUse: [
+      'Connect between a Blower, heated chamber, and Nozzle or Valve.',
+      'Run through walls to transfer hot gas without breaching room seals.',
+    ],
+    interactions: [
+      'Carries pressure differentials and air temperature across rooms.',
+      'Protected from ambient rain/wind cooling.',
+    ],
+    warnings: [
+      'Unconnected duct ends vent directly into the surrounding space.',
+    ],
+    relatedIds: ['BLOWER', 'VALVE', 'NOZZLE', 'PIPE'],
+    keywords: ['duct', 'airflow', 'pressure', 'ventilation'],
+    getLiveStats: () => [
+      { label: 'Conductance', value: 'High (Insulated)' },
+      { label: 'Discharge Coeff (Cd)', value: '0.62' },
+      { label: 'Max Stack', value: `${findItemMeta('DUCT')?.maxStack ?? 999}` },
+    ],
+  },
+
+  VALVE: {
+    id: 'VALVE',
+    name: 'Pressure Relief Valve',
+    icon: '⋈',
+    category: 'Fluids & Pipes',
+    summary: 'Controls one-way or threshold-based gas venting to prevent overpressure bursts and direct steam/hot air.',
+    howToUse: [
+      'Place in a wall or duct line; press R to flip flow direction.',
+      'Use to vent excess kPa safely into turbines, water tanks, or outdoors.',
+    ],
+    interactions: [
+      'Passes subsonic and choked orifice flow proportional to ΔP and opening area.',
+      'Below 0 °C, moisture can freeze a valve shut if unheated.',
+    ],
+    warnings: [
+      'A frozen or blocked valve in a fired vessel can cause overpressure rupture.',
+    ],
+    relatedIds: ['DUCT', 'NOZZLE', 'AIRLOCK', 'STEAM_TURBINE'],
+    keywords: ['valve', 'relief', 'overpressure', 'vent', 'freeze'],
+    getLiveStats: () => [
+      { label: 'Discharge Coeff (Cd)', value: '0.62' },
+      { label: 'Base Pressure', value: `${P_BASE_BAR} bar` },
+      { label: 'Freeze Risk', value: '< 0 °C' },
+    ],
+  },
+
+  NOZZLE: {
+    id: 'NOZZLE',
+    name: 'Diffuser / Nozzle',
+    icon: '⟐',
+    category: 'Fluids & Pipes',
+    summary: 'Focuses pressurized hot air or steam into a directional jet aimed at water basins or turbines.',
+    howToUse: [
+      'Attach to the output of a Duct or Blower facing a Water surface or Turbine.',
+      'Press R to rotate aim direction.',
+    ],
+    interactions: [
+      'Concentrates convective heat transfer onto liquid surfaces to accelerate boiling.',
+    ],
+    warnings: [
+      'Requires positive ΔP upstream to maintain jet velocity.',
+    ],
+    relatedIds: ['DUCT', 'BLOWER', 'WATER_BRUSH', 'STEAM_TURBINE'],
+    keywords: ['nozzle', 'jet', 'steam', 'boil'],
+    getLiveStats: () => [
+      { label: 'Jet Focus', value: 'Directional' },
+      { label: 'Discharge Coeff (Cd)', value: '0.62' },
+      { label: 'Max Stack', value: `${findItemMeta('NOZZLE')?.maxStack ?? 99}` },
+    ],
+  },
+
+  PIPE: {
+    id: 'PIPE',
+    name: 'Liquid Pipe',
+    icon: '║',
+    category: 'Fluids & Pipes',
+    summary: 'Transports Water between a Pump and a Liquid Vent without spilling across terrain.',
+    howToUse: [
+      'Connect a Pump submerged in Water to a Liquid Vent using contiguous Pipe tiles.',
+    ],
+    interactions: [
+      'Carries liquid water across solid walls and elevation changes.',
+    ],
+    warnings: [
+      'Water inside unheated pipes can freeze below 0 °C in winter.',
+    ],
+    relatedIds: ['PUMP', 'LIQUID_VENT', 'WATER_BRUSH', 'CONDENSER'],
+    keywords: ['pipe', 'water', 'plumbing', 'vessel'],
+    getLiveStats: () => [
+      { label: 'Medium', value: 'Liquid Water' },
+      { label: 'Max Stack', value: `${findItemMeta('PIPE')?.maxStack ?? 999}` },
+    ],
+  },
+
+  PUMP: {
+    id: 'PUMP',
+    name: 'Water Pump',
+    icon: '⏏',
+    category: 'Fluids & Pipes',
+    summary: 'Draws Water from a reservoir into connected Pipes to feed boilers, cooling loops, or washers.',
+    howToUse: [
+      'Submerge in a Water pool and connect Pipe tiles to its output.',
+    ],
+    interactions: [
+      'Moves liquid mass into pipes; stops cleanly if reservoir is empty or frozen.',
+    ],
+    warnings: [
+      'Cannot pump solid Ice—melt frozen reservoirs first.',
+    ],
+    relatedIds: ['PIPE', 'LIQUID_VENT', 'WATER_BRUSH'],
+    keywords: ['pump', 'water', 'intake'],
+    getLiveStats: () => [
+      { label: 'Power Draw', value: '60 W' },
+      { label: 'Medium', value: 'Water' },
+    ],
+  },
+
+  LIQUID_VENT: {
+    id: 'LIQUID_VENT',
+    name: 'Liquid Vent',
+    icon: '⌵',
+    category: 'Fluids & Pipes',
+    summary: 'Outputs Water delivered through connected Pipes into a target basin or boiler.',
+    howToUse: [
+      'Place at the end of a Pipe network above a basin or cooling pond.',
+    ],
+    interactions: [
+      'Spawns Water pixels that immediately participate in thermal heating, boiling, and sand washing.',
+    ],
+    warnings: [
+      'Overfilling a sealed room without drainage can flood machinery.',
+    ],
+    relatedIds: ['PIPE', 'PUMP', 'WATER_BRUSH'],
+    keywords: ['vent', 'water', 'drain', 'outlet'],
+    getLiveStats: () => [
+      { label: 'Output', value: 'Liquid Water' },
+      { label: 'Max Stack', value: `${findItemMeta('LIQUID_VENT')?.maxStack ?? 99}` },
+    ],
+  },
+
+  WATER_BRUSH: {
+    id: 'WATER_BRUSH',
+    name: 'Water & God Mode Brush',
+    icon: '💧',
+    category: 'Tools',
+    summary: 'God Mode tool that spawns or erases Water anywhere in empty space, immediately interacting with heat and boiling.',
+    howToUse: [
+      'Select from the hotbar or toggle God Water Brush in the top bar.',
+      'Left-click/drag in empty air to spawn Water; right-click to erase Water.',
+    ],
+    interactions: [
+      'Water (Cp 4.18) cools hot tiles and extinguishes Fire & Burning Coal.',
+      'Heated past 100 °C, Water boils into rising Steam; below 0 °C, it freezes into Ice.',
+    ],
+    warnings: [
+      'Dumping water onto superheated boilers creates sudden Steam pressure spikes.',
+    ],
+    relatedIds: ['PIPE', 'PUMP', 'STEAM', 'FLAMETHROWER'],
+    keywords: ['water', 'godmode', 'brush', 'liquid', 'boil', 'steam'],
+    getLiveStats: () => [
+      { label: 'Specific Heat (Cp)', value: '4.18' },
+      { label: 'Density', value: '20' },
+      { label: 'Boil / Freeze', value: '100 °C / 0 °C' },
+      { label: 'Default Temp', value: `${(T_BASE_K - 273.15).toFixed(0)} °C` },
+    ],
+  },
+
+  COAL: {
+    id: 'COAL',
+    name: 'Coal Ore & Fuel',
+    icon: '◆',
+    category: 'Resources',
+    summary: 'Slow-burning fossil fuel mined from underground veins 10–50 tiles below spawn.',
+    howToUse: [
+      'Dig underground Coal clumps with the Shovel to collect Coal into your bag.',
+      'Select Coal from the bag/hotbar to place Coal blocks or feed a Burner / Coal Boiler.',
+    ],
+    interactions: [
+      'Ignites when exposed to Fire, Flamethrower droplets, or temperatures above ignition.',
+      'Burns slowly for sustained heat and raises pressure in sealed rooms.',
+      'Extinguishes immediately if covered by Water.',
+    ],
+    warnings: [
+      'Burning Coal in a sealed room without a Relief Valve will build high pressure.',
+    ],
+    relatedIds: ['FLAMETHROWER', 'BURNER', 'COAL_BOILER', 'INSULATION_BLOCK'],
+    keywords: ['coal', 'fuel', 'ore', 'burn', 'heat', 'fire'],
+    getLiveStats: () => [
+      { label: 'Ignition Temp', value: '260 °C (533.15 K)' },
+      { label: 'Burn Rate', value: '0.008 kg/s (Slow)' },
+      { label: 'Spawn Depth', value: '10–50 tiles below spawn' },
+      { label: 'Max Stack', value: `${findItemMeta('COAL')?.maxStack ?? 999}` },
+    ],
+  },
+
+  BURNER: {
+    id: 'BURNER',
+    name: 'Burner / Firebox',
+    icon: '♨',
+    category: 'Heat & Fuels',
+    summary: 'Combustion block that emits steady fire and thermal energy to heat air, boilers, and residue.',
+    howToUse: [
+      'Place beneath a boiler, sealed hot-air chamber, or residue stream.',
+      'Pair with Insulation Blocks to retain heat and a Valve to control pressure.',
+    ],
+    interactions: [
+      'Raises local air temperature and pressure via thermal expansion.',
+      'Thermal equilibrium and 1.5x air cooling damping prevent runaway flame-temp explosions.',
+    ],
+    warnings: [
+      'Always provide ventilation or relief valves in sealed chambers.',
+    ],
+    relatedIds: ['COAL', 'FIRE', 'STEAM_TURBINE', 'insulation_block'],
+    keywords: ['burner', 'firebox', 'fire', 'heat', 'combustion'],
+    getLiveStats: () => [
+      { label: 'Air Cooling Damping', value: `${DEFAULT_AIR_COOLING_DAMPING}x` },
+      { label: 'Equilibrium Guard', value: 'Active (Loss-bounded)' },
+      { label: 'Max Stack', value: `${findItemMeta('BURNER')?.maxStack ?? 99}` },
+    ],
+  },
+
+  FIRE: {
+    id: 'FIRE',
+    name: 'Fire & Combustion',
+    icon: '🔥',
+    category: 'Heat & Fuels',
+    summary: 'Active flame plasma that injects bounded thermal power, ignites Coal, and boils nearby Water.',
+    howToUse: [
+      'Create via Burners, Coal ignition, or the Flamethrower.',
+    ],
+    interactions: [
+      'Heats air and raises pressure in sealed rooms via Gay-Lussac thermal expansion.',
+      'Reaches a realistic thermal equilibrium below raw flame temperature due to wall and air losses.',
+      'Extinguished by Water; boils Water into Steam.',
+    ],
+    warnings: [
+      'Unmanaged fires in uninsulated rooms lose heat rapidly through walls.',
+    ],
+    relatedIds: ['COAL', 'FLAMETHROWER', 'BURNER', 'STEAM'],
+    keywords: ['fire', 'flame', 'equilibrium', 'heat', 'pressure'],
+    getLiveStats: () => [
+      { label: 'Air Cooling Damping', value: `${DEFAULT_AIR_COOLING_DAMPING}x` },
+      { label: 'Boils Water', value: '>= 100 °C' },
+      { label: 'Extinguished By', value: 'Water' },
+    ],
+  },
+
+  STEAM: {
+    id: 'STEAM',
+    name: 'Steam',
+    icon: '☁',
+    category: 'Heat & Fuels',
+    summary: 'Rising hot gas formed when Water boils; drives Steam Turbines and condenses back to Water below 5 °C or at the sky ceiling.',
+    howToUse: [
+      'Channel rising Steam through ducts or shafts into a Steam Turbine.',
+      'Use a Condenser to recover liquid Water for closed loops.',
+    ],
+    interactions: [
+      'Rises buoyantly and carries thermal energy upward.',
+      'Only condenses back to Water below 5 °C or upon reaching the top of the map.',
+    ],
+    warnings: [
+      'High-pressure Steam in sealed vessels can burst pipes if relief valves are blocked.',
+    ],
+    relatedIds: ['STEAM_TURBINE', 'CONDENSER', 'WATER_BRUSH', 'VALVE'],
+    keywords: ['steam', 'boil', 'condense', 'turbine', 'gas'],
+    getLiveStats: () => [
+      { label: 'Condense Threshold', value: '< 5 °C or Sky Top' },
+      { label: 'Buoyancy', value: 'Rises' },
+      { label: 'Drives', value: 'Steam Turbine' },
+    ],
+  },
+
+  COAL_BOILER: {
+    id: 'COAL_BOILER',
+    name: 'Coal Boiler',
+    icon: '🏭',
+    category: 'Heat & Fuels',
+    summary: 'Burns Coal fuel to heat a coupled Water/Steam vessel, raising pressure to drive a Steam Turbine.',
+    howToUse: [
+      'Supply Coal fuel and Water; route high-pressure Steam output to a Steam Turbine.',
+    ],
+    interactions: [
+      'Converts fuel mass into heat (W) and flue gas.',
+      'Includes explicit thermal losses so energy cannot be created from nothing.',
+    ],
+    warnings: [
+      'Running dry or overpressurizing triggers boiler damage/explosion hazards.',
+    ],
+    relatedIds: ['COAL', 'STEAM_TURBINE', 'CONDENSER', 'VALVE'],
+    keywords: ['boiler', 'coal', 'steam', 'power'],
+    getLiveStats: () => [
+      { label: 'Fuel', value: 'Coal' },
+      { label: 'Output', value: 'Pressurized Steam' },
+    ],
+  },
+
+  WIND_TURBINE: {
+    id: 'WIND_TURBINE',
+    name: 'Wind Turbine',
+    icon: '❋',
+    category: 'Power & Storage',
+    summary: 'Renewable generator that converts ambient wind speed and air density into electrical power.',
+    howToUse: [
+      'Place in open sky areas away from solid windblocks.',
+      'Pair with Batteries or Flywheels to smooth calm-wind lulls.',
+    ],
+    interactions: [
+      'Output scales with wind speed and local air density (rho).',
+      'Supplies the electrical PowerGrid alongside Steam Turbines.',
+    ],
+    warnings: [
+      'Calm weather reduces output; storm gusts require overspeed protection.',
+    ],
+    relatedIds: ['ELECTRIC_HEATER', 'STEAM_TURBINE', 'ENERGY_STORAGE'],
+    keywords: ['wind', 'turbine', 'renewable', 'electricity', 'power'],
+    getLiveStats: () => [
+      { label: 'Cut-in / Rated', value: '3 m/s / 12 m/s' },
+      { label: 'Grid Role', value: 'Supply (Producer)' },
+    ],
+  },
+
+  ELECTRIC_HEATER: {
+    id: 'ELECTRIC_HEATER',
+    name: 'Electric Heater',
+    icon: '☀',
+    category: 'Power & Storage',
+    summary: 'Draws electrical power from the grid to radiate controlled heat into air, water, or thermal batteries.',
+    howToUse: [
+      'Place near Water, Brine, or inside an insulated room with active grid supply.',
+    ],
+    interactions: [
+      'Converts grid wattage into thermal energy with explicit efficiency losses.',
+      'Throttles cleanly during grid brownouts.',
+    ],
+    warnings: [
+      'High electrical demand can overload undersized grids.',
+    ],
+    relatedIds: ['WIND_TURBINE', 'STEAM_TURBINE', 'insulation_block'],
+    keywords: ['heater', 'electric', 'coil', 'heat', 'power'],
+    getLiveStats: () => [
+      { label: 'Grid Role', value: 'Demand (Consumer)' },
+      { label: 'Efficiency', value: '95% Thermal' },
+    ],
+  },
+
+  STEAM_TURBINE: {
+    id: 'STEAM_TURBINE',
+    name: 'Steam Turbine',
+    icon: '✺',
+    category: 'Power & Storage',
+    summary: 'Extracts mechanical work and electricity from rising Steam pressure differentials.',
+    howToUse: [
+      'Mount above a Steam shaft or Boiler exhaust with a lower-pressure outlet.',
+      'Pair with a Condenser on the exhaust side to maximize ΔP and efficiency.',
+    ],
+    interactions: [
+      'Power output scales with ΔP, mass flow rate, and generator efficiency.',
+    ],
+    warnings: [
+      'High exhaust backpressure reduces net power output.',
+    ],
+    relatedIds: ['STEAM', 'CONDENSER', 'BURNER', 'COAL_BOILER'],
+    keywords: ['steam', 'turbine', 'generator', 'power', 'electricity'],
+    getLiveStats: () => [
+      { label: 'Grid Role', value: 'Supply (Producer)' },
+      { label: 'Driver', value: 'Steam ΔP & Flow' },
+    ],
+  },
+
+  CONDENSER: {
+    id: 'CONDENSER',
+    name: 'Condenser & Cooling Loop',
+    icon: '❄',
+    category: 'Power & Storage',
+    summary: 'Cools exhaust Steam back into liquid Water and lowers turbine backpressure.',
+    howToUse: [
+      'Connect to a Steam Turbine exhaust and a finite heat sink (cooling pond or ambient air).',
+    ],
+    interactions: [
+      'Recovers liquid Water for closed boiler loops and boosts turbine efficiency.',
+    ],
+    warnings: [
+      'If the cooling loop heats up without heat rejection, condensation efficiency drops.',
+    ],
+    relatedIds: ['STEAM_TURBINE', 'STEAM', 'PIPE'],
+    keywords: ['condenser', 'cooling', 'loop', 'steam', 'water'],
+    getLiveStats: () => [
+      { label: 'Function', value: 'Steam → Water' },
+      { label: 'Benefit', value: 'Lowers Backpressure' },
+    ],
+  },
+
+  ENERGY_STORAGE: {
+    id: 'ENERGY_STORAGE',
+    name: 'Storage (CAES, Thermal Battery, Flywheel)',
+    icon: '🔋',
+    category: 'Power & Storage',
+    summary: 'Modular energy buffers—Compressed Air (CAES), Thermal Batteries, Flywheels, and Pumped Hydro—that smooth grid spikes.',
+    howToUse: [
+      'Charge during surplus Wind or Steam generation and discharge during peak demand.',
+    ],
+    interactions: [
+      'Flywheels absorb sudden inrush current sags; Thermal Batteries store heat for steam boiling.',
+    ],
+    warnings: [
+      'Overspeeding a Flywheel without bearing maintenance risks rupture.',
+    ],
+    relatedIds: ['WIND_TURBINE', 'STEAM_TURBINE', 'ELECTRIC_HEATER'],
+    keywords: ['battery', 'flywheel', 'caes', 'thermal battery', 'storage'],
+    getLiveStats: () => [
+      { label: 'Modules', value: 'CAES / Thermal / Flywheel / Hydro' },
+      { label: 'Net Conservation', value: 'Realistic Losses' },
+    ],
+  },
+
+  SHAKER: {
+    id: 'SHAKER',
+    name: 'Gold Shaker',
+    icon: '⚙',
+    category: 'Power & Storage',
+    summary: 'Vibrating grate that separates Wet Sand into heavy Gold (drops down) and Residue (kicks sideways).',
+    howToUse: [
+      'Drop Wet Sand onto the Shaker; place a Collector underneath for Gold.',
+      'Press R to flip the side Residue ejection direction and keep the side clear.',
+    ],
+    interactions: [
+      'Separates Wet Sand into Gold grains and light Residue.',
+    ],
+    warnings: [
+      'If Residue piles up on the output side, the Shaker clogs.',
+    ],
+    relatedIds: ['COLLECTOR', 'CONVEYOR', 'FILTER'],
+    keywords: ['shaker', 'gold', 'wet sand', 'residue'],
+    getLiveStats: () => [
+      { label: 'Output', value: 'Gold (Down) + Residue (Side)' },
+      { label: 'Directional', value: 'Left / Right (R)' },
+    ],
+  },
+
+  COLLECTOR: {
+    id: 'COLLECTOR',
+    name: 'Gold Collector',
+    icon: '◈',
+    category: 'Power & Storage',
+    summary: 'Absorbs Gold grains that land on it and banks them into your Gold treasury.',
+    howToUse: [
+      'Place directly beneath a Gold Shaker on solid ground.',
+    ],
+    interactions: [
+      'Converts Gold pixels into currency for Research upgrades.',
+    ],
+    warnings: [
+      'Must rest on solid ground to operate.',
+    ],
+    relatedIds: ['SHAKER', 'CONVEYOR', 'FILTER'],
+    keywords: ['collector', 'gold', 'currency'],
+    getLiveStats: () => [
+      { label: 'Requires', value: 'Solid Ground' },
+      { label: 'Collects', value: 'Gold' },
+    ],
+  },
+
+  CONVEYOR: {
+    id: 'CONVEYOR',
+    name: 'Conveyor Belt',
+    icon: '→',
+    category: 'Power & Storage',
+    summary: 'Moves solid powders and ores horizontally in the arrow direction.',
+    howToUse: [
+      'Drag left or right while placing (or press R) to set belt direction.',
+    ],
+    interactions: [
+      'Transports Dirt, Sand, Wet Sand, Coal, and Residue into machines.',
+    ],
+    warnings: [
+      'Does not pump liquids—use Pipes and Pumps for Water.',
+    ],
+    relatedIds: ['SHAKER', 'LAUNCHER', 'FILTER'],
+    keywords: ['conveyor', 'belt', 'logistics'],
+    getLiveStats: () => [
+      { label: 'Directional', value: 'Left / Right (R)' },
+      { label: 'Max Stack', value: `${findItemMeta('CONVEYOR')?.maxStack ?? 99}` },
+    ],
+  },
+
+  LAUNCHER: {
+    id: 'LAUNCHER',
+    name: 'Launcher',
+    icon: '↗',
+    category: 'Power & Storage',
+    summary: 'Scoops solid particles at its base and flings them upward in a parabolic arc.',
+    howToUse: [
+      'Place at the end of a pit or conveyor to lift material onto higher platforms.',
+    ],
+    interactions: [
+      'Throws Dirt, Sand, Coal, and Residue across elevation gaps.',
+    ],
+    warnings: [
+      'Ensure a catch basin or wall is in place so launched particles do not scatter.',
+    ],
+    relatedIds: ['CONVEYOR', 'SHAKER', 'FILTER'],
+    keywords: ['launcher', 'lift', 'arc'],
+    getLiveStats: () => [
+      { label: 'Directional', value: 'Left / Right (R)' },
+      { label: 'Max Stack', value: `${findItemMeta('LAUNCHER')?.maxStack ?? 99}` },
+    ],
+  },
+
+  FILTER: {
+    id: 'FILTER',
+    name: 'Basic Filter',
+    icon: '▼',
+    category: 'Power & Storage',
+    summary: 'Selectively allows or blocks a chosen material type from passing downward.',
+    howToUse: [
+      'Select the Filter tool to configure the target material and ALLOW/BLOCK mode.',
+    ],
+    interactions: [
+      'Cleanly separates mixed streams of Gold, Wet Sand, Residue, or Water.',
+    ],
+    warnings: [
+      'Blocked materials pile up on top unless routed away with Conveyors.',
+    ],
+    relatedIds: ['SHAKER', 'CONVEYOR', 'COLLECTOR'],
+    keywords: ['filter', 'sort', 'separate'],
+    getLiveStats: () => [
+      { label: 'Modes', value: 'ALLOW / BLOCK' },
+      { label: 'Max Stack', value: `${findItemMeta('FILTER')?.maxStack ?? 99}` },
+    ],
+  },
+
+  FLAMETHROWER: {
+    id: 'FLAMETHROWER',
+    name: 'Liquid-Fuel Flamethrower',
+    icon: '🔥',
+    category: 'Weapons',
+    summary: 'Fires gravity-affected burning liquid fuel droplets in an arc that ignite Coal and heat surfaces on impact.',
+    howToUse: [
+      'Select from the hotbar and hold Mouse1 to fire a continuous stream toward your cursor.',
+    ],
+    interactions: [
+      'Droplets fall under gravity, warm nearby air, and ignite Coal veins on contact.',
+      'Extinguishes immediately with a puff of Steam when hitting Water.',
+    ],
+    warnings: [
+      'Firing inside sealed rooms rapidly heats the air and raises pressure.',
+    ],
+    relatedIds: ['COAL', 'FIRE', 'WATER_BRUSH'],
+    keywords: ['flamethrower', 'flamer', 'fire', 'weapon', 'gravity', 'coal'],
+    getLiveStats: () => [
+      { label: 'Projectile', value: 'Ballistic Liquid Fuel' },
+      { label: 'Gravity', value: '210 px/s²' },
+      { label: 'Ignites', value: 'Coal & Flammables' },
+    ],
+  },
+
+  AIR_CANNON: {
+    id: 'AIR_CANNON',
+    name: 'Compressed Air Cannon',
+    icon: '⌖',
+    category: 'Weapons',
+    summary: 'Pneumatic turret powered by CompressedAirStorage; fire rate scales with tank pressure.',
+    howToUse: [
+      'Place on solid ground and connect to a pressurized air tank.',
+    ],
+    interactions: [
+      'Consumes compressed air mass per shot; fire rate drops as tank pressure falls.',
+    ],
+    warnings: [
+      'Stops firing if connected air storage drops below minimum operating pressure.',
+    ],
+    relatedIds: ['BLOWER', 'ENERGY_STORAGE', 'LASER_TURRET'],
+    keywords: ['air cannon', 'airgun', 'pneumatic', 'weapon'],
+    getLiveStats: () => [
+      { label: 'Power Source', value: 'Compressed Air (ΔP)' },
+      { label: 'Range', value: '140 px' },
+    ],
+  },
+
+  LASER_TURRET: {
+    id: 'LASER_TURRET',
+    name: 'Laser Turret',
+    icon: '⚡',
+    category: 'Weapons',
+    summary: 'High-wattage energy turret that generates substantial waste heat and requires active cooling.',
+    howToUse: [
+      'Connect to a stable PowerGrid and CoolingLoop.',
+    ],
+    interactions: [
+      'Draws continuous electrical power; throttles or overheats if cooling fails.',
+    ],
+    warnings: [
+      'Shutting down its CoolingLoop causes rapid overheating.',
+    ],
+    relatedIds: ['CONDENSER', 'WIND_TURBINE', 'STEAM_TURBINE'],
+    keywords: ['laser', 'turret', 'weapon', 'cooling', 'heat'],
+    getLiveStats: () => [
+      { label: 'Grid Role', value: 'High Wattage + Heat' },
+      { label: 'Range', value: '180 px' },
+    ],
+  },
+
+  STEAM_VENT_TRAP: {
+    id: 'STEAM_VENT_TRAP',
+    name: 'Steam Vent Trap',
+    icon: '💨',
+    category: 'Weapons',
+    summary: 'Releases superheated steam from a connected pipe to scald and slow targets in front of it.',
+    howToUse: [
+      'Connect to a pressurized Steam line or Boiler.',
+    ],
+    interactions: [
+      'Vents hot Steam and reduces upstream vessel pressure.',
+    ],
+    warnings: [
+      'Depletes steam pressure quickly if left venting continuously.',
+    ],
+    relatedIds: ['STEAM', 'VALVE', 'COAL_BOILER'],
+    keywords: ['steam', 'trap', 'vent', 'weapon'],
+    getLiveStats: () => [
+      { label: 'Driver', value: 'Steam Pressure' },
+      { label: 'Effect', value: 'Thermal Burn + Slow' },
+    ],
+  },
+
+  TESLA_COIL: {
+    id: 'TESLA_COIL',
+    name: 'Tesla Coil',
+    icon: '🌩',
+    category: 'Weapons',
+    summary: 'High-voltage arc defense that injects heavy load spikes into the electrical grid on discharge.',
+    howToUse: [
+      'Pair with a Flywheel or Battery to absorb sudden inrush current spikes.',
+    ],
+    interactions: [
+      'Draws burst wattage from PowerGrid; can trip breakers on weak grids.',
+    ],
+    warnings: [
+      'Causes grid voltage sag without sufficient energy storage.',
+    ],
+    relatedIds: ['ENERGY_STORAGE', 'RAILGUN', 'WIND_TURBINE'],
+    keywords: ['tesla', 'arc', 'inrush', 'weapon'],
+    getLiveStats: () => [
+      { label: 'Grid Impact', value: 'High Inrush Spike' },
+      { label: 'Buffer Recommended', value: 'Flywheel' },
+    ],
+  },
+
+  RAILGUN: {
+    id: 'RAILGUN',
+    name: 'Railgun',
+    icon: '☄',
+    category: 'Weapons',
+    summary: 'Charges a burst capacitor/flywheel buffer to fire massive kinetic projectiles.',
+    howToUse: [
+      'Connect to high-capacity PowerGrid and storage buffers.',
+    ],
+    interactions: [
+      'Stores electrical energy over several seconds before discharging.',
+    ],
+    warnings: [
+      'Will not fire during severe grid brownouts.',
+    ],
+    relatedIds: ['ENERGY_STORAGE', 'TESLA_COIL', 'LASER_TURRET'],
+    keywords: ['railgun', 'capacitor', 'weapon'],
+    getLiveStats: () => [
+      { label: 'Charge Mode', value: 'Burst Capacitor' },
+      { label: 'Damage Type', value: 'Kinetic' },
+    ],
+  },
+
+  PURIFICATION_PYLON: {
+    id: 'PURIFICATION_PYLON',
+    name: 'Purification Pylon',
+    icon: '✦',
+    category: 'Power & Storage',
+    summary: 'Anchor that permanently purges biome corruption in a radius when supplied with continuous power and pressure.',
+    howToUse: [
+      'Place inside a corrupted biome and keep it powered.',
+    ],
+    interactions: [
+      'Slowly expands a purified safe zone; pauses if power or pressure drops.',
+    ],
+    warnings: [
+      'Requires sustained operation to complete full purification.',
+    ],
+    relatedIds: ['WIND_TURBINE', 'STEAM_TURBINE', 'URANIUM'],
+    keywords: ['pylon', 'purification', 'corruption', 'biome'],
+    getLiveStats: () => [
+      { label: 'Purify Radius', value: '35 tiles' },
+      { label: 'Requires', value: 'Continuous Power' },
+    ],
+  },
+
+  SHOVEL: {
+    id: 'SHOVEL',
+    name: 'Shovel / Grabber',
+    icon: '⛏',
+    category: 'Tools',
+    summary: 'Digs Dirt, Sand, Coal, and loose powders into your scoop buffer; right-click dumps held particles.',
+    howToUse: [
+      'Left-click and drag to dig/scoop a single material type per stroke.',
+      'Right-click to dump held particles back into the world.',
+    ],
+    interactions: [
+      'Mining underground Coal adds Coal items directly to your compact inventory.',
+    ],
+    warnings: [
+      'Digging into sealed high-pressure caverns triggers immediate venting.',
+    ],
+    relatedIds: ['COAL', 'DEMOLISH', 'SHAKER'],
+    keywords: ['shovel', 'dig', 'mine', 'grabber', 'tool'],
+    getLiveStats: () => [
+      { label: 'Primary', value: 'Dig / Scoop (LMB)' },
+      { label: 'Secondary', value: 'Dump Buffer (RMB)' },
+    ],
+  },
+
+  DEMOLISH: {
+    id: 'DEMOLISH',
+    name: 'Salvage Tool',
+    icon: '✕',
+    category: 'Tools',
+    summary: 'Demolishes placed machines and blocks while refunding 90% of the exact materials paid.',
+    howToUse: [
+      'Select Salvage (or press X / Right-click with a build tool) on any placed tile.',
+    ],
+    interactions: [
+      'Uses deterministic 90% refund math with fractional remainder tracking to prevent duplication.',
+    ],
+    warnings: [
+      'Demolishing a wall of a pressurized room immediately vents it.',
+    ],
+    relatedIds: ['SHOVEL', 'SEAL_WALL', 'insulation_block'],
+    keywords: ['salvage', 'demolish', 'refund', '90%'],
+    getLiveStats: () => [
+      { label: 'Material Refund', value: '90% Exact Paid Cost' },
+      { label: 'Shortcut', value: 'X or Right-Click' },
+    ],
+  },
+
+  URANIUM: {
+    id: 'URANIUM',
+    name: 'Uranium Ore',
+    icon: '☢',
+    category: 'Resources',
+    summary: 'High-tier radioactive fuel found in deep underground zones for nuclear-scale heat generation.',
+    howToUse: [
+      'Mine from deep caverns and use in Nuclear Reactor setups with redundant cooling.',
+    ],
+    interactions: [
+      'Generates immense thermal power that requires continuous cooling flow.',
+    ],
+    warnings: [
+      'Loss of coolant causes rapid temperature spikes and meltdown risk.',
+    ],
+    relatedIds: ['CONDENSER', 'PURIFICATION_PYLON', 'COAL'],
+    keywords: ['uranium', 'nuclear', 'reactor', 'deep', 'resource'],
+    getLiveStats: () => [
+      { label: 'Tier', value: 'Deep Underground' },
+      { label: 'Max Stack', value: `${findItemMeta('URANIUM')?.maxStack ?? 999}` },
+    ],
+  },
+};
+
+export function createFallbackWikiEntry(item: InventoryItem): WikiEntry {
+  return {
+    id: item.itemId,
+    name: item.name,
+    icon: item.icon,
+    category: categoryFromItem(item),
+    summary: `${item.name} (${item.category}) registered in the world item database.`,
+    howToUse: ['Place in your 10-slot hotbar and use in the world.'],
+    interactions: ['Interacts with the falling-sand, thermal, and pressure simulation.'],
+    warnings: [],
+    relatedIds: [],
+    keywords: [item.itemId.toLowerCase(), item.name.toLowerCase(), item.category],
+    getLiveStats: () => {
+      const stats: WikiStat[] = [
+        { label: 'Category', value: item.category },
+        { label: 'Max Stack', value: `${item.maxStack}` },
+      ];
+      if (item.uValue !== undefined) {
+        stats.unshift({ label: 'U-Value', value: formatUValue(item.uValue) });
+      }
+      return stats;
+    },
+  };
+}
+
+export function getWikiEntries(): WikiEntry[] {
+  const entries: WikiEntry[] = Object.values(WIKI_ENTRIES_MAP);
+  const knownIds = new Set(entries.map((e) => e.id));
+
+  // Ensure every registered item in ALL_REGISTERED_ITEMS has an entry (or safe fallback)
+  for (const item of ALL_REGISTERED_ITEMS) {
+    if (!knownIds.has(item.itemId)) {
+      entries.push(createFallbackWikiEntry(item));
+      knownIds.add(item.itemId);
+    }
+  }
+  return entries;
+}
+
+export function getWikiEntry(id: string): WikiEntry {
+  const direct = WIKI_ENTRIES_MAP[id];
+  if (direct) return direct;
+
+  const byToolOrId = ALL_REGISTERED_ITEMS.find((it) => it.itemId === id || it.toolId === id);
+  if (byToolOrId) {
+    return WIKI_ENTRIES_MAP[byToolOrId.itemId] ?? createFallbackWikiEntry(byToolOrId);
+  }
+
+  return createFallbackWikiEntry({
+    itemId: id,
+    name: id,
+    icon: '?',
+    stackCount: 1,
+    maxStack: 1,
+    category: 'resource',
+  });
+}
+
+export function getWikiEntryForItem(item: InventoryItem | null | undefined): WikiEntry | null {
+  if (!item) return null;
+  return WIKI_ENTRIES_MAP[item.itemId] ?? (item.toolId ? WIKI_ENTRIES_MAP[item.toolId] : undefined) ?? createFallbackWikiEntry(item);
+}
+
+export function searchWikiEntries(query: string, category: WikiCategory | 'ALL' = 'ALL'): WikiEntry[] {
+  const q = query.trim().toLowerCase();
+  return getWikiEntries().filter((entry) => {
+    if (category !== 'ALL' && entry.category !== category) return false;
+    if (!q) return true;
+    const statsText = entry
+      .getLiveStats()
+      .map((s) => `${s.label} ${s.value}`)
+      .join(' ')
+      .toLowerCase();
+    const haystack = [
+      entry.id,
+      entry.name,
+      entry.category,
+      entry.summary,
+      ...(entry.keywords ?? []),
+      statsText,
+    ]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+export function groupWikiEntriesByCategory(entries: WikiEntry[]): Record<WikiCategory, WikiEntry[]> {
+  const grouped: Record<WikiCategory, WikiEntry[]> = {
+    'Blocks & Insulation': [],
+    'Fluids & Pipes': [],
+    'Heat & Fuels': [],
+    'Power & Storage': [],
+    'Weapons': [],
+    'Tools': [],
+    'Resources': [],
+  };
+  for (const entry of entries) {
+    grouped[entry.category].push(entry);
+  }
+  return grouped;
+}
