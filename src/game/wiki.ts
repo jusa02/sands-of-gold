@@ -119,6 +119,65 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     },
   },
 
+  steel_block: {
+    id: 'steel_block',
+    name: 'Steel Block',
+    icon: '▣',
+    category: 'Blocks & Insulation',
+    summary: 'Heavy structural metal wall with high thermal conductivity and strength for boilers, heat exchangers, and high-pressure shells.',
+    howToUse: [
+      'Place from the hotbar to build conductive boiler walls or structural bulkheads.',
+      'Heat Steel above 100 °C and pour Water on top to boil it into Steam.',
+    ],
+    interactions: [
+      'Conducts heat much faster than Concrete or Insulation.',
+      'Tracks its own temperature (K) using density × specificHeat and cools when boiling Water.',
+    ],
+    warnings: [
+      'High U-value means heat escapes rapidly unless backed by Insulation Blocks.',
+    ],
+    relatedIds: ['copper_block', 'SEAL_WALL', 'insulation_block', 'WATER_BRUSH'],
+    keywords: ['steel', 'metal', 'conductivity', 'u-value', 'heat', 'boil'],
+    getLiveStats: () => {
+      const mat = WALL_MATERIALS.STEEL;
+      return [
+        { label: 'U-Value', value: formatUValue(mat?.uValue) },
+        { label: 'Conductivity (k)', value: `${mat?.thermalConductivity ?? 50} W/(m·K)` },
+        { label: 'Specific Heat (Cp)', value: `${mat?.specificHeat ?? 500} J/(kg·K)` },
+        { label: 'Density', value: `${mat?.density ?? 7850} kg/m³` },
+      ];
+    },
+  },
+
+  copper_block: {
+    id: 'copper_block',
+    name: 'Copper Block',
+    icon: '🟧',
+    category: 'Blocks & Insulation',
+    summary: 'Ultra-conductive heat-exchanger block that transfers thermal energy dramatically faster than Steel or Concrete.',
+    howToUse: [
+      'Place between a Burner/Firebox and a Water basin to rapidly transfer heat and boil Water into Steam.',
+    ],
+    interactions: [
+      'Highest thermal conductivity (400 W/(m·K)) of all structural blocks.',
+      'Cools proportionally as it transfers latent heat to boil Water on top of it.',
+    ],
+    warnings: [
+      'Poor thermal insulator—use Insulation Blocks on outer walls to prevent heat loss.',
+    ],
+    relatedIds: ['steel_block', 'BURNER', 'STEAM', 'insulation_block'],
+    keywords: ['copper', 'metal', 'heat exchanger', 'conductivity', 'u-value', 'boil'],
+    getLiveStats: () => {
+      const mat = WALL_MATERIALS.COPPER;
+      return [
+        { label: 'U-Value', value: formatUValue(mat?.uValue) },
+        { label: 'Conductivity (k)', value: `${mat?.thermalConductivity ?? 400} W/(m·K)` },
+        { label: 'Specific Heat (Cp)', value: `${mat?.specificHeat ?? 385} J/(kg·K)` },
+        { label: 'Density', value: `${mat?.density ?? 8930} kg/m³` },
+      ];
+    },
+  },
+
   AIRLOCK: {
     id: 'AIRLOCK',
     name: 'Airlock / Blast Door',

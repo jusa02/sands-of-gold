@@ -44,6 +44,8 @@ export type ToolId =
   | 'FLAMETHROWER'
   | 'COAL_BLOCK'
   | 'INSULATION_BLOCK'
+  | 'STEEL_BLOCK'
+  | 'COPPER_BLOCK'
   | 'DEMOLISH';
 
 export type OverlayMode = 'NONE' | 'PRESSURE' | 'HEAT' | 'WIND';
@@ -270,6 +272,8 @@ export class GameState {
       'FLAMETHROWER',
       'COAL_BLOCK',
       'INSULATION_BLOCK',
+      'STEEL_BLOCK',
+      'COPPER_BLOCK',
       'DEMOLISH',
     ];
     if (starter.includes(tool)) {

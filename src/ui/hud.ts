@@ -36,6 +36,9 @@ const HOTBAR_TOOLS: HotbarDef[] = [
   { id: 'KINETIC_PRESS', key: '-', label: 'Press', color: '#c084fc', machineType: MachineType.KINETIC_PRESS },
   { id: 'WATER_SOURCE', key: '=', label: 'Spring', color: '#3b82f6', machineType: MachineType.WATER_SOURCE },
   { id: 'SEAL_WALL', key: 'q', label: 'Concrete', color: '#64748b', machineType: MachineType.SEAL_WALL },
+  { id: 'INSULATION_BLOCK', key: '', label: 'Insulation', color: '#ca8a04', machineType: MachineType.INSULATION_BLOCK },
+  { id: 'STEEL_BLOCK', key: '', label: 'Steel', color: '#64748b', machineType: MachineType.STEEL_BLOCK },
+  { id: 'COPPER_BLOCK', key: '', label: 'Copper', color: '#b45309', machineType: MachineType.COPPER_BLOCK },
   { id: 'BLOWER', key: 'e', label: 'Blower', color: '#fb923c', machineType: MachineType.BLOWER, directional: true },
   { id: 'DUCT', key: 'f', label: 'Duct', color: '#64748b', machineType: MachineType.DUCT },
   { id: 'VALVE', key: 'v', label: 'Valve', color: '#2dd4bf', machineType: MachineType.VALVE, directional: true },
@@ -665,14 +668,15 @@ export class GameHUD {
     const pKpa = Math.round(this.engine.air.getPressure(tx, ty));
     const airT = Math.round(this.engine.air.getAirTemp(tx, ty));
     const rho = this.engine.air.getDensity(tx, ty).toFixed(2);
-    const cellT = this.engine.temp[gy * this.engine.width + gx];
+    const tileTempC = this.engine.air.cellTempGrid[ty * this.engine.tilesW + tx];
+    const tileTempK = (tileTempC + 273.15).toFixed(1);
     const uVal = this.engine.air.getTileUValue(tx, ty, this.engine.machines, this.engine.cells, this.engine.width);
     const effU = this.engine.air.getEffectiveBarrierU(tx, ty, this.engine.machines, this.engine.cells, this.engine.width);
     const uText =
       uVal !== null
         ? ` • U ${uVal.toFixed(2)}${effU !== null ? ` (Eff ${effU.toFixed(2)})` : ''} W/m²K`
         : '';
-    const thermoLine = `Cell: ${cellT}°C • Air: ${airT}°C • ${pKpa >= 0 ? '+' : ''}${pKpa} kPa • ρ ${rho} kg/m³${uText}`;
+    const thermoLine = `Tile: ${tileTempC.toFixed(1)}°C (${tileTempK} K) • Air: ${airT}°C • ${pKpa >= 0 ? '+' : ''}${pKpa} kPa • ρ ${rho} kg/m³${uText}`;
 
     const machine = this.engine.getMachineAtPixel(gx, gy);
     if (machine) {
@@ -756,6 +760,8 @@ export class GameHUD {
         const keyMap: Partial<Record<MachineType, string>> = {
           [MachineType.SEAL_WALL]: 'SEAL_WALL',
           [MachineType.INSULATION_BLOCK]: 'insulation_block',
+          [MachineType.STEEL_BLOCK]: 'steel_block',
+          [MachineType.COPPER_BLOCK]: 'copper_block',
           [MachineType.BLOWER]: 'BLOWER',
           [MachineType.DUCT]: 'DUCT',
           [MachineType.VALVE]: 'VALVE',

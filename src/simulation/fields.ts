@@ -387,7 +387,14 @@ export class AirFields {
 
         if (this.sealedMask[ti]) {
           const m = machines[ti];
-          const maxSafeP = m.type === MachineType.SEAL_WALL ? 210 : 125;
+          const maxSafeP =
+            m.type === MachineType.STEEL_BLOCK
+              ? 280
+              : m.type === MachineType.COPPER_BLOCK
+                ? 250
+                : m.type === MachineType.SEAL_WALL
+                  ? 210
+                  : 125;
           const adjMaxP = Math.max(
             this.pressureGrid[ti - 1],
             this.pressureGrid[ti + 1],
@@ -406,21 +413,29 @@ export class AirFields {
           this.airVelX[ti] = 0;
           this.airVelY[ti] = 0;
 
-          // Solid conduction driven by U-values (Concrete = 2.15, Insulation = 0.2 W/m²K)
+          // Solid conduction driven by U-values & specific heat capacity
           const centerMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;
           const matDef = MATERIALS[centerMat];
           const uSelf =
-            m.type === MachineType.SEAL_WALL
-              ? 2.15
-              : m.type === MachineType.INSULATION_BLOCK
-                ? 0.2
-                : Math.max(0.1, matDef.conductivity * 5.5);
+            m.type === MachineType.COPPER_BLOCK
+              ? 5.84
+              : m.type === MachineType.STEEL_BLOCK
+                ? 5.56
+                : m.type === MachineType.SEAL_WALL
+                  ? 2.15
+                  : m.type === MachineType.INSULATION_BLOCK
+                    ? 0.2
+                    : Math.max(0.1, matDef.conductivity * 5.5);
           const cp =
-            m.type === MachineType.SEAL_WALL
-              ? 1.05
-              : m.type === MachineType.INSULATION_BLOCK
-                ? 1.0
-                : Math.max(0.25, matDef.specificHeat);
+            m.type === MachineType.STEEL_BLOCK
+              ? 3.925
+              : m.type === MachineType.COPPER_BLOCK
+                ? 3.438
+                : m.type === MachineType.SEAL_WALL
+                  ? 2.11
+                  : m.type === MachineType.INSULATION_BLOCK
+                    ? 1.0
+                    : Math.max(0.25, matDef.specificHeat);
 
           let cT = this.cellTempGrid[ti];
           let sumFlux = 0;
@@ -434,10 +449,14 @@ export class AirFields {
               const ntx = ni % TILES_W;
               const nMat = cells[(nty * TILE_SIZE + 1) * gridW + (ntx * TILE_SIZE + 1)] as Material;
               const uN =
-                nm.type === MachineType.SEAL_WALL
-                  ? 2.15
-                  : nm.type === MachineType.INSULATION_BLOCK
-                    ? 0.2
+                nm.type === MachineType.COPPER_BLOCK
+                  ? 5.84
+                  : nm.type === MachineType.STEEL_BLOCK
+                    ? 5.56
+                    : nm.type === MachineType.SEAL_WALL
+                      ? 2.15
+                      : nm.type === MachineType.INSULATION_BLOCK
+                        ? 0.2
                     : Math.max(0.1, MATERIALS[nMat].conductivity * 5.5);
               effU = 1 / (1 / uSelf + 1 / uN);
             }
@@ -627,6 +646,38 @@ export class AirFields {
             const delta = (tC - cTemp) * Math.min(0.85, transferRate);
             this.cellTempGrid[ti] = Math.max(-45, Math.min(600, cTemp + delta));
             tC -= delta * cp * 0.04;
+
+            // Hot solid tile underneath water heats/boils the water and cools the solid tile
+            if (centerMat === Material.WATER && ty + 1 < TILES_H) {
+              const belowTi = ti + TILES_W;
+              if (this.sealedMask[belowTi]) {
+                const solidT = this.cellTempGrid[belowTi];
+                const pBar = Math.max(0.2, P_BASE_BAR + pC / 100);
+                const boilC = 100 + Math.log(pBar) * 28.5;
+                if (solidT >= boilC && solidT > this.cellTempGrid[ti]) {
+                  const bm = machines[belowTi];
+                  const solidU =
+                    bm.type === MachineType.COPPER_BLOCK
+                      ? 5.84
+                      : bm.type === MachineType.STEEL_BLOCK
+                        ? 5.56
+                        : bm.type === MachineType.INSULATION_BLOCK
+                          ? 0.2
+                          : 2.15;
+                  const heatTransfer = Math.min(
+                    (solidT - Math.max(this.cellTempGrid[ti], boilC - 1)) * 0.35,
+                    (solidT - this.cellTempGrid[ti]) * Math.min(0.45, solidU * 0.06)
+                  );
+                  if (heatTransfer > 0 && Number.isFinite(heatTransfer)) {
+                    this.cellTempGrid[ti] = Math.min(600, this.cellTempGrid[ti] + heatTransfer * 0.85);
+                    this.cellTempGrid[belowTi] = Math.max(-45, solidT - heatTransfer * 0.45);
+                    if (this.cellTempGrid[ti] >= boilC) {
+                      this.pressureGrid[ti] = Math.min(240, this.pressureGrid[ti] + 1.2);
+                    }
+                  }
+                }
+              }
+            }
           }
 
           if (m.type === MachineType.NOZZLE && pC > 4 && tC > 50) {

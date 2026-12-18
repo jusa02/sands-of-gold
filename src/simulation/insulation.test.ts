@@ -101,3 +101,55 @@ test('3. 2-tile-thick 3x3 enclosed fire: U=0.2 yields strictly lower outerAirTem
     `Expected insulated innerTempK (${insulation2Tile.final.innerTempK}K) > concrete (${concrete2Tile.final.innerTempK}K)`
   );
 });
+
+import {
+  createSolidThermalTile,
+  stepSolidGradientConduction,
+  stepSolidWaterBoiling,
+} from './insulation.ts';
+
+test('4. Concrete boiling water: concrete >= 100C boils water into steam while cooling the concrete block', () => {
+  const concrete = createSolidThermalTile(WALL_MATERIALS.CONCRETE, 450.15); // 177°C
+  const startTileTemp = concrete.temperatureK;
+  let waterMassKg = 0.05;
+  let waterTempK = 368.15; // 95°C
+  let totalVaporized = 0;
+
+  for (let i = 0; i < 600; i++) {
+    const res = stepSolidWaterBoiling(concrete, waterMassKg, waterTempK, 1.0, 1 / 60);
+    assert.ok(Number.isFinite(res.tileTempK) && Number.isFinite(res.waterTempK));
+    waterMassKg = res.remainingWaterMassKg;
+    waterTempK = res.waterTempK;
+    totalVaporized += res.vaporizedMassKg;
+  }
+
+  assert.ok(totalVaporized > 0, `Expected water to vaporize into steam (vaporized=${totalVaporized} kg)`);
+  assert.ok(concrete.temperatureK < startTileTemp, `Concrete should cool down (${concrete.temperatureK}K < ${startTileTemp}K)`);
+});
+
+test('5. Copper vs Steel vs Concrete vs Insulation conduction ordering with no NaN or oscillation', () => {
+  function runGradient(matKey: 'COPPER' | 'STEEL' | 'CONCRETE' | 'INSULATION'): number {
+    const hot = createSolidThermalTile(WALL_MATERIALS[matKey], 500);
+    const cold = createSolidThermalTile(WALL_MATERIALS[matKey], 293.15);
+    let totalHeat = 0;
+    let prevDelta = hot.temperatureK - cold.temperatureK;
+    for (let i = 0; i < 120; i++) {
+      const h = stepSolidGradientConduction(hot, cold, 0.25, 0.5, 1 / 60);
+      totalHeat += h;
+      const curDelta = hot.temperatureK - cold.temperatureK;
+      assert.ok(Number.isFinite(hot.temperatureK) && Number.isFinite(cold.temperatureK));
+      assert.ok(curDelta >= -1e-6 && curDelta <= prevDelta + 1e-6, 'Must converge monotonically without oscillation');
+      prevDelta = curDelta;
+    }
+    return totalHeat;
+  }
+
+  const qCopper = runGradient('COPPER');
+  const qSteel = runGradient('STEEL');
+  const qConcrete = runGradient('CONCRETE');
+  const qInsulation = runGradient('INSULATION');
+
+  assert.ok(qCopper > qSteel, `Copper (${qCopper}J) must conduct faster than Steel (${qSteel}J)`);
+  assert.ok(qSteel > qConcrete, `Steel (${qSteel}J) must conduct faster than Concrete (${qConcrete}J)`);
+  assert.ok(qConcrete > qInsulation, `Concrete (${qConcrete}J) must conduct faster than Insulation (${qInsulation}J)`);
+});

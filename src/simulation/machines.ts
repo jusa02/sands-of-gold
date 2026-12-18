@@ -32,6 +32,8 @@ export const enum MachineType {
   AIR_CANNON = 22,
   LASER_TURRET = 23,
   INSULATION_BLOCK = 24,
+  STEEL_BLOCK = 25,
+  COPPER_BLOCK = 26,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -313,6 +315,28 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     uValue: 0.2,
     color: '#ca8a04',
     accent: '#fef08a',
+  },
+  [MachineType.STEEL_BLOCK]: {
+    type: MachineType.STEEL_BLOCK,
+    name: 'Steel Block',
+    shortName: 'Steel',
+    description: 'High-strength conductive wall (k=50 W/(m·K), U=5.56 W/(m²·K)). Transfers heat rapidly.',
+    cost: { STONE: 4 },
+    solidToSand: true,
+    uValue: 5.56,
+    color: '#64748b',
+    accent: '#cbd5e1',
+  },
+  [MachineType.COPPER_BLOCK]: {
+    type: MachineType.COPPER_BLOCK,
+    name: 'Copper Block',
+    shortName: 'Copper',
+    description: 'Ultra-conductive heat exchanger wall (k=400 W/(m·K), U=5.84 W/(m²·K)).',
+    cost: { STONE: 4, DIRT: 2 },
+    solidToSand: true,
+    uValue: 5.84,
+    color: '#b45309',
+    accent: '#fb923c',
   },
 };
 

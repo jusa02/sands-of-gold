@@ -257,6 +257,8 @@ export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'DEMOLISH', name: 'Salvage', icon: '✕', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'DEMOLISH' },
   { itemId: 'COAL', name: 'Coal', icon: '◆', stackCount: 30, maxStack: 999, category: 'resource', toolId: 'COAL_BLOCK' },
   { itemId: 'insulation_block', name: 'Insulation', icon: '🧱', stackCount: 30, maxStack: 999, category: 'block', toolId: 'INSULATION_BLOCK', uValue: 0.2 },
+  { itemId: 'steel_block', name: 'Steel Block', icon: '▣', stackCount: 30, maxStack: 999, category: 'block', toolId: 'STEEL_BLOCK', uValue: 5.56 },
+  { itemId: 'copper_block', name: 'Copper Block', icon: '🟧', stackCount: 30, maxStack: 999, category: 'block', toolId: 'COPPER_BLOCK', uValue: 5.84 },
   { itemId: 'URANIUM', name: 'Uranium', icon: '☢', stackCount: 10, maxStack: 999, category: 'resource' },
 ];
 

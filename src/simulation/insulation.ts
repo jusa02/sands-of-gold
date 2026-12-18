@@ -2,8 +2,10 @@ import { createGasSpace, stepFireInGasSpace, T_BASE_K } from './gasPhysics.ts';
 
 export interface WallMaterialProps {
   id: string;
-  thermalConductivity: number; // W/(m*K) relative
-  insulationFactor: number; // R-value per tile (Concrete = 1.0, Stone = 0.85, Sand = 1.4, Insulation = 3.5)
+  density: number; // kg/m³
+  specificHeat: number; // J/(kg·K)
+  thermalConductivity: number; // W/(m*K)
+  insulationFactor: number; // R-value per tile
   uValue: number | null; // W/(m²·K) overall heat transfer coefficient (null = non-conducting)
   heatCapacity: number; // J/K per tile
   attenuationFactor: number; // 0..1 per-layer damping multiplier
@@ -12,6 +14,8 @@ export interface WallMaterialProps {
 export const WALL_MATERIALS: Record<string, WallMaterialProps> = {
   CONCRETE: {
     id: 'CONCRETE',
+    density: 2400,
+    specificHeat: 880,
     thermalConductivity: 0.34,
     insulationFactor: 1.0,
     uValue: 2.15,
@@ -20,6 +24,8 @@ export const WALL_MATERIALS: Record<string, WallMaterialProps> = {
   },
   STONE: {
     id: 'STONE',
+    density: 2600,
+    specificHeat: 800,
     thermalConductivity: 0.42,
     insulationFactor: 0.85,
     uValue: 2.5,
@@ -28,6 +34,8 @@ export const WALL_MATERIALS: Record<string, WallMaterialProps> = {
   },
   SAND: {
     id: 'SAND',
+    density: 1600,
+    specificHeat: 830,
     thermalConductivity: 0.18,
     insulationFactor: 1.4,
     uValue: 1.4,
@@ -36,11 +44,33 @@ export const WALL_MATERIALS: Record<string, WallMaterialProps> = {
   },
   INSULATION: {
     id: 'INSULATION',
+    density: 120,
+    specificHeat: 1000,
     thermalConductivity: 0.06,
     insulationFactor: 3.5,
     uValue: 0.2,
     heatCapacity: 450,
     attenuationFactor: 0.35,
+  },
+  STEEL: {
+    id: 'STEEL',
+    density: 7850,
+    specificHeat: 500,
+    thermalConductivity: 50,
+    insulationFactor: 0.18,
+    uValue: 5.56,
+    heatCapacity: 3925,
+    attenuationFactor: 0.9,
+  },
+  COPPER: {
+    id: 'COPPER',
+    density: 8930,
+    specificHeat: 385,
+    thermalConductivity: 400,
+    insulationFactor: 0.17,
+    uValue: 5.84,
+    heatCapacity: 3438,
+    attenuationFactor: 0.94,
   },
 };
 
@@ -280,4 +310,187 @@ export class WallLayerStack {
   getOuterSurfaceTempC(): number {
     return this.layerTempsC[this.layerTempsC.length - 1];
   }
+}
+
+// ---------------------------------------------------------------------------
+// Solid Tile Thermal State, Specific Heat Flux, Boiling & Gradient Conduction
+// ---------------------------------------------------------------------------
+
+export interface SolidThermalTile {
+  materialId: string;
+  temperatureK: number;
+  density: number; // kg/m³
+  specificHeat: number; // J/(kg·K)
+  thermalConductivity: number; // W/(m·K)
+  uValue: number; // W/(m²·K)
+  volumeM3: number;
+  massKg: number;
+  heatCapacityJPerK: number;
+}
+
+export function createSolidThermalTile(
+  material: WallMaterialProps,
+  initialTempK = T_BASE_K,
+  volumeM3 = 0.125 // 0.5m x 0.5m x 0.5m block
+): SolidThermalTile {
+  const density = Math.max(1, material.density);
+  const specificHeat = Math.max(1, material.specificHeat);
+  const vol = Math.max(1e-4, volumeM3);
+  const massKg = density * vol;
+  const heatCapacityJPerK = Math.max(1, massKg * specificHeat);
+  return {
+    materialId: material.id,
+    temperatureK: Number.isFinite(initialTempK) ? Math.max(1, initialTempK) : T_BASE_K,
+    density,
+    specificHeat,
+    thermalConductivity: Math.max(0.001, material.thermalConductivity),
+    uValue: Math.max(0.01, material.uValue ?? 1.0),
+    volumeM3: vol,
+    massKg,
+    heatCapacityJPerK,
+  };
+}
+
+export function stepSolidHeatFlux(tile: SolidThermalTile, netHeatW: number, dt: number): number {
+  if (!Number.isFinite(netHeatW) || !Number.isFinite(dt) || dt <= 0) return 0;
+  const cap = Math.max(1, tile.massKg * tile.specificHeat);
+  const netHeatJ = netHeatW * dt;
+  const rawDeltaT = netHeatJ / cap;
+  const deltaT = Math.max(-50, Math.min(50, rawDeltaT));
+  const nextT = tile.temperatureK + deltaT;
+  tile.temperatureK = Number.isFinite(nextT) ? Math.max(1, Math.min(3000, nextT)) : T_BASE_K;
+  return deltaT;
+}
+
+export interface SolidBoilingResult {
+  heatTransferredJ: number;
+  vaporizedMassKg: number;
+  remainingWaterMassKg: number;
+  waterTempK: number;
+  tileTempK: number;
+  boilingTempK: number;
+}
+
+/**
+ * Transfers heat from a hot solid tile (>= boilingTempK) into water sitting on top of it,
+ * heating/vaporizing water into steam while cooling the solid tile by the exact energy absorbed.
+ */
+export function stepSolidWaterBoiling(
+  tile: SolidThermalTile,
+  waterMassKg: number,
+  waterTempK: number,
+  pressureBar: number,
+  dt: number,
+  contactAreaM2 = 0.25
+): SolidBoilingResult {
+  const p = Math.max(0.2, Number.isFinite(pressureBar) ? pressureBar : 1.0);
+  const boilingTempK = 373.15 + Math.log(p) * 28.5; // 373.15 K (100°C) at 1.0 bar
+
+  if (
+    !Number.isFinite(waterMassKg) ||
+    waterMassKg <= 1e-6 ||
+    !Number.isFinite(dt) ||
+    dt <= 0 ||
+    tile.temperatureK < boilingTempK ||
+    tile.temperatureK <= waterTempK
+  ) {
+    return {
+      heatTransferredJ: 0,
+      vaporizedMassKg: 0,
+      remainingWaterMassKg: Math.max(0, waterMassKg),
+      waterTempK,
+      tileTempK: tile.temperatureK,
+      boilingTempK,
+    };
+  }
+
+  const waterCp = 4184; // J/(kg·K)
+  const latentHeatJPerKg = 2257000; // J/kg
+  const tileCap = Math.max(1, tile.massKg * tile.specificHeat);
+
+  // Convective/surface boiling transfer coefficient boosted by high surface U-value & conductivity
+  const hSurf = Math.max(150, tile.uValue * 320 + tile.thermalConductivity * 8);
+  const rawHeatJ = hSurf * Math.max(0.01, contactAreaM2) * (tile.temperatureK - waterTempK) * dt;
+
+  // Clamp energy so the tile never cools below boilingTempK or waterTempK in one step
+  const maxTileCoolJ = Math.max(0, (tile.temperatureK - Math.max(waterTempK, boilingTempK - 0.5)) * tileCap * 0.5);
+  const heatTransferredJ = Math.max(0, Math.min(rawHeatJ, maxTileCoolJ));
+
+  if (heatTransferredJ <= 0 || !Number.isFinite(heatTransferredJ)) {
+    return {
+      heatTransferredJ: 0,
+      vaporizedMassKg: 0,
+      remainingWaterMassKg: waterMassKg,
+      waterTempK,
+      tileTempK: tile.temperatureK,
+      boilingTempK,
+    };
+  }
+
+  // 1. Sensible heat to bring water up to boilingTempK
+  let availJ = heatTransferredJ;
+  let nextWaterT = Number.isFinite(waterTempK) ? waterTempK : 293.15;
+  if (nextWaterT < boilingTempK) {
+    const neededSensibleJ = (boilingTempK - nextWaterT) * waterMassKg * waterCp;
+    if (availJ >= neededSensibleJ) {
+      availJ -= neededSensibleJ;
+      nextWaterT = boilingTempK;
+    } else {
+      nextWaterT += availJ / Math.max(1e-6, waterMassKg * waterCp);
+      availJ = 0;
+    }
+  }
+
+  // 2. Latent heat to vaporize water into steam
+  let vaporizedMassKg = 0;
+  let remainingWaterMassKg = waterMassKg;
+  if (availJ > 0 && nextWaterT >= boilingTempK - 1e-4) {
+    vaporizedMassKg = Math.min(waterMassKg, availJ / latentHeatJPerKg);
+    remainingWaterMassKg = Math.max(0, waterMassKg - vaporizedMassKg);
+  }
+
+  // 3. Cool the solid tile by the exact heat absorbed
+  tile.temperatureK = Math.max(1, tile.temperatureK - heatTransferredJ / tileCap);
+
+  return {
+    heatTransferredJ,
+    vaporizedMassKg,
+    remainingWaterMassKg,
+    waterTempK: nextWaterT,
+    tileTempK: tile.temperatureK,
+    boilingTempK,
+  };
+}
+
+/**
+ * Conductive heat transfer between two solid tiles or a solid barrier and a thermal sink,
+ * driven by effective thermal conductivity & U-value. Clamped to prevent overshoot/NaN.
+ */
+export function stepSolidGradientConduction(
+  hotTile: SolidThermalTile,
+  coldTile: SolidThermalTile,
+  areaM2: number,
+  thicknessM: number,
+  dt: number
+): number {
+  if (!Number.isFinite(dt) || dt <= 0 || areaM2 <= 0 || thicknessM <= 0) return 0;
+  const deltaT = hotTile.temperatureK - coldTile.temperatureK;
+  if (!Number.isFinite(deltaT) || Math.abs(deltaT) < 1e-9) return 0;
+
+  // Series U-value + conductivity scaling
+  const uEff = 1 / (1 / Math.max(0.01, hotTile.uValue) + 1 / Math.max(0.01, coldTile.uValue));
+  const kHarmonic =
+    (2 * hotTile.thermalConductivity * coldTile.thermalConductivity) /
+    Math.max(1e-6, hotTile.thermalConductivity + coldTile.thermalConductivity);
+  const conductanceWPerK = Math.max(uEff * areaM2, (kHarmonic * areaM2) / thicknessM * 0.12);
+
+  const rawHeatJ = conductanceWPerK * deltaT * dt;
+  const capHot = Math.max(1, hotTile.massKg * hotTile.specificHeat);
+  const capCold = Math.max(1, coldTile.massKg * coldTile.specificHeat);
+  const maxEquilibriumJ = (Math.abs(deltaT) * (capHot * capCold)) / (capHot + capCold) * 0.45;
+  const heatJ = Math.sign(deltaT) * Math.min(Math.abs(rawHeatJ), maxEquilibriumJ);
+
+  hotTile.temperatureK = Math.max(1, hotTile.temperatureK - heatJ / capHot);
+  coldTile.temperatureK = Math.max(1, coldTile.temperatureK + heatJ / capCold);
+  return heatJ;
 }

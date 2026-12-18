@@ -327,6 +327,10 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.LASER_TURRET;
     case 'INSULATION_BLOCK':
       return MachineType.INSULATION_BLOCK;
+    case 'STEEL_BLOCK':
+      return MachineType.STEEL_BLOCK;
+    case 'COPPER_BLOCK':
+      return MachineType.COPPER_BLOCK;
     default:
       return MachineType.NONE;
   }
@@ -905,6 +909,14 @@ function renderScene(): void {
           ctx.strokeRect(sx, sy, size, size);
           drawCalls++;
         }
+
+        const tileTempC = engine.air.cellTempGrid[ty * TILES_W + tx];
+        if (tileTempC >= 60) {
+          const glow = Math.min(0.45, (tileTempC - 55) / 300);
+          ctx.fillStyle = tileTempC >= 100 ? `rgba(239, 68, 68, ${glow.toFixed(2)})` : `rgba(251, 146, 60, ${glow.toFixed(2)})`;
+          ctx.fillRect(sx, sy, size, size);
+          drawCalls++;
+        }
       }
     }
   }
@@ -937,7 +949,8 @@ function renderScene(): void {
         const outRow = (ty - tyMin) * ow;
         const tileRow = ty * TILES_W;
         for (let tx = txMin; tx <= txMax; tx++) {
-          const t = engine.air.airTempGrid[tileRow + tx];
+          const ti = tileRow + tx;
+          const t = engine.air.sealedMask[ti] ? engine.air.cellTempGrid[ti] : engine.air.airTempGrid[ti];
           if (t <= 10) {
             const a = Math.min(120, Math.round(((12 - t) / 40) * 255));
             ov[outRow + (tx - txMin)] = packColor(56, 189, 248, a);

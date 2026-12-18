@@ -82,3 +82,24 @@ test('4. Contextual jump: resolving Wiki from a hotbar/inventory slot selects th
   const insEntry = getWikiEntryForItem(insItem);
   assert.equal(insEntry?.id, 'insulation_block');
 });
+
+test('5. Registry & Wiki: steel_block and copper_block can be moved to hotbar and inspected in Wiki', () => {
+  const inv = createDefaultInventory();
+  const steelIdx = inv.slots.findIndex((s) => s?.itemId === 'steel_block');
+  const copperIdx = inv.slots.findIndex((s) => s?.itemId === 'copper_block');
+  assert.ok(steelIdx >= 0, 'steel_block must be in default inventory');
+  assert.ok(copperIdx >= 0, 'copper_block must be in default inventory');
+
+  inv.moveOrSwapSlot(steelIdx, 0);
+  inv.moveOrSwapSlot(copperIdx, 1);
+  assert.equal(inv.slots[0]?.itemId, 'steel_block');
+  assert.equal(inv.slots[1]?.itemId, 'copper_block');
+
+  const steelWiki = getWikiEntryForItem(inv.slots[0]);
+  const copperWiki = getWikiEntryForItem(inv.slots[1]);
+  assert.equal(steelWiki?.id, 'steel_block');
+  assert.equal(copperWiki?.id, 'copper_block');
+  assert.ok(steelWiki?.getLiveStats().some((s) => s.label === 'U-Value' && s.value.includes('5.56')));
+  assert.ok(copperWiki?.getLiveStats().some((s) => s.label === 'U-Value' && s.value.includes('5.84')));
+  assert.ok(copperWiki?.getLiveStats().some((s) => s.label === 'Conductivity (k)' && s.value.includes('400')));
+});
