@@ -95,3 +95,52 @@ test('5. Fire pressure rise: fire in sealed room raises temperatureK and pressur
   }
   assert.ok(sealedRoom.pressureBar < peakPressure - 0.1, 'Opening vent should relieve fire pressure');
 });
+
+test('6. Fire equilibrium (no runaway): long-running fire stabilizes strictly below flame temperature', () => {
+  const room = createGasSpace(2, 20, 1.0);
+  const flameTempK = 900;
+  let lastRes = stepFireInGasSpace(room, 25_000, 1 / 60, 0, { flameTempK, wallRValue: 2.0 });
+
+  for (let i = 0; i < 7200; i++) {
+    lastRes = stepFireInGasSpace(room, 25_000, 1 / 60, 0, { flameTempK, wallRValue: 2.0 });
+    assert.ok(Number.isFinite(lastRes.temperatureK) && Number.isFinite(lastRes.netHeatW));
+  }
+
+  assert.ok(
+    room.temperatureK < flameTempK - 100,
+    `Room must stabilize strictly below flame temp (${flameTempK}K), got ${room.temperatureK}K`
+  );
+  assert.ok(
+    Math.abs(room.temperatureK - lastRes.equilibriumTempK) < 5,
+    `Room should converge near equilibriumTempK (${lastRes.equilibriumTempK}K), got ${room.temperatureK}K`
+  );
+  assert.ok(lastRes.heatLossW > 0 && Math.abs(lastRes.netHeatW) < 250, 'Net heat should approach 0 at equilibrium');
+});
+
+test('7. Insulation vs loss balance: better insulation raises steady-state temp; opening vent lowers it smoothly', () => {
+  const poorRoom = createGasSpace(2, 20, 1.0);
+  const insulatedRoom = createGasSpace(2, 20, 1.0);
+  const ambient = createGasSpace(1000, 20, 1.0);
+
+  for (let i = 0; i < 7200; i++) {
+    stepFireInGasSpace(poorRoom, 20_000, 1 / 60, 0, { wallRValue: 1.0 });
+    stepFireInGasSpace(insulatedRoom, 20_000, 1 / 60, 0, { wallRValue: 6.0 });
+  }
+
+  assert.ok(
+    insulatedRoom.temperatureK > poorRoom.temperatureK + 20,
+    `Insulated room (${insulatedRoom.temperatureK}K) should be warmer than poorly insulated (${poorRoom.temperatureK}K)`
+  );
+
+  const preVentTemp = insulatedRoom.temperatureK;
+  for (let i = 0; i < 600; i++) {
+    stepFireInGasSpace(insulatedRoom, 20_000, 1 / 60, 0, { wallRValue: 6.0 });
+    const flow = stepGasConnection(insulatedRoom, ambient, 0.5, 1 / 60, { physicsMode: 'arcade' });
+    assert.ok(Number.isFinite(flow.flowVelocity) && Number.isFinite(insulatedRoom.temperatureK));
+  }
+
+  assert.ok(
+    insulatedRoom.temperatureK < preVentTemp,
+    `Opening vent should lower steady-state temperature (${insulatedRoom.temperatureK}K < ${preVentTemp}K)`
+  );
+});

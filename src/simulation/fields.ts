@@ -177,17 +177,18 @@ export class AirFields {
 
         this.sealedMask[ti] = blocked ? 1 : 0;
 
-        // Fire-induced thermal expansion + combustion gas pressure rise
+        // Fire-induced thermal expansion + combustion gas pressure rise (rate-limited equilibrium)
         if (firePixels > 0 && !blocked) {
           const prevT = this.airTempGrid[ti];
-          const targetFireT = Math.min(520, prevT + firePixels * 18);
-          const nextT = prevT + (targetFireT - prevT) * 0.22;
-          const dT = Math.max(0, nextT - prevT);
+          const maxFireAirTemp = 260;
+          const tempHeadroom = Math.max(0, (maxFireAirTemp - prevT) / maxFireAirTemp);
+          const dT = Math.min(8, firePixels * 1.4 * tempHeadroom);
+          const nextT = Math.min(maxFireAirTemp, prevT + dT);
           this.airTempGrid[ti] = nextT;
-          this.cellTempGrid[ti] = Math.min(520, this.cellTempGrid[ti] + dT * 0.5);
+          this.cellTempGrid[ti] = Math.min(300, this.cellTempGrid[ti] + dT * 0.4);
           const expansionKPa = (100 * dT) / T_BASE_K;
-          const exhaustKPa = firePixels * 0.22;
-          this.pressureGrid[ti] = Math.min(220, this.pressureGrid[ti] + expansionKPa + exhaustKPa);
+          const exhaustKPa = firePixels * 0.16;
+          this.pressureGrid[ti] = Math.min(200, this.pressureGrid[ti] + expansionKPa + exhaustKPa);
         }
 
         // Apply active machine pressure/heat/power injections
@@ -508,8 +509,9 @@ export class AirFields {
           const m = machines[ti];
           const speed = Math.hypot(this.airVelX[ti], this.airVelY[ti]);
 
-          if (pC < 4 && speed < 0.35 && m.type !== MachineType.BLOWER && m.type !== MachineType.BURNER) {
-            tC += (ambient - tC) * (0.004 / Math.max(0.1, this.airCoolingDamping));
+          if (m.type !== MachineType.BLOWER && m.type !== MachineType.BURNER) {
+            const baseCool = pC < 4 && speed < 0.35 ? 0.004 : 0.0025;
+            tC += (ambient - tC) * (baseCool / Math.max(0.1, this.airCoolingDamping));
           }
 
           const centerMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;

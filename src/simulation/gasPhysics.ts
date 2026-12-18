@@ -189,40 +189,94 @@ export function stepGasConnection(
 
 const CV_AIR_J_MOL_K = 20.8;
 
+export interface FireRoomOptions {
+  flameTempK?: number;
+  ambientTempK?: number;
+  wallConductanceWPerK?: number;
+  wallRValue?: number;
+  ambientCoolingWPerK?: number;
+  airCoolingDamping?: number;
+  oxygenFactor?: number;
+}
+
+export interface FireRoomResult {
+  pressureBar: number;
+  temperatureK: number;
+  isOverpressurized: boolean;
+  netHeatW: number;
+  heatLossW: number;
+  equilibriumTempK: number;
+}
+
 /**
- * Models fire-induced thermal expansion and combustion exhaust gas generation inside a GasSpace.
+ * Models fire-induced thermal expansion, combustion exhaust gas generation, and
+ * wall/ambient heat losses inside a GasSpace so rooms reach thermal equilibrium
+ * strictly below flame temperature.
  */
 export function stepFireInGasSpace(
   space: GasSpace,
   heatRateW: number,
   dt: number,
-  exhaustMolesPerS = 0
-): { pressureBar: number; temperatureK: number; isOverpressurized: boolean } {
+  exhaustMolesPerS = 0,
+  options: FireRoomOptions = {}
+): FireRoomResult {
   updateGasState(space);
   const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
+
+  const flameTempK = Math.max(400, options.flameTempK ?? 900); // ~627°C flame
+  const ambientTempK = Math.max(200, options.ambientTempK ?? T_BASE_K);
+  const damping = Math.max(0.1, options.airCoolingDamping ?? DEFAULT_AIR_COOLING_DAMPING);
+  const oxygenFactor = Math.max(0, Math.min(1, options.oxygenFactor ?? 1.0));
+
+  const wallCond =
+    options.wallConductanceWPerK ??
+    (options.wallRValue !== undefined ? 140 / (1.5 + Math.max(0.1, options.wallRValue)) : 45);
+  const ambientCoolWPerK = Math.max(0, options.ambientCoolingWPerK ?? 18);
+  const totalLossG = Math.max(1e-3, wallCond + ambientCoolWPerK / damping);
+
+  const baseHeatW = Math.max(0, Number.isFinite(heatRateW) ? heatRateW : 0) * oxygenFactor;
+  const span = Math.max(50, flameTempK - ambientTempK);
+  const equilibriumTempK = ambientTempK + (baseHeatW * span) / (baseHeatW + totalLossG * span);
+
+  const tempFactor = Math.max(0, Math.min(1, (flameTempK - space.temperatureK) / span));
+  const effectiveHeatInW = baseHeatW * tempFactor;
+  const heatLossW = totalLossG * (space.temperatureK - ambientTempK);
+  const netHeatW = effectiveHeatInW - heatLossW;
+
   if (safeDt <= 0) {
     return {
       pressureBar: space.pressureBar,
       temperatureK: space.temperatureK,
       isOverpressurized: space.pressureBar > P_BASE_BAR + 0.02,
+      netHeatW,
+      heatLossW,
+      equilibriumTempK,
     };
   }
 
-  const heatJ = Math.max(0, Number.isFinite(heatRateW) ? heatRateW : 0) * safeDt;
   const exhaustMoles = Math.max(0, Number.isFinite(exhaustMolesPerS) ? exhaustMolesPerS : 0) * safeDt;
-
   if (exhaustMoles > 0) {
     space.moles += exhaustMoles;
   }
 
-  const heatCapJK = Math.max(10, space.moles * CV_AIR_J_MOL_K);
-  const dT = Math.min(50, heatJ / heatCapJK);
-  space.temperatureK = Math.min(2000, space.temperatureK + dT);
+  const heatCapJK = Math.max(20, space.moles * CV_AIR_J_MOL_K);
+  const rawDT = (netHeatW * safeDt) / heatCapJK;
+  const clampedDT = Math.max(-25, Math.min(25, rawDT));
+
+  // Prevent overshoot past equilibriumTempK when heating
+  let nextTempK = space.temperatureK + clampedDT;
+  if (netHeatW > 0 && space.temperatureK <= equilibriumTempK && nextTempK > equilibriumTempK) {
+    nextTempK = equilibriumTempK;
+  }
+  space.temperatureK = Math.max(150, Math.min(flameTempK - 1, nextTempK));
 
   updateGasState(space);
   return {
     pressureBar: space.pressureBar,
     temperatureK: space.temperatureK,
     isOverpressurized: space.pressureBar > P_BASE_BAR + 0.02,
+    netHeatW,
+    heatLossW,
+    equilibriumTempK,
   };
 }
