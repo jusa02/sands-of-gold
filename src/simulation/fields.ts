@@ -299,27 +299,42 @@ export class AirFields {
           tAdv += (this.airTempGrid[upwindY * TILES_W + tx] - tAdv) * fy;
         }
 
-        // Neighbor thermal diffusion
-        const tAvg =
-          (this.airTempGrid[ti - 1] +
-            this.airTempGrid[ti + 1] +
-            this.airTempGrid[ti - TILES_W] +
-            this.airTempGrid[ti + TILES_W]) *
-          0.25;
-        tAdv += (tAvg - tAdv) * 0.14;
+        // Insulated neighbor thermal diffusion (skip sealed walls so chambers hold heat)
+        let tSum = 0;
+        let tCount = 0;
+        for (const ni of [ti - 1, ti + 1, ti - TILES_W, ti + TILES_W]) {
+          if (!this.sealedMask[ni]) {
+            tSum += this.airTempGrid[ni];
+            tCount++;
+          }
+        }
+        if (tCount > 0) {
+          tAdv += (tSum / tCount - tAdv) * 0.08;
+        }
 
         // Subtle adiabatic compression/expansion
         if (pC > 25 && speed < 0.4) tAdv += 0.05;
-        else if (speed > 1.8) tAdv -= 0.03;
+        else if (speed > 1.8) tAdv -= 0.02;
 
         this.airTempNext[ti] = Math.max(-45, Math.min(600, tAdv));
 
         // Hot Air -> Water/Cell convective heat transfer!
         const cTemp = this.cellTempGrid[ti];
-        const transferRate = 0.12 + Math.min(0.35, speed * 0.12 + Math.max(0, pC) * 0.002);
+        const transferRate = 0.14 + Math.min(0.35, speed * 0.12 + Math.max(0, pC) * 0.002);
         const delta = (tAdv - cTemp) * transferRate;
         this.cellTempGrid[ti] = Math.max(-45, Math.min(600, cTemp + delta));
-        this.airTempNext[ti] -= delta * 0.2;
+        this.airTempNext[ti] -= delta * 0.08;
+
+        // Nozzle projects hot-air jet directly onto water surface below-ahead
+        if (m.type === MachineType.NOZZLE && pC > 4 && tAdv > 50) {
+          const jx = tx + m.dir;
+          const jy = ty + 1;
+          const ji = jy * TILES_W + jx;
+          if (jx >= 0 && jx < TILES_W && jy < TILES_H) {
+            this.airTempNext[ji] = Math.max(this.airTempNext[ji], tAdv * 0.92);
+            this.cellTempGrid[ji] += (tAdv - this.cellTempGrid[ji]) * 0.25;
+          }
+        }
       }
     }
 
