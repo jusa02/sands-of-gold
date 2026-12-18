@@ -484,7 +484,9 @@ window.addEventListener('mousemove', (e) => {
       }
       lastDragGridX = gx;
     }
-    applyActiveToolAt(gx, gy, false);
+    if (state.activeTool !== 'FLAMETHROWER') {
+      applyActiveToolAt(gx, gy, false);
+    }
   } else if (rightDown) {
     applyActiveToolAt(gx, gy, true);
   }
@@ -1104,6 +1106,10 @@ function frame(now: number): void {
     while (accumulator >= FIXED_DT && substeps < 6) {
       state.climate.step();
       player.step(engine, input);
+      if (leftDown && state.activeTool === 'FLAMETHROWER' && !hud.isModalOpen()) {
+        const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
+        flamethrower.fireStream(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 3, 210);
+      }
       engine.step(vx0, vy0, vx0 + vwGrid, vy0 + vhGrid, state.climate);
       stepEnemiesAndDefenses(vx0, vy0, vwGrid, vhGrid);
       state.stepFloatingTexts();
