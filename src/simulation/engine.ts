@@ -265,7 +265,7 @@ export class SandEngine {
         const mat = this.cells[i] as Material;
         if (onlyMat !== null && mat !== onlyMat) continue;
         if (isDiggable(mat)) {
-          const scooped = mat === Material.STONE ? Material.SAND : mat;
+          const scooped = mat === Material.STONE ? Material.DIRT : mat;
           collected.push(scooped);
           this.cells[i] = Material.EMPTY;
           this.life[i] = 0;
@@ -535,7 +535,7 @@ export class SandEngine {
     const def = MATERIALS[mat];
     if (def.state === MaterialState.STATIC || def.state === MaterialState.GAS) return;
 
-    if (mat === Material.SAND || mat === Material.DIRT || mat === Material.SEED) {
+    if (mat === Material.SEED) {
       const dirs = [
         [0, 1],
         [-1, 0],
@@ -548,7 +548,7 @@ export class SandEngine {
         if (!this.inBounds(nx, ny)) continue;
         const ni = ny * GRID_W + nx;
         if (this.cells[ni] === Material.WATER) {
-          const result = mat === Material.SEED ? Material.WET_SEED : Material.WET_SAND;
+          const result = Material.WET_SEED;
           this.cells[i] = result;
           this.cells[ni] = result;
           this.updated[i] = stamp;

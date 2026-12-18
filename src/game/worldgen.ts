@@ -118,7 +118,7 @@ export function generateWorld(engine: SandEngine, seed: number): void {
       } else if (y >= ry) {
         engine.setCellQuiet(x, y, Material.STONE);
       } else if (y < sy + 18 + Math.round(noiseA(x * 0.06) * 14)) {
-        engine.setCellQuiet(x, y, Material.SAND);
+        engine.setCellQuiet(x, y, Material.DIRT);
       } else {
         engine.setCellQuiet(x, y, Material.DIRT);
       }
@@ -172,7 +172,7 @@ export function generateWorld(engine: SandEngine, seed: number): void {
           const x = cx + dx;
           const y = cy + dy;
           if (engine.getCell(x, y) === Material.STONE) {
-            engine.setCellQuiet(x, y, isGold ? Material.GOLD : Material.SAND);
+            engine.setCellQuiet(x, y, isGold ? Material.GOLD : Material.DIRT);
           }
         }
       }
