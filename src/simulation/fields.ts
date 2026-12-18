@@ -267,12 +267,11 @@ export class AirFields {
 
         const m = machines[ti];
         if (m.type === MachineType.NOZZLE) {
-          // Focus pressure into directional jet
-          const boost = Math.max(0.5, pC * 0.08);
-          vx = m.dir * (1.2 + boost);
-          vy = 0.35; // Slight downward aim onto water
+          const boost = Math.max(0.8, pC * 0.12);
+          vx = m.dir * (1.8 + boost);
+          vy = 1.5; // Aim hot-air jet downward onto water
         } else if (m.type === MachineType.BLOWER) {
-          vx = m.dir * 2.0;
+          vx = m.dir * 2.6;
         }
 
         vx = Math.max(-3.5, Math.min(3.5, vx));
@@ -286,10 +285,19 @@ export class AirFields {
           if (Math.random() < 0.03) onLeak?.(tx, ty);
         }
 
-        // Semi-Lagrangian thermal advection + diffusion
-        const srcX = Math.max(x0, Math.min(x1, Math.round(tx - vx * 0.45)));
-        const srcY = Math.max(y0, Math.min(y1, Math.round(ty - vy * 0.45)));
-        let tAdv = this.airTempGrid[srcY * TILES_W + srcX];
+        // Fractional upwind thermal advection so even gentle airflow carries heat across rooms
+        const tCur = this.airTempGrid[ti];
+        const upwindX = vx >= 0 ? Math.max(x0, tx - 1) : Math.min(x1, tx + 1);
+        const upwindY = vy >= 0 ? Math.max(y0, ty - 1) : Math.min(y1, ty + 1);
+        const fx = Math.min(0.65, Math.abs(vx) * 0.35);
+        const fy = Math.min(0.65, Math.abs(vy) * 0.35);
+        let tAdv = tCur;
+        if (!this.sealedMask[ty * TILES_W + upwindX]) {
+          tAdv += (this.airTempGrid[ty * TILES_W + upwindX] - tAdv) * fx;
+        }
+        if (!this.sealedMask[upwindY * TILES_W + tx]) {
+          tAdv += (this.airTempGrid[upwindY * TILES_W + tx] - tAdv) * fy;
+        }
 
         // Neighbor thermal diffusion
         const tAvg =
@@ -298,20 +306,20 @@ export class AirFields {
             this.airTempGrid[ti - TILES_W] +
             this.airTempGrid[ti + TILES_W]) *
           0.25;
-        tAdv += (tAvg - tAdv) * 0.12;
+        tAdv += (tAvg - tAdv) * 0.14;
 
         // Subtle adiabatic compression/expansion
         if (pC > 25 && speed < 0.4) tAdv += 0.05;
-        else if (speed > 1.8) tAdv -= 0.04;
+        else if (speed > 1.8) tAdv -= 0.03;
 
         this.airTempNext[ti] = Math.max(-45, Math.min(600, tAdv));
 
         // Hot Air -> Water/Cell convective heat transfer!
         const cTemp = this.cellTempGrid[ti];
-        const transferRate = 0.08 + Math.min(0.25, speed * 0.08 + Math.max(0, pC) * 0.0015);
+        const transferRate = 0.12 + Math.min(0.35, speed * 0.12 + Math.max(0, pC) * 0.002);
         const delta = (tAdv - cTemp) * transferRate;
         this.cellTempGrid[ti] = Math.max(-45, Math.min(600, cTemp + delta));
-        this.airTempNext[ti] -= delta * 0.35;
+        this.airTempNext[ti] -= delta * 0.2;
       }
     }
 

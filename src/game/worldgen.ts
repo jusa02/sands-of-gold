@@ -189,11 +189,11 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   }
 
   // Starter Pressurized Hot-Air Chamber next to the main water pool
-  // Chamber tiles: tx = 287..295, ty = 43..47 (x = 1148..1180, y = 172..188)
+  // Chamber tiles: tx = 287..295, ty = 45..49 (x = 1148..1180, y = 180..196)
   engine.air.reset(15);
-  for (let ty = 43; ty <= 47; ty++) {
+  for (let ty = 45; ty <= 49; ty++) {
     for (let tx = 287; tx <= 295; tx++) {
-      const isBorder = ty === 43 || ty === 47 || tx === 287 || tx === 295;
+      const isBorder = ty === 45 || ty === 49 || tx === 287 || tx === 295;
       if (isBorder) {
         engine.placeMachine(tx, ty, MachineType.SEAL_WALL, 1);
       } else {
@@ -205,12 +205,12 @@ export function generateWorld(engine: SandEngine, seed: number): void {
       }
     }
   }
-  // Blower on left wall pumping hot air in, Valve + Nozzle on right wall aiming at water pool
-  engine.placeMachine(287, 45, MachineType.BLOWER, 1);
-  engine.placeMachine(295, 45, MachineType.VALVE, 1);
-  engine.placeMachine(296, 45, MachineType.NOZZLE, 1);
+  // Blower on left wall pumping hot air in, Valve + Nozzle on right wall aiming directly onto water pool
+  engine.placeMachine(287, 47, MachineType.BLOWER, 1);
+  engine.placeMachine(295, 48, MachineType.VALVE, 1);
+  engine.placeMachine(296, 48, MachineType.NOZZLE, 1);
   // Blast Airlock on roof so player can enter/inspect
-  engine.placeMachine(291, 43, MachineType.AIRLOCK, 1);
+  engine.placeMachine(291, 45, MachineType.AIRLOCK, 1);
 
   engine.rebuildMinimap();
 }
