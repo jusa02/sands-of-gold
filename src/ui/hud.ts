@@ -28,7 +28,7 @@ const HOTBAR_TOOLS: HotbarDef[] = [
   { id: 'BURNER', key: '0', label: 'Burner', color: '#f97316', machineType: MachineType.BURNER },
   { id: 'KINETIC_PRESS', key: '-', label: 'Press', color: '#c084fc', machineType: MachineType.KINETIC_PRESS },
   { id: 'WATER_SOURCE', key: '=', label: 'Spring', color: '#3b82f6', machineType: MachineType.WATER_SOURCE },
-  { id: 'SEAL_WALL', key: 'q', label: 'Bulkhead', color: '#334155', machineType: MachineType.SEAL_WALL },
+  { id: 'SEAL_WALL', key: 'q', label: 'Concrete', color: '#64748b', machineType: MachineType.SEAL_WALL },
   { id: 'BLOWER', key: 'e', label: 'Blower', color: '#fb923c', machineType: MachineType.BLOWER, directional: true },
   { id: 'DUCT', key: 'f', label: 'Duct', color: '#64748b', machineType: MachineType.DUCT },
   { id: 'VALVE', key: 'v', label: 'Valve', color: '#2dd4bf', machineType: MachineType.VALVE, directional: true },
@@ -498,9 +498,9 @@ export class GameHUD {
     this.inspectorTitleEl.textContent = `${def.name} (${pKpa >= 0 ? '+' : ''}${pKpa} kPa)`;
     const hasScanner = this.state.isResearchUnlocked('scanner');
     if (hasScanner) {
-      this.inspectorSubEl.textContent = `${thermoLine} • Density ${def.density} • ${def.description}`;
+      this.inspectorSubEl.textContent = `${thermoLine} • Density ${def.density} • Cp ${def.specificHeat} • ${def.description}`;
     } else {
-      this.inspectorSubEl.textContent = `${thermoLine} • ${def.description}`;
+      this.inspectorSubEl.textContent = `${thermoLine} • Cp ${def.specificHeat} • ${def.description}`;
     }
   }
 

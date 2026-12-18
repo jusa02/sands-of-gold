@@ -346,12 +346,14 @@ export class AirFields {
 
         this.airTempNext[ti] = Math.max(-45, Math.min(600, tAdv));
 
-        // Hot Air -> Water/Cell convective heat transfer!
+        // Hot Air -> Water/Cell convective heat transfer scaled by specific heat capacity!
+        const centerMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;
+        const cp = Math.max(0.25, MATERIALS[centerMat].specificHeat);
         const cTemp = this.cellTempGrid[ti];
-        const transferRate = 0.14 + Math.min(0.35, speed * 0.12 + Math.max(0, pC) * 0.002);
-        const delta = (tAdv - cTemp) * transferRate;
+        const transferRate = (0.18 + Math.min(0.4, speed * 0.14 + Math.max(0, pC) * 0.002)) / cp;
+        const delta = (tAdv - cTemp) * Math.min(0.85, transferRate);
         this.cellTempGrid[ti] = Math.max(-45, Math.min(600, cTemp + delta));
-        this.airTempNext[ti] -= delta * 0.08;
+        this.airTempNext[ti] -= delta * cp * 0.04;
 
         // Nozzle projects hot-air jet directly onto water surface below-ahead
         if (m.type === MachineType.NOZZLE && pC > 4 && tAdv > 50) {
