@@ -25,6 +25,9 @@ import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
+import { createCameraViewport, isPointInViewport, VisualAnimationManager } from './ui/visualCulling';
+
+const visualManager = new VisualAnimationManager();
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d', { alpha: false })!;
@@ -758,6 +761,8 @@ function renderScene(): void {
   drawCalls++;
 
   const { vx0, vy0, vwGrid, vhGrid } = getVisibleBounds();
+  const camVp = createCameraViewport(state.camera.x, state.camera.y, vw, vh, z, TILE_SIZE, 3);
+  visualManager.stepVisuals(Math.min(0.05, Math.max(1 / 120, perfFrameMs / 1000)), camVp);
   const lodStep = z < 0.7 ? 3 : z < 1.2 ? 2 : 1;
   const bufW = Math.max(1, Math.ceil(vwGrid / lodStep));
   const bufH = Math.max(1, Math.ceil(vhGrid / lodStep));
@@ -1028,8 +1033,9 @@ function renderScene(): void {
     ctx.stroke();
   }
 
-  // Render gravity-affected burning flamethrower droplets
+  // Render gravity-affected burning flamethrower droplets (viewport-culled)
   for (const d of flamethrower.droplets) {
+    if (!isPointInViewport(d.x, d.y, camVp)) continue;
     const dx = offsetX + d.x * z;
     const dy = offsetY + d.y * z;
     ctx.fillStyle = d.life > 0.7 ? '#fef08a' : '#f97316';
@@ -1063,10 +1069,11 @@ function renderScene(): void {
     }
   }
 
-  // Floating +1 / salvage texts
+  // Floating +1 / salvage texts (viewport-culled)
   ctx.font = `bold ${Math.max(11, Math.round(z * 2.8))}px sans-serif`;
   ctx.textAlign = 'center';
   for (const ft of state.floatingTexts) {
+    if (!isPointInViewport(ft.x, ft.y, camVp)) continue;
     const alpha = Math.max(0, ft.life / ft.maxLife);
     ctx.globalAlpha = alpha;
     ctx.fillStyle = ft.color;
@@ -1098,28 +1105,18 @@ function renderScene(): void {
 
   hud.updateMinimapCoords(player.x, player.y);
 
-  // Draw current Biome & Enemy status badge on canvas
+  // Draw unified single-biome status badge on canvas
   if (state.started) {
     const ptx = Math.floor((player.x + player.w / 2) / TILE_SIZE);
     const pty = Math.floor((player.y + player.h / 2) / TILE_SIZE);
-    const bSample = biomeWorld.sampleTile(ptx, pty);
-    const biomeLabel =
-      bSample.biome === 'SAFE_START'
-        ? 'Safe Zone'
-        : bSample.biome === 'TOXIC_WASTELAND'
-          ? 'Toxic Wasteland'
-          : bSample.biome === 'FROZEN_TUNDRA'
-            ? 'Frozen Tundra'
-            : bSample.biome === 'DEEP_CORRUPTION'
-              ? 'Deep Corruption'
-              : 'Abyssal Geothermal';
+    biomeWorld.sampleTile(ptx, pty);
     ctx.save();
     ctx.font = 'bold 12px sans-serif';
-    const text = `Biome: ${biomeLabel}  |  Corruption: ${Math.round(bSample.corruption * 100)}%`;
+    const text = 'Biome: Baseline (Unified)';
     const w = ctx.measureText(text).width + 20;
     ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
     ctx.fillRect(14, 62, w, 24);
-    ctx.strokeStyle = bSample.corruption > 0 ? '#f43f5e' : '#34d399';
+    ctx.strokeStyle = '#34d399';
     ctx.lineWidth = 1;
     ctx.strokeRect(14, 62, w, 24);
     ctx.fillStyle = '#f8fafc';

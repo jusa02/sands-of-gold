@@ -60,7 +60,7 @@ test('2. Wall insulation: 3-tile concrete wall at 100°C inner face yields ~3x c
 });
 
 test('3. Purification loop: pylon halts on power/pressure drop and permanently clears corruption when sustained', () => {
-  const world = new BiomeWorld();
+  const world = new BiomeWorld({ singleBiome: false });
   const pylon = new PurificationPylon({ id: 'py1', x: 80, y: 120, radius: 30, purifyRatePerS: 0.25 });
 
   assert.ok(world.sampleTile(80, 120).corruption > 0, 'Left surface should start corrupted');
@@ -131,3 +131,24 @@ test('5. Breach dynamics: breaking wall between high-pressure cavern and tunnel 
     `Cavern and tunnel should equalize: ${cavern.pressureBar} vs ${tunnel.pressureBar}`
   );
 });
+
+test('6. Single-biome generation: default BiomeWorld produces only baseline SAFE_START with zero corruption or hazards', () => {
+  const world = new BiomeWorld();
+  assert.equal(world.singleBiome, true);
+
+  const coords = [
+    [10, 50],
+    [290, 150],
+    [580, 150],
+    [300, 450],
+  ];
+  for (const [tx, ty] of coords) {
+    const s = world.sampleTile(tx, ty);
+    assert.equal(s.biome, 'SAFE_START');
+    assert.equal(s.corruption, 0);
+    assert.equal(s.freezeRisk, false);
+    assert.equal(s.toxicGasRisk, false);
+    assert.equal(world.isPurified(tx, ty), true);
+  }
+});
+

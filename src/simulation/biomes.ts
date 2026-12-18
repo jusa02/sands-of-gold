@@ -35,8 +35,14 @@ export interface PurifiedZone {
 
 export class BiomeWorld {
   readonly purifiedZones: PurifiedZone[] = [];
+  readonly singleBiome: boolean;
+
+  constructor(options: { singleBiome?: boolean } = {}) {
+    this.singleBiome = options.singleBiome ?? true;
+  }
 
   isPurified(tx: number, ty: number): boolean {
+    if (this.singleBiome) return true;
     for (const z of this.purifiedZones) {
       const dx = tx - z.x;
       const dy = ty - z.y;
@@ -48,6 +54,19 @@ export class BiomeWorld {
   sampleTile(tx: number, ty: number): BiomeSample {
     const x = Math.max(0, Math.min(TILES_W - 1, tx));
     const y = Math.max(0, Math.min(TILES_H - 1, ty));
+
+    if (this.singleBiome) {
+      return {
+        biome: 'SAFE_START',
+        ambientTempC: 18,
+        ambientPressureBar: P_BASE_BAR,
+        corruption: 0,
+        freezeRisk: false,
+        toxicGasRisk: false,
+        resources: ['SAND', 'STONE', 'COAL', 'COPPER', 'STEEL'],
+      };
+    }
+
     const purified = this.isPurified(x, y);
 
     // Safe starting zone in center surface

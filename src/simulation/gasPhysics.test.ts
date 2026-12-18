@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createGasSpace, kelvinToCelsius, stepFireInGasSpace, stepGasConnection } from './gasPhysics.ts';
+import { createGasSpace, kelvinToCelsius, stepChimneyPlume2D, stepFireInGasSpace, stepGasConnection } from './gasPhysics.ts';
 
 test('1. Two sealed spaces (100°C and 20°C, equal moles) yield deltaP ≈ 0.27 bar', () => {
   const hot = createGasSpace(10, 20, 1.0);
@@ -297,3 +297,42 @@ test('11. Cooling pressure drop: sealed air-only room pressure drops back to bas
     `Pressure must return to 1.0 bar baseline (got ${room.pressureBar} bar)`
   );
 });
+
+test('12. Chimney sink: exhaust rises in upward plume and cools while far-field outdoor air stays near ambient', () => {
+  const w = 30;
+  const h = 20;
+  const ambient = 15;
+  const tempC = new Float32Array(w * h).fill(ambient);
+  const sealed = new Uint8Array(w * h);
+
+  // Ground floor at y = 18..19, chimney walls at x=14 and x=16, y=16..17
+  for (let x = 0; x < w; x++) {
+    sealed[18 * w + x] = 1;
+    sealed[19 * w + x] = 1;
+  }
+  sealed[16 * w + 14] = 1;
+  sealed[17 * w + 14] = 1;
+  sealed[16 * w + 16] = 1;
+  sealed[17 * w + 16] = 1;
+
+  for (let i = 0; i < 600; i++) {
+    // Continuous chimney exhaust at (15, 16)
+    tempC[16 * w + 15] = 220;
+    stepChimneyPlume2D(w, h, tempC, sealed, { ambientTempC: ambient });
+  }
+
+  for (let i = 0; i < tempC.length; i++) {
+    assert.ok(Number.isFinite(tempC[i]), 'Temperature must stay finite');
+  }
+
+  const nearExit = tempC[14 * w + 15];
+  const highPlume = tempC[4 * w + 15];
+  const farLeft = tempC[15 * w + 3];
+  const farRight = tempC[15 * w + 26];
+
+  assert.ok(nearExit > ambient + 8, `Plume above chimney should be warm (got ${nearExit}°C)`);
+  assert.ok(highPlume < nearExit, `Plume should cool along vertical column (${highPlume}°C < ${nearExit}°C)`);
+  assert.ok(farLeft < ambient + 2, `Far-left outdoor air should stay near ambient (got ${farLeft}°C)`);
+  assert.ok(farRight < ambient + 2, `Far-right outdoor air should stay near ambient (got ${farRight}°C)`);
+});
+

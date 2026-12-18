@@ -450,3 +450,80 @@ export function stepColumnFloorVenting(
     }
   }
 }
+
+export interface ChimneyPlumeOptions {
+  ambientTempC?: number;
+  ambientSinkRate?: number;
+  lateralMix?: number;
+  buoyancyRate?: number;
+}
+
+/**
+ * Pure 2D chimney plume & outdoor heat-sink solver matching fields.ts:
+ * - Hot exhaust rises strongly upward (buoyancy) with gradual lateral mixing
+ * - Sky-exposed outdoor air relaxes toward ambient via ambientSinkRate
+ *   so a single chimney cannot overheat the entire exterior.
+ */
+export function stepChimneyPlume2D(
+  w: number,
+  h: number,
+  tempC: Float32Array,
+  sealed: Uint8Array,
+  options: ChimneyPlumeOptions = {}
+): void {
+  const ambient = Number.isFinite(options.ambientTempC) ? options.ambientTempC! : 15;
+  const sinkRate = Math.max(0, Math.min(0.5, options.ambientSinkRate ?? 0.055));
+  const lateralMix = Math.max(0, Math.min(0.25, options.lateralMix ?? 0.02));
+  const buoyancyRate = Math.max(0, Math.min(0.65, options.buoyancyRate ?? 0.45));
+
+  const next = new Float32Array(tempC);
+
+  // 1. Upward buoyant plume advection (bottom-to-top or top-to-bottom symmetric flux)
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      if (sealed[idx]) continue;
+
+      const tCur = tempC[idx];
+      const idxBelow = (y + 1) * w + x;
+      const idxAbove = (y - 1) * w + x;
+
+      let tNew = tCur;
+      if (!sealed[idxBelow] && tempC[idxBelow] > tCur + 0.5) {
+        const rise = Math.min(buoyancyRate, (tempC[idxBelow] - tCur) * 0.024);
+        tNew += (tempC[idxBelow] - tCur) * rise;
+      }
+      if (!sealed[idxAbove] && tCur > tempC[idxAbove] + 0.5) {
+        const leave = Math.min(buoyancyRate, (tCur - tempC[idxAbove]) * 0.024);
+        tNew += (tempC[idxAbove] - tCur) * leave;
+      }
+
+      // Gradual lateral mixing (damped so plume rises rather than flooding horizontally)
+      let hSum = 0;
+      let hCount = 0;
+      if (!sealed[idx - 1]) {
+        hSum += tempC[idx - 1];
+        hCount++;
+      }
+      if (!sealed[idx + 1]) {
+        hSum += tempC[idx + 1];
+        hCount++;
+      }
+      if (hCount > 0) {
+        tNew += (hSum / hCount - tNew) * lateralMix;
+      }
+
+      // Outdoor ambient heat sink (stronger at top/side boundaries)
+      const atEdge = y <= 2 || x <= 2 || x >= w - 3;
+      const effSink = atEdge ? Math.min(0.35, sinkRate * 2.5) : sinkRate;
+      tNew += (ambient - tNew) * effSink;
+
+      next[idx] = Number.isFinite(tNew) ? Math.max(-272.15, Math.min(600, tNew)) : ambient;
+    }
+  }
+
+  for (let i = 0; i < tempC.length; i++) {
+    tempC[i] = next[i];
+  }
+}
+

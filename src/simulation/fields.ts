@@ -32,11 +32,17 @@ export class AirFields {
   stressGrid: Uint8Array;
   /** Cached air-blocking mask per 4x4 tile (1 = sealed/blocked, 0 = open) */
   sealedMask: Uint8Array;
+  /** Sky-exposed outdoor air mask (1 = open to sky above, 0 = roofed/enclosed/subterranean) */
+  outdoorMask: Uint8Array;
   /** Active latent phase-change cooling/heating power in Watts per tile */
   phaseChangePowerGrid: Float32Array;
 
   physicsMode: PhysicsMode = 'arcade';
   airCoolingDamping = DEFAULT_AIR_COOLING_DAMPING;
+  /** Ambient heat-sink relaxation rate for sky-exposed outdoor air (distinct from indoor airCoolingDamping) */
+  ambientSinkRate = 0.055;
+  /** Upward buoyant plume velocity gain for hot air */
+  plumeBuoyancyGain = 0.09;
   maxActivePressure = 0;
   leakDetected = false;
   gridSupplyW = 0;
@@ -56,6 +62,7 @@ export class AirFields {
     this.airVelY = new Float32Array(len);
     this.stressGrid = new Uint8Array(len);
     this.sealedMask = new Uint8Array(len);
+    this.outdoorMask = new Uint8Array(len);
     this.phaseChangePowerGrid = new Float32Array(len);
     this.reset();
   }
@@ -289,7 +296,21 @@ export class AirFields {
         // Sky / open outdoor boundary gently equalizes to 0 kPa & ambient temp
         if (ty < 35 && !blocked && m.type === MachineType.NONE) {
           this.pressureGrid[ti] *= 0.72;
-          this.airTempGrid[ti] += (ambient - this.airTempGrid[ti]) * (0.08 / Math.max(0.1, this.airCoolingDamping));
+          this.airTempGrid[ti] += (ambient - this.airTempGrid[ti]) * Math.min(0.35, this.ambientSinkRate * 2.2);
+        }
+      }
+    }
+
+    // 1B. Identify sky-exposed outdoor air vs roofed/enclosed indoor rooms
+    for (let tx = x0 - 1; tx <= x1 + 1; tx++) {
+      let exposed = true;
+      for (let ty = 0; ty <= y1 + 1; ty++) {
+        const ti = ty * TILES_W + tx;
+        if (this.sealedMask[ti]) {
+          exposed = false;
+          this.outdoorMask[ti] = 0;
+        } else {
+          this.outdoorMask[ti] = exposed ? 1 : 0;
         }
       }
     }
@@ -495,9 +516,15 @@ export class AirFields {
         const tAbove = !this.sealedMask[ti - TILES_W] ? this.airTempGrid[ti - TILES_W] : tCur;
         const tBelow = !this.sealedMask[ti + TILES_W] ? this.airTempGrid[ti + TILES_W] : tCur;
         if (tCur > tAbove + 0.5) {
-          vy -= Math.min(2.5, (tCur - tAbove) * 0.045);
+          vy -= Math.min(4.2, (tCur - tAbove) * this.plumeBuoyancyGain);
         } else if (tBelow > tCur + 0.5) {
           vy += Math.min(1.4, (tBelow - tCur) * 0.025);
+        }
+
+        // Upward buoyant plume in open outdoor air: bias strongly upward, damp lateral spread
+        if (this.outdoorMask[ti] && tCur > ambient + 4) {
+          vy -= Math.min(3.5, (tCur - ambient) * 0.05);
+          vx *= 0.45;
         }
 
         const m = machines[ti];
@@ -542,17 +569,18 @@ export class AirFields {
 
           let vx = this.airVelX[ti];
           let vy = this.airVelY[ti];
+          const horizDecay = this.outdoorMask[ti] && this.airTempGrid[ti] > ambient + 4 ? 0.35 : 0.65;
           if (!this.sealedMask[ti - 1] && this.airVelX[ti - 1] > 0.2) {
-            vx = Math.max(vx, this.airVelX[ti - 1] * 0.65);
+            vx = Math.max(vx, this.airVelX[ti - 1] * horizDecay);
           }
           if (!this.sealedMask[ti + 1] && this.airVelX[ti + 1] < -0.2) {
-            vx = Math.min(vx, this.airVelX[ti + 1] * 0.65);
+            vx = Math.min(vx, this.airVelX[ti + 1] * horizDecay);
           }
           if (!this.sealedMask[ti - TILES_W] && this.airVelY[ti - TILES_W] > 0.2) {
             vy = Math.max(vy, this.airVelY[ti - TILES_W] * 0.65);
           }
           if (!this.sealedMask[ti + TILES_W] && this.airVelY[ti + TILES_W] < -0.2) {
-            vy = Math.min(vy, this.airVelY[ti + TILES_W] * 0.65);
+            vy = Math.min(vy, this.airVelY[ti + TILES_W] * 0.78);
           }
           this.airVelX[ti] = Math.max(-5.5, Math.min(5.5, vx));
           this.airVelY[ti] = Math.max(-5.5, Math.min(5.5, vy));
@@ -580,14 +608,15 @@ export class AirFields {
           if (vyInU > 0.02) tAdv += (this.airTempGrid[ti - TILES_W] - tAdv) * Math.min(0.75, vyInU * 0.35);
 
           // Buoyant rise: convex-combination mixing so temperatures can never undershoot below min(tAdv, tAbove)
+          const isOutdoor = this.outdoorMask[ti] === 1;
           const tAbove = !this.sealedMask[ti - TILES_W] ? this.airTempGrid[ti - TILES_W] : tAdv;
           const tBelow = !this.sealedMask[ti + TILES_W] ? this.airTempGrid[ti + TILES_W] : tAdv;
           if (!this.sealedMask[ti + TILES_W] && tBelow > tAdv + 0.5) {
-            const riseFrac = Math.min(0.45, (tBelow - tAdv) * 0.015);
+            const riseFrac = Math.min(isOutdoor ? 0.62 : 0.45, (tBelow - tAdv) * (isOutdoor ? 0.024 : 0.015));
             tAdv += (tBelow - tAdv) * riseFrac;
           }
           if (!this.sealedMask[ti - TILES_W] && tAdv > tAbove + 0.5) {
-            const leaveFrac = Math.min(0.45, (tAdv - tAbove) * 0.015);
+            const leaveFrac = Math.min(isOutdoor ? 0.62 : 0.45, (tAdv - tAbove) * (isOutdoor ? 0.024 : 0.015));
             tAdv += (tAbove - tAdv) * leaveFrac;
           }
 
@@ -597,8 +626,10 @@ export class AirFields {
           let wallHeat = 0;
           for (const ni of [ti - 1, ti + 1, ti - TILES_W, ti + TILES_W]) {
             if (!this.sealedMask[ni]) {
-              tSum += this.airTempGrid[ni];
-              tCount++;
+              const isHoriz = ni === ti - 1 || ni === ti + 1;
+              const w = isOutdoor && isHoriz ? 0.25 : 1.0;
+              tSum += this.airTempGrid[ni] * w;
+              tCount += w;
             } else if (sub === 0) {
               const nm = machines[ni];
               let uWall = 1.5;
@@ -617,7 +648,7 @@ export class AirFields {
             }
           }
           if (tCount > 0) {
-            tAdv += (tSum / tCount - tAdv) * 0.08;
+            tAdv += (tSum / tCount - tAdv) * (isOutdoor ? 0.045 : 0.08);
           }
           tAdv += wallHeat;
 
@@ -657,8 +688,20 @@ export class AirFields {
           const speed = Math.hypot(this.airVelX[ti], this.airVelY[ti]);
 
           if (m.type !== MachineType.BLOWER && m.type !== MachineType.BURNER) {
-            const baseCool = pC < 4 && speed < 0.35 ? 0.004 : 0.0025;
-            tC += (ambient - tC) * (baseCool / Math.max(0.1, this.airCoolingDamping));
+            if (this.outdoorMask[ti]) {
+              const inShaft = this.sealedMask[ti - 1] === 1 || this.sealedMask[ti + 1] === 1;
+              const atEdge = ty < 35 || tx <= x0 + 1 || tx >= x1 - 1;
+              const sink = atEdge
+                ? Math.min(0.35, this.ambientSinkRate * 2.5)
+                : inShaft
+                  ? this.ambientSinkRate * 0.15
+                  : this.ambientSinkRate;
+              tC += (ambient - tC) * sink;
+              this.pressureGrid[ti] *= atEdge ? 0.72 : inShaft ? 0.98 : 0.92;
+            } else {
+              const baseCool = pC < 4 && speed < 0.35 ? 0.004 : 0.0025;
+              tC += (ambient - tC) * (baseCool / Math.max(0.1, this.airCoolingDamping));
+            }
           }
 
           const centerMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;
