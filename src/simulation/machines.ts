@@ -34,6 +34,7 @@ export const enum MachineType {
   INSULATION_BLOCK = 24,
   STEEL_BLOCK = 25,
   COPPER_BLOCK = 26,
+  SUPER_INSULATION_BLOCK = 27,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -337,6 +338,17 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     uValue: 5.84,
     color: '#b45309',
     accent: '#fb923c',
+  },
+  [MachineType.SUPER_INSULATION_BLOCK]: {
+    type: MachineType.SUPER_INSULATION_BLOCK,
+    name: 'Super Insulation Block',
+    shortName: 'SuperIns',
+    description: 'Aerogel thermal barrier (U=0.05 W/(m²·K)), 4x stronger than standard insulation.',
+    cost: { STONE: 4, DIRT: 4 },
+    solidToSand: true,
+    uValue: 0.05,
+    color: '#0f766e',
+    accent: '#5eead4',
   },
 };
 

@@ -37,6 +37,7 @@ const HOTBAR_TOOLS: HotbarDef[] = [
   { id: 'WATER_SOURCE', key: '=', label: 'Spring', color: '#3b82f6', machineType: MachineType.WATER_SOURCE },
   { id: 'SEAL_WALL', key: 'q', label: 'Concrete', color: '#64748b', machineType: MachineType.SEAL_WALL },
   { id: 'INSULATION_BLOCK', key: '', label: 'Insulation', color: '#ca8a04', machineType: MachineType.INSULATION_BLOCK },
+  { id: 'SUPER_INSULATION_BLOCK', key: '', label: 'Super Insul', color: '#0f766e', machineType: MachineType.SUPER_INSULATION_BLOCK },
   { id: 'STEEL_BLOCK', key: '', label: 'Steel', color: '#64748b', machineType: MachineType.STEEL_BLOCK },
   { id: 'COPPER_BLOCK', key: '', label: 'Copper', color: '#b45309', machineType: MachineType.COPPER_BLOCK },
   { id: 'BLOWER', key: 'e', label: 'Blower', color: '#fb923c', machineType: MachineType.BLOWER, directional: true },
@@ -762,6 +763,7 @@ export class GameHUD {
         const keyMap: Partial<Record<MachineType, string>> = {
           [MachineType.SEAL_WALL]: 'SEAL_WALL',
           [MachineType.INSULATION_BLOCK]: 'insulation_block',
+          [MachineType.SUPER_INSULATION_BLOCK]: 'super_insulation_block',
           [MachineType.STEEL_BLOCK]: 'steel_block',
           [MachineType.COPPER_BLOCK]: 'copper_block',
           [MachineType.BLOWER]: 'BLOWER',

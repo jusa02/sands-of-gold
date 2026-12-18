@@ -52,6 +52,16 @@ export const WALL_MATERIALS: Record<string, WallMaterialProps> = {
     heatCapacity: 450,
     attenuationFactor: 0.35,
   },
+  SUPER_INSULATION: {
+    id: 'SUPER_INSULATION',
+    density: 80,
+    specificHeat: 1100,
+    thermalConductivity: 0.015,
+    insulationFactor: 14.0,
+    uValue: 0.05,
+    heatCapacity: 320,
+    attenuationFactor: 0.12,
+  },
   STEEL: {
     id: 'STEEL',
     density: 7850,

@@ -102,4 +102,10 @@ test('5. Registry & Wiki: steel_block and copper_block can be moved to hotbar an
   assert.ok(steelWiki?.getLiveStats().some((s) => s.label === 'U-Value' && s.value.includes('5.56')));
   assert.ok(copperWiki?.getLiveStats().some((s) => s.label === 'U-Value' && s.value.includes('5.84')));
   assert.ok(copperWiki?.getLiveStats().some((s) => s.label === 'Conductivity (k)' && s.value.includes('400')));
+
+  const superInsItem = inv.slots.find((s) => s?.itemId === 'super_insulation_block');
+  assert.ok(superInsItem, 'super_insulation_block must be in default inventory');
+  const superWiki = getWikiEntryForItem(superInsItem);
+  assert.equal(superWiki?.id, 'super_insulation_block');
+  assert.ok(superWiki?.getLiveStats().some((s) => s.label === 'U-Value' && s.value.includes('0.05')));
 });

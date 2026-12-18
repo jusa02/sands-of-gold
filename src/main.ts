@@ -331,6 +331,8 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.STEEL_BLOCK;
     case 'COPPER_BLOCK':
       return MachineType.COPPER_BLOCK;
+    case 'SUPER_INSULATION_BLOCK':
+      return MachineType.SUPER_INSULATION_BLOCK;
     default:
       return MachineType.NONE;
   }

@@ -46,6 +46,7 @@ export type ToolId =
   | 'INSULATION_BLOCK'
   | 'STEEL_BLOCK'
   | 'COPPER_BLOCK'
+  | 'SUPER_INSULATION_BLOCK'
   | 'DEMOLISH';
 
 export type OverlayMode = 'NONE' | 'PRESSURE' | 'HEAT' | 'WIND';
@@ -274,6 +275,7 @@ export class GameState {
       'INSULATION_BLOCK',
       'STEEL_BLOCK',
       'COPPER_BLOCK',
+      'SUPER_INSULATION_BLOCK',
       'DEMOLISH',
     ];
     if (starter.includes(tool)) {

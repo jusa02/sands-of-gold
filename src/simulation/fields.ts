@@ -434,7 +434,9 @@ export class AirFields {
                   ? 2.15
                   : m.type === MachineType.INSULATION_BLOCK
                     ? 0.2
-                    : Math.max(0.1, matDef.conductivity * 5.5);
+                    : m.type === MachineType.SUPER_INSULATION_BLOCK
+                      ? 0.05
+                      : Math.max(0.1, matDef.conductivity * 5.5);
           const cp =
             m.type === MachineType.STEEL_BLOCK
               ? 3.925
@@ -442,7 +444,7 @@ export class AirFields {
                 ? 3.438
                 : m.type === MachineType.SEAL_WALL
                   ? 2.11
-                  : m.type === MachineType.INSULATION_BLOCK
+                  : m.type === MachineType.INSULATION_BLOCK || m.type === MachineType.SUPER_INSULATION_BLOCK
                     ? 1.0
                     : Math.max(0.25, matDef.specificHeat);
 
@@ -466,7 +468,9 @@ export class AirFields {
                       ? 2.15
                       : nm.type === MachineType.INSULATION_BLOCK
                         ? 0.2
-                    : Math.max(0.1, MATERIALS[nMat].conductivity * 5.5);
+                        : nm.type === MachineType.SUPER_INSULATION_BLOCK
+                          ? 0.05
+                          : Math.max(0.1, MATERIALS[nMat].conductivity * 5.5);
               effU = 1 / (1 / uSelf + 1 / uN);
             }
             const cond = Math.min(0.45, effU * 0.14);
@@ -600,6 +604,9 @@ export class AirFields {
               let uWall = 1.5;
               if (nm.type === MachineType.SEAL_WALL) uWall = 2.15;
               else if (nm.type === MachineType.INSULATION_BLOCK) uWall = 0.2;
+              else if (nm.type === MachineType.SUPER_INSULATION_BLOCK) uWall = 0.05;
+              else if (nm.type === MachineType.STEEL_BLOCK) uWall = 5.56;
+              else if (nm.type === MachineType.COPPER_BLOCK) uWall = 5.84;
               else {
                 const nty = (ni / TILES_W) | 0;
                 const ntx = ni % TILES_W;
@@ -623,20 +630,29 @@ export class AirFields {
         for (let tx = x0; tx <= x1; tx++) {
           const ti = ty * TILES_W + tx;
           if (!this.sealedMask[ti]) {
-            this.airTempGrid[ti] = this.airTempNext[ti];
+            const tOldK = Math.max(1, this.airTempGrid[ti] + KELVIN_OFFSET);
+            const tNewC = this.airTempNext[ti];
+            const tNewK = Math.max(1, tNewC + KELVIN_OFFSET);
+            const pOldBar = Math.max(0.05, P_BASE_BAR + this.pressureGrid[ti] / 100);
+            const pNewBar = Math.min(50.0, pOldBar * (tNewK / tOldK));
+            this.pressureGrid[ti] = Math.max(-50, Math.min(5000, (pNewBar - P_BASE_BAR) * 100));
+            this.airTempGrid[ti] = tNewC;
           }
         }
       }
     }
 
-    // 3D. Convective heat transfer to solid/liquid cells & ideal gas density/moles update
+    // 3D. Convective heat transfer to solid/liquid cells & ideal gas pressure/density/moles update
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const ti = ty * TILES_W + tx;
         let tC = this.airTempGrid[ti];
 
         if (!this.sealedMask[ti]) {
+          const tOldK = Math.max(1, tC + KELVIN_OFFSET);
           const pC = this.pressureGrid[ti];
+          const pOldBar = Math.max(0.05, P_BASE_BAR + pC / 100);
+          const molesBefore = Math.max(0.01, (pOldBar / P_BASE_BAR) * (T_BASE_K / tOldK));
           const m = machines[ti];
           const speed = Math.hypot(this.airVelX[ti], this.airVelY[ti]);
 
@@ -719,11 +735,16 @@ export class AirFields {
 
           tC = Math.max(-45, Math.min(600, tC));
           this.airTempGrid[ti] = tC;
+          const tNewK = Math.max(1, tC + KELVIN_OFFSET);
+          const boilDeltaP = this.pressureGrid[ti] - pC;
+          const pScaledBar = Math.max(0.05, P_BASE_BAR * molesBefore * (tNewK / T_BASE_K));
+          const pScaledKpa = (pScaledBar - P_BASE_BAR) * 100 + boilDeltaP;
+          this.pressureGrid[ti] = Math.max(-50, Math.min(5000, pScaledKpa));
         }
 
         const tK = Math.max(1, tC + KELVIN_OFFSET);
-        const pBar = Math.max(0.2, P_BASE_BAR + this.pressureGrid[ti] / 100);
-        this.molesGrid[ti] = Math.max(0.2, (pBar / P_BASE_BAR) * (T_BASE_K / tK));
+        const pBar = Math.max(0.05, P_BASE_BAR + this.pressureGrid[ti] / 100);
+        this.molesGrid[ti] = Math.max(0.01, (pBar / P_BASE_BAR) * (T_BASE_K / tK));
         this.densityGrid[ti] = RHO_BASE * (pBar / P_BASE_BAR) * (T_BASE_K / tK);
       }
     }

@@ -125,6 +125,36 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     },
   },
 
+  super_insulation_block: {
+    id: 'super_insulation_block',
+    name: 'Super Insulation Block',
+    icon: '🛡',
+    category: 'Blocks & Insulation',
+    summary: 'Aerogel-grade thermal barrier with 4x the thermal resistance of standard Insulation Blocks (U = 0.05 W/(m²·K)).',
+    howToUse: [
+      'Use around extreme-temperature reactors, boilers, or heated rooms where minimal heat loss is critical.',
+      'Combines in series with Concrete, Steel, Copper, and standard Insulation (R_total = sum(1 / U_i)).',
+    ],
+    interactions: [
+      'Reduces conductive heat flux by 4x compared to standard Insulation Blocks.',
+      'Seals air pressure cleanly inside high-retention chambers.',
+    ],
+    warnings: [
+      'Extremely low heat loss means internal fires or heaters will stabilize at higher equilibrium temperatures.',
+    ],
+    relatedIds: ['insulation_block', 'SEAL_WALL', 'steel_block', 'copper_block'],
+    keywords: ['super insulation', 'aerogel', 'insulation', 'u-value', 'thermal', 'r-value'],
+    getLiveStats: () => {
+      const mat = WALL_MATERIALS.SUPER_INSULATION;
+      return [
+        { label: 'U-Value', value: formatUValue(mat?.uValue) },
+        { label: 'Conductivity (k)', value: `${mat?.thermalConductivity ?? 0.015} W/(m·K)` },
+        { label: 'Insulation Factor', value: `${mat?.insulationFactor ?? 14.0} R` },
+        { label: 'Attenuation', value: `${Math.round((mat?.attenuationFactor ?? 0.12) * 100)}% / layer` },
+      ];
+    },
+  },
+
   steel_block: {
     id: 'steel_block',
     name: 'Steel Block',

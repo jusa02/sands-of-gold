@@ -267,3 +267,33 @@ test('10. 5000 kPa ceiling: sealed vessel reaches and holds 5000 kPa (50 bar) wi
   assert.equal(vessel.pressureBar, 50.0);
   assert.ok(Number.isFinite(vessel.densityKgM3));
 });
+
+test('11. Cooling pressure drop: sealed air-only room pressure drops back to baseline when heat source is disabled', () => {
+  const room = createGasSpace(10, 20, 1.0);
+  const startMoles = room.moles;
+
+  // Phase 1: Heat sealed air-only room (0 exhaust moles) -> pressure rises above ambient
+  for (let i = 0; i < 600; i++) {
+    stepFireInGasSpace(room, 120_000, 1 / 60, 0, { wallRValue: 3.5 });
+  }
+  const peakTempK = room.temperatureK;
+  const peakPressureBar = room.pressureBar;
+  assert.ok(peakTempK > 350, `Room should heat up (got ${peakTempK}K)`);
+  assert.ok(peakPressureBar > 1.2, `Overpressure should rise with temperature (got ${peakPressureBar} bar)`);
+  assert.ok(Math.abs(room.moles - startMoles) < 1e-6, 'Sealed air-only room moles should remain constant');
+
+  // Phase 2: Disable heat source (0 W) and let room cool back toward ambient
+  let prevP = peakPressureBar;
+  for (let i = 0; i < 36000; i++) {
+    stepFireInGasSpace(room, 0, 1 / 60, 0, { wallRValue: 0.25 });
+    assert.ok(Number.isFinite(room.pressureBar) && Number.isFinite(room.temperatureK));
+    assert.ok(room.pressureBar <= prevP + 1e-9, 'Pressure must drop monotonically as room cools');
+    prevP = room.pressureBar;
+  }
+
+  assert.ok(room.temperatureK < 294, `Room should cool back toward 293.15K (got ${room.temperatureK}K)`);
+  assert.ok(
+    Math.abs(room.pressureBar - 1.0) < 0.01,
+    `Pressure must return to 1.0 bar baseline (got ${room.pressureBar} bar)`
+  );
+});

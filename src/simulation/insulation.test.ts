@@ -232,3 +232,25 @@ test('8. Condensation release: cooling steam below 100C converts to liquid water
     'Latent heat released must equal condensedMass * 2,257,000 J/kg'
   );
 });
+
+
+test('9. Super insulation: uValue=0.05 transfers ~4x less heat than standard insulation (0.2) and combines in series', () => {
+  assert.equal(WALL_MATERIALS.SUPER_INSULATION.uValue, 0.05);
+  assert.equal(WALL_MATERIALS.INSULATION.uValue, 0.2);
+
+  const hotA = { temperatureK: 473.15, heatCapacityJK: 10_000 };
+  const coldA = { temperatureK: 293.15, heatCapacityJK: 10_000 };
+  const resStd = stepWallHeatTransfer(hotA, coldA, [WALL_MATERIALS.INSULATION], 1.0, 1 / 60);
+
+  const hotB = { temperatureK: 473.15, heatCapacityJK: 10_000 };
+  const coldB = { temperatureK: 293.15, heatCapacityJK: 10_000 };
+  const resSuper = stepWallHeatTransfer(hotB, coldB, [WALL_MATERIALS.SUPER_INSULATION], 1.0, 1 / 60);
+
+  const ratio = resStd.heatTransferW / resSuper.heatTransferW;
+  assert.ok(Math.abs(ratio - 4.0) < 1e-6, `Expected 4.0x heat reduction, got ${ratio}`);
+
+  // Series resistance with Concrete (2.15) + Super Insulation (0.05)
+  const uSeries = computeEffectiveUValue([WALL_MATERIALS.CONCRETE, WALL_MATERIALS.SUPER_INSULATION]);
+  const expectedSeries = 1 / (1 / 2.15 + 1 / 0.05);
+  assert.ok(Math.abs(uSeries - expectedSeries) < 1e-6);
+});
