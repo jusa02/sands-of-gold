@@ -3,7 +3,14 @@ import { RESOURCE_LABELS, ResourceKey } from './game/economy';
 import { Player } from './game/player';
 import { GameState, ToolId } from './game/state';
 import { SPAWN_X, SPAWN_Y, generateWorld } from './game/worldgen';
-import { MINIMAP_H, MINIMAP_W, SandEngine } from './simulation/engine';
+import {
+  MACHINE_CHUNKS_H,
+  MACHINE_CHUNKS_W,
+  MACHINE_CHUNK_TILES,
+  MINIMAP_H,
+  MINIMAP_W,
+  SandEngine,
+} from './simulation/engine';
 import {
   GRID_H,
   GRID_W,
@@ -13,7 +20,7 @@ import {
   TILES_H,
   TILES_W,
 } from './simulation/machines';
-import { MATERIALS, Material, isDiggable } from './simulation/materials';
+import { MATERIALS, Material, isDiggable, packColor } from './simulation/materials';
 import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
@@ -23,7 +30,7 @@ const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d', { alpha: false })!;
 const hudRoot = document.getElementById('hud-root')!;
 
-// Dynamic offscreen buffer sized to visible grid viewport
+// Dynamic offscreen buffer sized to visible grid viewport (with LOD downsampling)
 const simCanvas = document.createElement('canvas');
 let simCtx = simCanvas.getContext('2d')!;
 let simImageData: ImageData | null = null;
@@ -41,6 +48,99 @@ function ensureSimBuffer(w: number, h: number): void {
   lastBufW = w;
   lastBufH = h;
 }
+
+// Preallocated offscreen buffer for PRESSURE / HEAT tile overlays (zero per-tile fillRect/rgba strings)
+const overlayCanvas = document.createElement('canvas');
+let overlayCtx = overlayCanvas.getContext('2d')!;
+let overlayImageData: ImageData | null = null;
+let overlayPixels32: Uint32Array | null = null;
+let lastOvW = 0;
+let lastOvH = 0;
+
+function ensureOverlayBuffer(w: number, h: number): void {
+  if (w === lastOvW && h === lastOvH && overlayImageData && overlayPixels32) return;
+  overlayCanvas.width = w;
+  overlayCanvas.height = h;
+  overlayCtx = overlayCanvas.getContext('2d')!;
+  overlayImageData = overlayCtx.createImageData(w, h);
+  overlayPixels32 = new Uint32Array(overlayImageData.data.buffer);
+  lastOvW = w;
+  lastOvH = h;
+}
+
+// Cached static machine chunk canvases (32x32 tiles = 128x128 px per chunk)
+const CHUNK_PX = MACHINE_CHUNK_TILES * TILE_SIZE; // 128
+const machineChunkCanvases: (HTMLCanvasElement | null)[] = new Array(MACHINE_CHUNKS_W * MACHINE_CHUNKS_H).fill(null);
+const machineChunkHasContent = new Uint8Array(MACHINE_CHUNKS_W * MACHINE_CHUNKS_H);
+
+function rebuildMachineChunk(engineRef: SandEngine, mcx: number, mcy: number): void {
+  const idx = mcy * MACHINE_CHUNKS_W + mcx;
+  engineRef.machineChunkDirty[idx] = 0;
+
+  const tx0 = mcx * MACHINE_CHUNK_TILES;
+  const ty0 = mcy * MACHINE_CHUNK_TILES;
+  const tx1 = Math.min(TILES_W - 1, tx0 + MACHINE_CHUNK_TILES - 1);
+  const ty1 = Math.min(TILES_H - 1, ty0 + MACHINE_CHUNK_TILES - 1);
+
+  let hasAny = false;
+  for (let ty = ty0; ty <= ty1 && !hasAny; ty++) {
+    const row = ty * TILES_W;
+    for (let tx = tx0; tx <= tx1; tx++) {
+      if (engineRef.machines[row + tx].type !== MachineType.NONE) {
+        hasAny = true;
+        break;
+      }
+    }
+  }
+
+  if (!hasAny) {
+    machineChunkHasContent[idx] = 0;
+    return;
+  }
+
+  machineChunkHasContent[idx] = 1;
+  let c = machineChunkCanvases[idx];
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = CHUNK_PX;
+    c.height = CHUNK_PX;
+    machineChunkCanvases[idx] = c;
+  }
+  const cctx = c.getContext('2d')!;
+  cctx.clearRect(0, 0, CHUNK_PX, CHUNK_PX);
+
+  for (let ty = ty0; ty <= ty1; ty++) {
+    const py = (ty - ty0) * TILE_SIZE;
+    const row = ty * TILES_W;
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const m = engineRef.machines[row + tx];
+      if (m.type === MachineType.NONE) continue;
+      const px = (tx - tx0) * TILE_SIZE;
+      const def = MACHINE_DEFS[m.type];
+      if (m.type === MachineType.PIPE) {
+        cctx.strokeStyle = def.accent;
+        cctx.lineWidth = 1;
+        cctx.strokeRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+      } else {
+        cctx.fillStyle = def.color;
+        cctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        cctx.fillStyle = def.accent;
+        cctx.fillRect(px, py, TILE_SIZE, 1);
+      }
+    }
+  }
+}
+
+// Toggleable performance debug stats (F3)
+let showPerfHud = false;
+let perfFps = 60;
+let perfFrameMs = 0;
+let perfSimMs = 0;
+let perfRenderMs = 0;
+let perfVisibleChunks = 0;
+let perfDrawCalls = 0;
+let perfFramesCount = 0;
+let perfLastFpsTime = performance.now();
 
 const engine = new SandEngine();
 const state = new GameState();
@@ -73,6 +173,7 @@ const hud = new GameHUD(hudRoot, state, engine, sfx, {
   onNewGame: (seed) => {
     state.resetForNewGame(seed);
     generateWorld(engine, seed);
+    engine.markAllMachineChunksDirty();
     player.reset(engine);
     cameraPeeking = false;
     state.camera.x = player.x + player.w / 2;
@@ -85,6 +186,7 @@ const hud = new GameHUD(hudRoot, state, engine, sfx, {
     if (!state.loadFromLocalStorage(engine, 1)) {
       generateWorld(engine, state.seed);
     }
+    engine.markAllMachineChunksDirty();
     player.reset(engine);
     cameraPeeking = false;
     sfx.setVolume(state.settings.volume, state.settings.muted);
@@ -96,6 +198,7 @@ const hud = new GameHUD(hudRoot, state, engine, sfx, {
   },
   onLoadSlot: (slot) => {
     if (state.loadFromLocalStorage(engine, slot)) {
+      engine.markAllMachineChunksDirty();
       player.reset(engine);
       cameraPeeking = false;
       sfx.setVolume(state.settings.volume, state.settings.muted);
@@ -566,6 +669,11 @@ window.addEventListener('keydown', (e) => {
     hud.syncTopBar();
     return;
   }
+  if (e.key === 'F3') {
+    e.preventDefault();
+    showPerfHud = !showPerfHud;
+    return;
+  }
   if (lower === 'h' || e.key === 'F1') {
     e.preventDefault();
     const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
@@ -631,16 +739,24 @@ function getVisibleBounds() {
 }
 
 function renderScene(): void {
+  const rStart = performance.now();
+  let drawCalls = 0;
+  let visibleChunks = 0;
+
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const z = state.camera.zoom;
 
   ctx.fillStyle = '#080b11';
   ctx.fillRect(0, 0, vw, vh);
+  drawCalls++;
 
   const { vx0, vy0, vwGrid, vhGrid } = getVisibleBounds();
-  ensureSimBuffer(vwGrid, vhGrid);
-  engine.renderViewport(vx0, vy0, vwGrid, vhGrid, simPixels32!);
+  const lodStep = z < 0.7 ? 3 : z < 1.2 ? 2 : 1;
+  const bufW = Math.max(1, Math.ceil(vwGrid / lodStep));
+  const bufH = Math.max(1, Math.ceil(vhGrid / lodStep));
+  ensureSimBuffer(bufW, bufH);
+  engine.renderViewport(vx0, vy0, bufW, bufH, simPixels32!, lodStep);
   simCtx.putImageData(simImageData!, 0, 0);
 
   const offsetX = vw / 2 - state.camera.x * z;
@@ -648,193 +764,243 @@ function renderScene(): void {
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(simCanvas, offsetX + vx0 * z, offsetY + vy0 * z, vwGrid * z, vhGrid * z);
+  ctx.drawImage(simCanvas, offsetX + vx0 * z, offsetY + vy0 * z, bufW * lodStep * z, bufH * lodStep * z);
+  drawCalls++;
 
   // World border
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
   ctx.lineWidth = 1;
   ctx.strokeRect(offsetX, offsetY, GRID_W * z, GRID_H * z);
+  drawCalls++;
 
-  // Render visible machine tiles
   const txMin = Math.max(0, Math.floor(vx0 / TILE_SIZE));
   const txMax = Math.min(TILES_W - 1, Math.ceil((vx0 + vwGrid) / TILE_SIZE));
   const tyMin = Math.max(0, Math.floor(vy0 / TILE_SIZE));
   const tyMax = Math.min(TILES_H - 1, Math.ceil((vy0 + vhGrid) / TILE_SIZE));
 
-  for (let ty = tyMin; ty <= tyMax; ty++) {
-    for (let tx = txMin; tx <= txMax; tx++) {
-      const m = engine.machines[ty * TILES_W + tx];
-      if (m.type === MachineType.NONE) continue;
+  // 1. Cached static machine chunks (32x32 tiles = 128x128 px per chunk)
+  const mcxMin = Math.max(0, (txMin / MACHINE_CHUNK_TILES) | 0);
+  const mcxMax = Math.min(MACHINE_CHUNKS_W - 1, (txMax / MACHINE_CHUNK_TILES) | 0);
+  const mcyMin = Math.max(0, (tyMin / MACHINE_CHUNK_TILES) | 0);
+  const mcyMax = Math.min(MACHINE_CHUNKS_H - 1, (tyMax / MACHINE_CHUNK_TILES) | 0);
 
-      const def = MACHINE_DEFS[m.type];
-      let shakeX = 0;
-      let shakeY = 0;
-      if (m.type === MachineType.SHAKER && engine.tick - m.activeTick < 6 && !m.clogged) {
-        shakeX = Math.sin(engine.tick * 1.9 + tx) * 0.35 * z;
-        shakeY = Math.cos(engine.tick * 2.3 + ty) * 0.2 * z;
+  for (let mcy = mcyMin; mcy <= mcyMax; mcy++) {
+    for (let mcx = mcxMin; mcx <= mcxMax; mcx++) {
+      const cIdx = mcy * MACHINE_CHUNKS_W + mcx;
+      visibleChunks++;
+      if (engine.machineChunkDirty[cIdx]) {
+        rebuildMachineChunk(engine, mcx, mcy);
       }
+      if (!machineChunkHasContent[cIdx]) continue;
+      const chunkCanvas = machineChunkCanvases[cIdx];
+      if (!chunkCanvas) continue;
+      ctx.drawImage(
+        chunkCanvas,
+        offsetX + mcx * CHUNK_PX * z,
+        offsetY + mcy * CHUNK_PX * z,
+        CHUNK_PX * z,
+        CHUNK_PX * z
+      );
+      drawCalls++;
+    }
+  }
 
-      const sx = offsetX + tx * TILE_SIZE * z + shakeX;
-      const sy = offsetY + ty * TILE_SIZE * z + shakeY;
-      const size = TILE_SIZE * z;
+  // 2. Dynamic machine details (LOD: only when zoomed in >= 1.8)
+  if (z >= 1.8) {
+    const size = TILE_SIZE * z;
+    for (let ty = tyMin; ty <= tyMax; ty++) {
+      for (let tx = txMin; tx <= txMax; tx++) {
+        const m = engine.machines[ty * TILES_W + tx];
+        if (m.type === MachineType.NONE) continue;
 
-      if (m.type === MachineType.PIPE) {
-        ctx.strokeStyle = def.accent;
-        ctx.lineWidth = Math.max(1, z * 0.4);
-        ctx.strokeRect(sx + z * 0.8, sy + z * 0.8, size - z * 1.6, size - z * 1.6);
-        continue;
-      }
-
-      ctx.fillStyle = def.color;
-      ctx.fillRect(sx, sy, size, size);
-
-      ctx.strokeStyle = def.accent;
-      ctx.lineWidth = Math.max(1, z * 0.3);
-      ctx.strokeRect(sx + 0.5, sy + 0.5, size - 1, size - 1);
-
-      if (m.type === MachineType.CONVEYOR) {
-        const phase = ((engine.tick >> 2) % 3) * m.dir * (z * 0.45);
-        ctx.fillStyle = '#e0f2fe';
-        ctx.beginPath();
-        const cx = sx + size / 2 + phase * 0.4;
-        const cy = sy + size / 2;
-        ctx.moveTo(cx + m.dir * z * 0.9, cy);
-        ctx.lineTo(cx - m.dir * z * 0.6, cy - z * 0.7);
-        ctx.lineTo(cx - m.dir * z * 0.6, cy + z * 0.7);
-        ctx.closePath();
-        ctx.fill();
-      } else if (m.type === MachineType.SHAKER) {
-        ctx.strokeStyle = m.clogged ? '#ef4444' : '#fde047';
-        ctx.lineWidth = Math.max(1, z * 0.35);
-        ctx.beginPath();
-        if (m.dir === 1) {
-          ctx.moveTo(sx + z * 0.4, sy + z * 0.6);
-          ctx.lineTo(sx + size - z * 0.4, sy + size - z * 0.6);
-        } else {
-          ctx.moveTo(sx + size - z * 0.4, sy + z * 0.6);
-          ctx.lineTo(sx + z * 0.4, sy + size - z * 0.6);
+        let shakeX = 0;
+        let shakeY = 0;
+        if (m.type === MachineType.SHAKER && engine.tick - m.activeTick < 6 && !m.clogged) {
+          shakeX = Math.sin(engine.tick * 1.9 + tx) * 0.35 * z;
+          shakeY = Math.cos(engine.tick * 2.3 + ty) * 0.2 * z;
         }
-        ctx.stroke();
+        const sx = offsetX + tx * TILE_SIZE * z + shakeX;
+        const sy = offsetY + ty * TILE_SIZE * z + shakeY;
 
-        if (m.clogged) {
-          ctx.strokeStyle = '#ef4444';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(sx - 1, sy - 1, size + 2, size + 2);
+        if (m.type === MachineType.CONVEYOR) {
+          const phase = ((engine.tick >> 2) % 3) * m.dir * (z * 0.45);
+          ctx.fillStyle = '#e0f2fe';
+          ctx.beginPath();
+          const cx = sx + size / 2 + phase * 0.4;
+          const cy = sy + size / 2;
+          ctx.moveTo(cx + m.dir * z * 0.9, cy);
+          ctx.lineTo(cx - m.dir * z * 0.6, cy - z * 0.7);
+          ctx.lineTo(cx - m.dir * z * 0.6, cy + z * 0.7);
+          ctx.closePath();
+          ctx.fill();
+          drawCalls++;
+        } else if (m.type === MachineType.SHAKER) {
+          ctx.strokeStyle = m.clogged ? '#ef4444' : '#fde047';
+          ctx.lineWidth = Math.max(1, z * 0.35);
+          ctx.beginPath();
+          if (m.dir === 1) {
+            ctx.moveTo(sx + z * 0.4, sy + z * 0.6);
+            ctx.lineTo(sx + size - z * 0.4, sy + size - z * 0.6);
+          } else {
+            ctx.moveTo(sx + size - z * 0.4, sy + z * 0.6);
+            ctx.lineTo(sx + z * 0.4, sy + size - z * 0.6);
+          }
+          ctx.stroke();
+          drawCalls++;
+          if (m.clogged) {
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(sx - 1, sy - 1, size + 2, size + 2);
+            drawCalls++;
+          }
+        } else if (m.type === MachineType.COLLECTOR) {
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(sx + z * 0.7, sy + z * 0.4, size - z * 1.4, z * 0.8);
+          drawCalls++;
+          if (!m.grounded) {
+            const pulse = 0.5 + 0.5 * Math.sin(engine.tick * 0.25);
+            ctx.strokeStyle = `rgba(248, 113, 113, ${0.4 + pulse * 0.6})`;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(sx - 1, sy - 1, size + 2, size + 2);
+            drawCalls++;
+          }
+        } else if (m.type === MachineType.LAUNCHER) {
+          ctx.fillStyle = '#fdba74';
+          ctx.beginPath();
+          ctx.moveTo(sx + size / 2 + m.dir * z * 1.1, sy + z * 0.5);
+          ctx.lineTo(sx + size / 2 - m.dir * z * 0.5, sy + size - z * 0.6);
+          ctx.lineTo(sx + size / 2 + m.dir * z * 0.4, sy + size - z * 0.6);
+          ctx.closePath();
+          ctx.fill();
+          drawCalls++;
+        } else if (m.type === MachineType.FILTER) {
+          const fColor = MATERIALS[m.filterMaterial].color;
+          ctx.fillStyle = `rgb(${fColor[0]},${fColor[1]},${fColor[2]})`;
+          ctx.fillRect(sx + z * 1.1, sy + z * 1.1, size - z * 2.2, size - z * 2.2);
+          drawCalls++;
+        } else if (m.type === MachineType.BLOWER) {
+          ctx.fillStyle = (engine.tick & 4) === 0 ? '#fdba74' : '#fb923c';
+          ctx.beginPath();
+          const cx = sx + size / 2;
+          const cy = sy + size / 2;
+          ctx.moveTo(cx + m.dir * z * 1.1, cy);
+          ctx.lineTo(cx - m.dir * z * 0.7, cy - z * 0.8);
+          ctx.lineTo(cx - m.dir * z * 0.7, cy + z * 0.8);
+          ctx.closePath();
+          ctx.fill();
+          drawCalls++;
+        } else if (m.type === MachineType.AIRLOCK) {
+          ctx.fillStyle = m.airlockClosed ? '#3b82f6' : 'rgba(59, 130, 246, 0.2)';
+          ctx.fillRect(sx + z * 0.6, sy + z * 0.6, size - z * 1.2, size - z * 1.2);
+          drawCalls++;
+        } else if (m.type === MachineType.VALVE || m.type === MachineType.NOZZLE) {
+          ctx.fillStyle = m.type === MachineType.VALVE ? '#2dd4bf' : '#facc15';
+          ctx.fillRect(sx + (m.dir === 1 ? size - z * 1.2 : z * 0.3), sy + z * 1.0, z * 0.9, size - z * 2.0);
+          drawCalls++;
         }
-      } else if (m.type === MachineType.COLLECTOR) {
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(sx + z * 0.7, sy + z * 0.4, size - z * 1.4, z * 0.8);
-        if (!m.grounded) {
-          const pulse = 0.5 + 0.5 * Math.sin(engine.tick * 0.25);
-          ctx.strokeStyle = `rgba(248, 113, 113, ${0.4 + pulse * 0.6})`;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(sx - 1, sy - 1, size + 2, size + 2);
-        }
-      } else if (m.type === MachineType.LAUNCHER) {
-        ctx.fillStyle = '#fdba74';
-        ctx.beginPath();
-        ctx.moveTo(sx + size / 2 + m.dir * z * 1.1, sy + z * 0.5);
-        ctx.lineTo(sx + size / 2 - m.dir * z * 0.5, sy + size - z * 0.6);
-        ctx.lineTo(sx + size / 2 + m.dir * z * 0.4, sy + size - z * 0.6);
-        ctx.closePath();
-        ctx.fill();
-      } else if (m.type === MachineType.FILTER) {
-        const fColor = MATERIALS[m.filterMaterial].color;
-        ctx.fillStyle = `rgb(${fColor[0]},${fColor[1]},${fColor[2]})`;
-        ctx.fillRect(sx + z * 1.1, sy + z * 1.1, size - z * 2.2, size - z * 2.2);
-      } else if (m.type === MachineType.BLOWER) {
-        ctx.fillStyle = (engine.tick & 4) === 0 ? '#fdba74' : '#fb923c';
-        ctx.beginPath();
-        const cx = sx + size / 2;
-        const cy = sy + size / 2;
-        ctx.moveTo(cx + m.dir * z * 1.1, cy);
-        ctx.lineTo(cx - m.dir * z * 0.7, cy - z * 0.8);
-        ctx.lineTo(cx - m.dir * z * 0.7, cy + z * 0.8);
-        ctx.closePath();
-        ctx.fill();
-      } else if (m.type === MachineType.AIRLOCK) {
-        ctx.fillStyle = m.airlockClosed ? '#3b82f6' : 'rgba(59, 130, 246, 0.2)';
-        ctx.fillRect(sx + z * 0.6, sy + z * 0.6, size - z * 1.2, size - z * 1.2);
-      } else if (m.type === MachineType.VALVE || m.type === MachineType.NOZZLE) {
-        ctx.fillStyle = m.type === MachineType.VALVE ? '#2dd4bf' : '#facc15';
-        ctx.fillRect(sx + (m.dir === 1 ? size - z * 1.2 : z * 0.3), sy + z * 1.0, z * 0.9, size - z * 2.0);
-      }
 
-      if (engine.air.stressGrid[ty * TILES_W + tx] > 60) {
-        ctx.strokeStyle = (engine.tick & 4) === 0 ? '#ef4444' : '#facc15';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(sx, sy, size, size);
+        if (engine.air.stressGrid[ty * TILES_W + tx] > 60) {
+          ctx.strokeStyle = (engine.tick & 4) === 0 ? '#ef4444' : '#facc15';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(sx, sy, size, size);
+          drawCalls++;
+        }
       }
     }
   }
 
-  // Pressure + Airflow / Heat / Wind Overlays
-  if (state.overlayMode === 'PRESSURE') {
-    for (let ty = tyMin; ty <= tyMax; ty++) {
-      for (let tx = txMin; tx <= txMax; tx++) {
-        const ti = ty * TILES_W + tx;
-        const p = engine.air.pressureGrid[ti];
-        const sx = offsetX + tx * TILE_SIZE * z;
-        const sy = offsetY + ty * TILE_SIZE * z;
-        const size = TILE_SIZE * z;
-        if (Math.abs(p) >= 2) {
-          if (p > 0) {
-            const a = Math.min(0.6, 0.1 + p / 220);
-            ctx.fillStyle = p > 120 ? `rgba(239, 68, 68, ${a.toFixed(2)})` : `rgba(251, 146, 60, ${a.toFixed(2)})`;
-          } else {
-            const a = Math.min(0.55, 0.1 + Math.abs(p) / 80);
-            ctx.fillStyle = `rgba(56, 189, 248, ${a.toFixed(2)})`;
+  // 3. Batched Uint32Array Pressure / Heat Overlays (zero per-tile fillRect/rgba strings)
+  if (state.overlayMode === 'PRESSURE' || state.overlayMode === 'HEAT') {
+    const ow = Math.max(1, txMax - txMin + 1);
+    const oh = Math.max(1, tyMax - tyMin + 1);
+    ensureOverlayBuffer(ow, oh);
+    const ov = overlayPixels32!;
+    ov.fill(0);
+
+    if (state.overlayMode === 'PRESSURE') {
+      for (let ty = tyMin; ty <= tyMax; ty++) {
+        const outRow = (ty - tyMin) * ow;
+        const tileRow = ty * TILES_W;
+        for (let tx = txMin; tx <= txMax; tx++) {
+          const p = engine.air.pressureGrid[tileRow + tx];
+          if (p >= 2) {
+            const a = Math.min(155, Math.round((0.1 + p / 220) * 255));
+            ov[outRow + (tx - txMin)] = p > 120 ? packColor(239, 68, 68, a) : packColor(251, 146, 60, a);
+          } else if (p <= -2) {
+            const a = Math.min(140, Math.round((0.1 + Math.abs(p) / 80) * 255));
+            ov[outRow + (tx - txMin)] = packColor(56, 189, 248, a);
           }
-          ctx.fillRect(sx, sy, size, size);
         }
-        const vx = engine.air.airVelX[ti];
-        const vy = engine.air.airVelY[ti];
-        const spd = Math.hypot(vx, vy);
-        if (spd > 0.25 && ((tx + ty) & 1) === 0) {
-          const cx = sx + size / 2;
-          const cy = sy + size / 2;
-          ctx.strokeStyle = 'rgba(248, 250, 252, 0.8)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          ctx.lineTo(cx + vx * z * 1.4, cy + vy * z * 1.4);
-          ctx.stroke();
+      }
+    } else {
+      for (let ty = tyMin; ty <= tyMax; ty++) {
+        const outRow = (ty - tyMin) * ow;
+        const tileRow = ty * TILES_W;
+        for (let tx = txMin; tx <= txMax; tx++) {
+          const t = engine.air.airTempGrid[tileRow + tx];
+          if (t <= 10) {
+            const a = Math.min(120, Math.round(((12 - t) / 40) * 255));
+            ov[outRow + (tx - txMin)] = packColor(56, 189, 248, a);
+          } else if (t >= 28 && t < 120) {
+            const a = Math.min(120, Math.round(((t - 25) / 200) * 255));
+            ov[outRow + (tx - txMin)] = packColor(251, 146, 60, a);
+          } else if (t >= 120) {
+            const a = Math.min(165, Math.round((0.25 + (t - 120) / 400) * 255));
+            ov[outRow + (tx - txMin)] = packColor(239, 68, 68, a);
+          }
         }
       }
     }
-  } else if (state.overlayMode === 'HEAT') {
-    for (let ty = tyMin; ty <= tyMax; ty++) {
-      for (let tx = txMin; tx <= txMax; tx++) {
-        const t = engine.air.airTempGrid[ty * TILES_W + tx];
-        if (t > 10 && t < 28) continue;
-        const sx = offsetX + tx * TILE_SIZE * z;
-        const sy = offsetY + ty * TILE_SIZE * z;
-        const size = TILE_SIZE * z;
-        if (t <= 10) {
-          ctx.fillStyle = `rgba(56, 189, 248, ${Math.min(0.45, (12 - t) / 40).toFixed(2)})`;
-        } else if (t < 120) {
-          ctx.fillStyle = `rgba(251, 146, 60, ${Math.min(0.45, (t - 25) / 200).toFixed(2)})`;
-        } else {
-          ctx.fillStyle = `rgba(239, 68, 68, ${Math.min(0.65, 0.25 + (t - 120) / 400).toFixed(2)})`;
+
+    overlayCtx.putImageData(overlayImageData!, 0, 0);
+    ctx.drawImage(
+      overlayCanvas,
+      offsetX + txMin * TILE_SIZE * z,
+      offsetY + tyMin * TILE_SIZE * z,
+      ow * TILE_SIZE * z,
+      oh * TILE_SIZE * z
+    );
+    drawCalls++;
+
+    // Airflow velocity arrows (LOD: only when zoomed in >= 1.8)
+    if (state.overlayMode === 'PRESSURE' && z >= 1.8) {
+      const size = TILE_SIZE * z;
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.8)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let ty = tyMin; ty <= tyMax; ty++) {
+        for (let tx = txMin; tx <= txMax; tx++) {
+          if (((tx + ty) & 1) !== 0) continue;
+          const ti = ty * TILES_W + tx;
+          const vx = engine.air.airVelX[ti];
+          const vy = engine.air.airVelY[ti];
+          if (vx * vx + vy * vy > 0.0625) {
+            const cx = offsetX + tx * TILE_SIZE * z + size / 2;
+            const cy = offsetY + ty * TILE_SIZE * z + size / 2;
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + vx * z * 1.4, cy + vy * z * 1.4);
+          }
         }
-        ctx.fillRect(sx, sy, size, size);
       }
+      ctx.stroke();
+      drawCalls++;
     }
   } else if (state.overlayMode === 'WIND') {
     ctx.strokeStyle = 'rgba(167, 243, 208, 0.55)';
     ctx.lineWidth = 1.2;
     const wx = state.climate.wind;
-    for (let gy = Math.max(8, vx0 * 0 + vy0); gy < vy0 + vhGrid; gy += 16) {
-      if (gy > 260) continue;
-      for (let gx = vx0; gx < vx0 + vwGrid; gx += 20) {
+    const wStep = z < 1.5 ? 48 : 20;
+    ctx.beginPath();
+    for (let gy = Math.max(8, vy0); gy < Math.min(260, vy0 + vhGrid); gy += wStep) {
+      for (let gx = vx0; gx < vx0 + vwGrid; gx += wStep) {
         const cx = offsetX + gx * z;
         const cy = offsetY + gy * z;
-        ctx.beginPath();
         ctx.moveTo(cx, cy);
         ctx.lineTo(cx + wx * z * 10, cy);
-        ctx.stroke();
       }
     }
+    ctx.stroke();
+    drawCalls++;
   }
 
   // Render active laser / air-cannon beams
@@ -946,6 +1112,33 @@ function renderScene(): void {
     ctx.fillText(text, 24, 78);
     ctx.restore();
   }
+  perfRenderMs = performance.now() - rStart;
+  perfVisibleChunks = visibleChunks;
+  perfDrawCalls = drawCalls;
+
+  if (showPerfHud) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(14, vh - 118, 255, 48);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(14, vh - 118, 255, 48);
+    ctx.font = '11px monospace';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      `FPS:${perfFps}  Frame:${perfFrameMs.toFixed(1)}ms  Sim:${perfSimMs.toFixed(1)}ms  Ren:${perfRenderMs.toFixed(1)}ms`,
+      22,
+      vh - 98
+    );
+    ctx.fillStyle = '#93c5fd';
+    ctx.fillText(
+      `Zoom:${z.toFixed(2)}  LOD:${lodStep}x  Chunks:${perfVisibleChunks}  Draws:${perfDrawCalls}`,
+      22,
+      vh - 80
+    );
+    ctx.restore();
+  }
 }
 
 // Fixed-timestep loop (60 ticks/sec)
@@ -1000,9 +1193,11 @@ function stepEnemiesAndDefenses(vx0: number, vy0: number, vwGrid: number, vhGrid
 }
 
 function frame(now: number): void {
+  const fStart = performance.now();
   const delta = Math.min(100, now - lastTime);
   lastTime = now;
 
+  const sStart = performance.now();
   if (state.started && !state.paused) {
     const input = {
       left: !hud.isModalOpen() && (keys.has('a') || keys.has('arrowleft')),
@@ -1017,7 +1212,11 @@ function frame(now: number): void {
 
     accumulator += delta * state.settings.simSpeed;
     let substeps = 0;
-    const { vx0, vy0, vwGrid, vhGrid } = getVisibleBounds();
+    // Fixed, zoom-independent simulation window around the player
+    const simX0 = Math.max(0, Math.floor(player.x - 280));
+    const simY0 = Math.max(0, Math.floor(player.y - 190));
+    const simX1 = Math.min(GRID_W, simX0 + 560);
+    const simY1 = Math.min(GRID_H, simY0 + 380);
 
     while (accumulator >= FIXED_DT && substeps < 6) {
       state.climate.step();
@@ -1026,8 +1225,8 @@ function frame(now: number): void {
         const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
         flamethrower.fireStream(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 3, 210);
       }
-      engine.step(vx0, vy0, vx0 + vwGrid, vy0 + vhGrid, state.climate);
-      stepEnemiesAndDefenses(vx0, vy0, vwGrid, vhGrid);
+      engine.step(simX0, simY0, simX1, simY1, state.climate);
+      stepEnemiesAndDefenses(simX0, simY0, simX1 - simX0, simY1 - simY0);
       state.stepFloatingTexts();
       accumulator -= FIXED_DT;
       substeps++;
@@ -1051,12 +1250,21 @@ function frame(now: number): void {
       }
     }
   }
+  perfSimMs = performance.now() - sStart;
 
   const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
   hud.updateInspector(gx, gy);
   hud.syncTopBar();
 
   renderScene();
+
+  perfFrameMs = performance.now() - fStart;
+  perfFramesCount++;
+  if (now - perfLastFpsTime >= 500) {
+    perfFps = Math.round((perfFramesCount * 1000) / (now - perfLastFpsTime));
+    perfFramesCount = 0;
+    perfLastFpsTime = now;
+  }
   requestAnimationFrame(frame);
 }
 

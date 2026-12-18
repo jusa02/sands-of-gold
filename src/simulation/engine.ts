@@ -13,6 +13,7 @@ import {
   isMachineSolid,
 } from './machines';
 import {
+  COLOR_LUT,
   MATERIALS,
   Material,
   MaterialState,
@@ -25,6 +26,9 @@ import {
 export const CHUNK_SIZE = 32;
 export const CHUNKS_W = GRID_W / CHUNK_SIZE; // 75
 export const CHUNKS_H = GRID_H / CHUNK_SIZE; // 42
+export const MACHINE_CHUNK_TILES = 32;
+export const MACHINE_CHUNKS_W = Math.ceil(TILES_W / MACHINE_CHUNK_TILES); // 19
+export const MACHINE_CHUNKS_H = Math.ceil(TILES_H / MACHINE_CHUNK_TILES); // 15
 
 export const MINIMAP_W = 200;
 export const MINIMAP_H = 112;
@@ -95,8 +99,22 @@ export class SandEngine {
     this.chunkActive = new Uint8Array(numChunks);
     this.chunkNext = new Uint8Array(numChunks);
     this.chunkMachineCount = new Uint16Array(numChunks);
+    this.machineChunkDirty = new Uint8Array(MACHINE_CHUNKS_W * MACHINE_CHUNKS_H);
+    this.machineChunkDirty.fill(1);
 
     this.minimapPixels = new Uint32Array(MINIMAP_W * MINIMAP_H);
+  }
+
+  readonly machineChunkDirty: Uint8Array;
+
+  markMachineChunkDirty(tx: number, ty: number): void {
+    const mcx = Math.max(0, Math.min(MACHINE_CHUNKS_W - 1, (tx / MACHINE_CHUNK_TILES) | 0));
+    const mcy = Math.max(0, Math.min(MACHINE_CHUNKS_H - 1, (ty / MACHINE_CHUNK_TILES) | 0));
+    this.machineChunkDirty[mcy * MACHINE_CHUNKS_W + mcx] = 1;
+  }
+
+  markAllMachineChunksDirty(): void {
+    this.machineChunkDirty.fill(1);
   }
 
   setSeed(seed: number): void {
@@ -219,6 +237,7 @@ export class SandEngine {
       }
     }
     this.wakeChunkAtPixel(x0, y0);
+    this.markMachineChunkDirty(tx, ty);
     return true;
   }
 
@@ -236,6 +255,7 @@ export class SandEngine {
       this.chunkMachineCount[cy * CHUNKS_W + cx]--;
     }
     this.wakeChunkAtPixel(x0, y0);
+    this.markMachineChunkDirty(tx, ty);
     return info;
   }
 
@@ -1213,36 +1233,54 @@ export class SandEngine {
     }
   }
 
-  /** Render only the visible viewport [vx0..vx0+vw) x [vy0..vy0+vh) into outPixels */
-  renderViewport(vx0: number, vy0: number, vw: number, vh: number, outPixels: Uint32Array): void {
+  /** Render only the visible viewport [vx0..vx0+vw) x [vy0..vy0+vh) into outPixels at stride lodStep */
+  renderViewport(
+    vx0: number,
+    vy0: number,
+    outW: number,
+    outH: number,
+    outPixels: Uint32Array,
+    lodStep = 1
+  ): void {
     const t = this.tick;
     const bg = packColor(10, 14, 20, 255);
+    const step = lodStep < 1 ? 1 : lodStep | 0;
 
-    for (let y = 0; y < vh; y++) {
-      const gy = vy0 + y;
-      const rowOut = y * vw;
+    for (let y = 0; y < outH; y++) {
+      const gy = vy0 + y * step;
+      const rowOut = y * outW;
       if (gy < 0 || gy >= GRID_H) {
-        outPixels.fill(bg, rowOut, rowOut + vw);
+        outPixels.fill(bg, rowOut, rowOut + outW);
         continue;
       }
       const rowGrid = gy * GRID_W;
-      for (let x = 0; x < vw; x++) {
-        const gx = vx0 + x;
+      for (let x = 0; x < outW; x++) {
+        const gx = vx0 + x * step;
         if (gx < 0 || gx >= GRID_W) {
           outPixels[rowOut + x] = bg;
         } else {
           const gi = rowGrid + gx;
-          outPixels[rowOut + x] = pixelColorFor(this.cells[gi] as Material, this.noise[gi], t);
+          const mat = this.cells[gi] as Material;
+          if (
+            mat === Material.FIRE ||
+            mat === Material.BURNING_COAL ||
+            mat === Material.WATER ||
+            mat === Material.GOLD
+          ) {
+            outPixels[rowOut + x] = pixelColorFor(mat, this.noise[gi], t);
+          } else {
+            outPixels[rowOut + x] = COLOR_LUT[(mat << 5) | (this.noise[gi] & 0x1f)];
+          }
         }
       }
     }
 
     // Airborne projectiles within viewport
     for (const p of this.projectiles) {
-      const gx = Math.floor(p.x) - vx0;
-      const gy = Math.floor(p.y) - vy0;
-      if (gx >= 0 && gx < vw && gy >= 0 && gy < vh) {
-        outPixels[gy * vw + gx] = pixelColorFor(p.mat, p.noise, t);
+      const px = Math.floor((p.x - vx0) / step);
+      const py = Math.floor((p.y - vy0) / step);
+      if (px >= 0 && px < outW && py >= 0 && py < outH) {
+        outPixels[py * outW + px] = pixelColorFor(p.mat, p.noise, t);
       }
     }
   }

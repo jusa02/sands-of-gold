@@ -342,6 +342,24 @@ export function pixelColorFor(mat: Material, noiseByte: number, tick = 0): numbe
   return packColor(r, g, b, 255);
 }
 
+/**
+ * Precomputed [Material (0..18) * 32 + (noise & 0x1f)] ABGR color LUT
+ * for zero-allocation, branch-free static material rendering.
+ */
+export const COLOR_LUT = new Uint32Array(20 * 32);
+for (let m = 0; m <= 18; m++) {
+  const def = MATERIALS[m as Material];
+  if (!def) continue;
+  for (let n = 0; n < 32; n++) {
+    const signedNoise = (n - 16) / 16;
+    const delta = Math.round(signedNoise * def.noise);
+    const r = Math.max(0, Math.min(255, def.color[0] + delta));
+    const g = Math.max(0, Math.min(255, def.color[1] + delta));
+    const b = Math.max(0, Math.min(255, def.color[2] + delta));
+    COLOR_LUT[(m << 5) | n] = packColor(r, g, b, 255);
+  }
+}
+
 export function isDiggable(mat: Material): boolean {
   return (
     mat === Material.DIRT ||

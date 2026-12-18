@@ -308,39 +308,58 @@ export class AirFields {
           const pCenter = this.pressureGrid[ti];
           const m = machines[ti];
 
+          const iR = ti + 1;
+          const iL = ti - 1;
+          const iD = ti + TILES_W;
+          const iU = ti - TILES_W;
+
+          const pR = this.sealedMask[iR] ? 0 : this.pressureGrid[iR];
+          const pL = this.sealedMask[iL] ? 0 : this.pressureGrid[iL];
+          const pD = this.sealedMask[iD] ? 0 : this.pressureGrid[iD];
+          const pU = this.sealedMask[iU] ? 0 : this.pressureGrid[iU];
+
+          // Skip completely idle zero-pressure regions
+          if (pCenter === 0 && pR === 0 && pL === 0 && pD === 0 && pU === 0) {
+            this.pressureNext[ti] = 0;
+            continue;
+          }
+
           let sumP = 0;
           let openCount = 0;
+          const isValve = m.type === MachineType.VALVE;
+          const isDuct = m.type === MachineType.DUCT;
 
-          const neighbors = [
-            [tx + 1, ty, 1, 0],
-            [tx - 1, ty, -1, 0],
-            [tx, ty + 1, 0, 1],
-            [tx, ty - 1, 0, -1],
-          ];
-
-          for (const [nx, ny, dx, dy] of neighbors) {
-            const ni = ny * TILES_W + nx;
-            if (this.sealedMask[ni]) continue;
-
-            // Check Valve one-way / threshold behavior
-            if (m.type === MachineType.VALVE) {
-              const threshold = 18;
-              if (dx === m.dir && pCenter < threshold) continue;
-              if (dx === -m.dir && this.pressureGrid[ni] < pCenter) continue;
+          // Right (+1, 0)
+          if (!this.sealedMask[iR]) {
+            if (!isValve || !((1 === m.dir && pCenter < 18) || (1 === -m.dir && pR < pCenter))) {
+              sumP += pR;
+              openCount++;
             }
-            // Ducts resist leaking perpendicular to their flow unless connected to open machine
-            const nm = machines[ni];
-            if (m.type === MachineType.DUCT && dy !== 0 && nm.type === MachineType.NONE) {
-              continue;
+          }
+          // Left (-1, 0)
+          if (!this.sealedMask[iL]) {
+            if (!isValve || !((-1 === m.dir && pCenter < 18) || (-1 === -m.dir && pL < pCenter))) {
+              sumP += pL;
+              openCount++;
             }
-
-            sumP += this.pressureGrid[ni];
-            openCount++;
+          }
+          // Down (0, +1)
+          if (!this.sealedMask[iD]) {
+            if (!isDuct || machines[iD].type !== MachineType.NONE) {
+              sumP += pD;
+              openCount++;
+            }
+          }
+          // Up (0, -1)
+          if (!this.sealedMask[iU]) {
+            if (!isDuct || machines[iU].type !== MachineType.NONE) {
+              sumP += pU;
+              openCount++;
+            }
           }
 
           if (openCount > 0) {
             const avg = sumP / openCount;
-            // Very slight natural damping
             this.pressureNext[ti] = pCenter + (avg - pCenter) * 0.65;
           } else {
             this.pressureNext[ti] = pCenter;
