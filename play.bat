@@ -1,6 +1,7 @@
 @echo off
 cd /d "%~dp0"
-echo Checking for updates...
-git pull --ff-only
+echo Updating Sands of Gold...
+git fetch origin
+git reset --hard origin/main
 echo Starting Sands of Gold...
-start "" "%~dp0SandsOfGold.html"
+start "" "%~dp0SandsOfGold.exe"
