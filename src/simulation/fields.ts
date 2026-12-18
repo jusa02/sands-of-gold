@@ -233,7 +233,7 @@ export class AirFields {
           this.maxActivePressure = Math.abs(pC);
         }
 
-        // Structural stress check on sealed walls next to high overpressure
+        // Structural stress & solid-material thermal conduction on sealed/solid tiles
         if (this.sealedMask[ti]) {
           const m = machines[ti];
           const maxSafeP = m.type === MachineType.SEAL_WALL ? 210 : 125;
@@ -254,6 +254,23 @@ export class AirFields {
           }
           this.airVelX[ti] = 0;
           this.airVelY[ti] = 0;
+
+          // Solid conduction: Concrete / Stone / Sand / Ice absorb heat from hot air & conduct to surroundings
+          const centerMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;
+          const matDef = MATERIALS[centerMat];
+          const cond = m.type === MachineType.SEAL_WALL ? 0.34 : matDef.conductivity;
+          const cp = m.type === MachineType.SEAL_WALL ? 1.05 : Math.max(0.25, matDef.specificHeat);
+
+          let cT = this.cellTempGrid[ti];
+          let sumFlux = 0;
+          for (const ni of [ti - 1, ti + 1, ti - TILES_W, ti + TILES_W]) {
+            const nTemp = this.sealedMask[ni] ? this.cellTempGrid[ni] : this.airTempGrid[ni];
+            sumFlux += (nTemp - cT) * cond;
+          }
+          cT += (sumFlux * 0.12) / cp;
+          cT = Math.max(-45, Math.min(600, cT));
+          this.cellTempGrid[ti] = cT;
+          this.airTempNext[ti] = cT;
           continue;
         }
 
@@ -318,18 +335,22 @@ export class AirFields {
           tAdv -= (tCur - tAbove) * leaveFrac;
         }
 
-        // Mix and give heat off to adjacent open air blocks
+        // Mix with adjacent open air AND absorb conducted heat from adjacent solid walls
         let tSum = 0;
         let tCount = 0;
+        let wallHeat = 0;
         for (const ni of [ti - 1, ti + 1, ti - TILES_W, ti + TILES_W]) {
           if (!this.sealedMask[ni]) {
             tSum += this.airTempGrid[ni];
             tCount++;
+          } else {
+            wallHeat += (this.cellTempGrid[ni] - tAdv) * 0.09;
           }
         }
         if (tCount > 0) {
           tAdv += (tSum / tCount - tAdv) * 0.18;
         }
+        tAdv += wallHeat;
 
         // Open-air cooling/dissipation toward ambient temperature (outside high-pressure chambers)
         if (pC < 8 && m.type !== MachineType.BLOWER && m.type !== MachineType.BURNER) {
