@@ -1,4 +1,5 @@
 import { SoundFX } from './audio/sfx';
+import { RESOURCE_LABELS, ResourceKey } from './game/economy';
 import { Player } from './game/player';
 import { GameState, ToolId } from './game/state';
 import { SPAWN_X, SPAWN_Y, generateWorld } from './game/worldgen';
@@ -45,8 +46,10 @@ const player = new Player();
 let cameraPeeking = false;
 
 engine.callbacks.onGoldCollected = (x, y) => {
-  state.gold += 1;
-  state.totalGoldEarned += 1;
+  if (!state.economy.godMode) {
+    state.gold += 1;
+    state.totalGoldEarned += 1;
+  }
   state.addFloatingText(x, y - 2, '+1', '#facc15');
   sfx.playGoldChime();
 };
@@ -68,7 +71,7 @@ const hud = new GameHUD(hudRoot, state, engine, sfx, {
     hud.syncTopBar();
   },
   onContinueGame: () => {
-    if (!state.loadFromLocalStorage(engine)) {
+    if (!state.loadFromLocalStorage(engine, 1)) {
       generateWorld(engine, state.seed);
     }
     player.reset(engine);
@@ -77,8 +80,17 @@ const hud = new GameHUD(hudRoot, state, engine, sfx, {
     hud.renderHotbar();
     hud.syncTopBar();
   },
-  onSaveNow: () => {
-    state.saveToLocalStorage(engine);
+  onSaveNow: (slot) => {
+    state.saveToLocalStorage(engine, slot);
+  },
+  onLoadSlot: (slot) => {
+    if (state.loadFromLocalStorage(engine, slot)) {
+      player.reset(engine);
+      cameraPeeking = false;
+      sfx.setVolume(state.settings.volume, state.settings.muted);
+      hud.renderHotbar();
+      hud.syncTopBar();
+    }
   },
   onStateChanged: () => {
     sfx.setVolume(state.settings.volume, state.settings.muted);
@@ -191,6 +203,45 @@ let lastMouseY = 0;
 let lastDragGridX = 0;
 let lockedDigMaterial: Material | null = null;
 
+function demolishAtTile(tx: number, ty: number): void {
+  const removed = engine.removeMachine(tx, ty);
+  if (!removed) return;
+  const refunded = state.economy.refund90(removed.paidMaterials);
+  state.pushUndo({
+    tx,
+    ty,
+    prevType: removed.type,
+    prevDir: 1,
+    prevPaid: removed.paidMaterials,
+    newType: MachineType.NONE,
+  });
+  const parts = Object.entries(refunded)
+    .map(([k, v]) => `+${v} ${RESOURCE_LABELS[k as ResourceKey]}`)
+    .join(' ');
+  if (parts) {
+    state.addFloatingText(tx * TILE_SIZE + 2, ty * TILE_SIZE, parts, '#4ade80');
+  }
+  sfx.playPlace(true);
+  hud.renderHotbar();
+}
+
+function performUndo(): void {
+  const act = state.undoStack.pop();
+  if (!act) return;
+  if (act.newType !== MachineType.NONE) {
+    const removed = engine.removeMachine(act.tx, act.ty);
+    if (removed) {
+      state.economy.refund90(removed.paidMaterials);
+      sfx.playPlace(true);
+    }
+  } else if (act.prevType !== MachineType.NONE && state.economy.canAfford(act.prevType)) {
+    const paid = state.economy.spendForMachine(act.prevType);
+    engine.placeMachine(act.tx, act.ty, act.prevType, act.prevDir, paid);
+    sfx.playPlace(false);
+  }
+  hud.renderHotbar();
+}
+
 function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
   if (!state.started || hud.isModalOpen()) return;
 
@@ -201,11 +252,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
         if (dumped > 0) sfx.playDig();
       }
     } else {
-      const tx = Math.floor(gx / TILE_SIZE);
-      const ty = Math.floor(gy / TILE_SIZE);
-      if (engine.removeMachine(tx, ty)) {
-        sfx.playPlace(true);
-      }
+      demolishAtTile(Math.floor(gx / TILE_SIZE), Math.floor(gy / TILE_SIZE));
     }
     return;
   }
@@ -228,8 +275,10 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           lockedDigMaterial
         );
         if (scooped.length > 0) {
+          for (const m of scooped) state.economy.addScoopedMaterial(m);
           state.shovelBuffer.push(...scooped);
           sfx.playDig();
+          hud.renderHotbar();
         }
       }
     }
@@ -237,11 +286,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
   }
 
   if (state.activeTool === 'DEMOLISH') {
-    const tx = Math.floor(gx / TILE_SIZE);
-    const ty = Math.floor(gy / TILE_SIZE);
-    if (engine.removeMachine(tx, ty)) {
-      sfx.playPlace(true);
-    }
+    demolishAtTile(Math.floor(gx / TILE_SIZE), Math.floor(gy / TILE_SIZE));
     return;
   }
 
@@ -251,14 +296,27 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     const ty = Math.floor(gy / TILE_SIZE);
     const existing = engine.getMachineTile(tx, ty);
     if (existing) {
-      if (existing.type !== mType || existing.dir !== state.placeDir) {
-        engine.placeMachine(tx, ty, mType, state.placeDir);
-        sfx.playPlace(false);
+      if (existing.type === mType && existing.dir === state.placeDir) return;
+      if (!state.economy.canAfford(mType)) return;
+      if (existing.type !== MachineType.NONE) {
+        demolishAtTile(tx, ty);
       }
+      const paid = state.economy.spendForMachine(mType);
+      engine.placeMachine(tx, ty, mType, state.placeDir, paid);
+      state.pushUndo({
+        tx,
+        ty,
+        prevType: MachineType.NONE,
+        prevDir: 1,
+        prevPaid: {},
+        newType: mType,
+      });
       if (mType === MachineType.FILTER) {
         existing.filterMaterial = state.filterMaterial;
         existing.filterMode = state.filterMode;
       }
+      sfx.playPlace(false);
+      hud.renderHotbar();
     }
   }
 }
@@ -360,6 +418,12 @@ window.addEventListener('keydown', (e) => {
   const lower = e.key.toLowerCase();
   keys.add(lower);
 
+  if ((e.ctrlKey || e.metaKey) && lower === 'z') {
+    e.preventDefault();
+    if (state.started) performUndo();
+    return;
+  }
+
   if (e.key === ' ') {
     e.preventDefault();
   }
@@ -377,6 +441,10 @@ window.addEventListener('keydown', (e) => {
   }
   if (lower === 'u') {
     hud.toggleResearch();
+    return;
+  }
+  if (lower === 't') {
+    hud.cycleOverlay();
     return;
   }
   if (lower === 'r') {
@@ -530,6 +598,24 @@ function renderScene(): void {
     }
   }
 
+  // Wind overlay
+  if (state.overlayMode === 'WIND') {
+    ctx.strokeStyle = 'rgba(167, 243, 208, 0.55)';
+    ctx.lineWidth = 1.2;
+    const wx = state.climate.wind;
+    for (let gy = Math.max(8, vx0 * 0 + vy0); gy < vy0 + vhGrid; gy += 16) {
+      if (gy > 260) continue;
+      for (let gx = vx0; gx < vx0 + vwGrid; gx += 20) {
+        const cx = offsetX + gx * z;
+        const cy = offsetY + gy * z;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + wx * z * 10, cy);
+        ctx.stroke();
+      }
+    }
+  }
+
   // Render playable character
   player.render(ctx, offsetX, offsetY, z, engine.tick);
 
@@ -546,21 +632,25 @@ function renderScene(): void {
       } else {
         const tx = Math.floor(gx / TILE_SIZE);
         const ty = Math.floor(gy / TILE_SIZE);
-        ctx.strokeStyle = state.activeTool === 'DEMOLISH' ? '#ef4444' : '#38bdf8';
+        const mType = toolToMachine(state.activeTool);
+        const canBuild = mType === MachineType.NONE || state.economy.canAfford(mType);
+        ctx.strokeStyle = state.activeTool === 'DEMOLISH' || !canBuild ? '#ef4444' : '#38bdf8';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(offsetX + tx * TILE_SIZE * z, offsetY + ty * TILE_SIZE * z, TILE_SIZE * z, TILE_SIZE * z);
       }
     }
   }
 
-  // Floating +1 texts
+  // Floating +1 / salvage texts
   ctx.font = `bold ${Math.max(11, Math.round(z * 2.8))}px sans-serif`;
   ctx.textAlign = 'center';
   for (const ft of state.floatingTexts) {
     const alpha = Math.max(0, ft.life / ft.maxLife);
-    ctx.fillStyle = `rgba(250, 204, 21, ${alpha.toFixed(2)})`;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = ft.color;
     ctx.fillText(ft.text, offsetX + ft.x * z, offsetY + ft.y * z);
   }
+  ctx.globalAlpha = 1;
 
   ctx.restore();
 
@@ -614,8 +704,9 @@ function frame(now: number): void {
     const { vx0, vy0, vwGrid, vhGrid } = getVisibleBounds();
 
     while (accumulator >= FIXED_DT && substeps < 6) {
+      state.climate.step();
       player.step(engine, input);
-      engine.step(vx0, vy0, vx0 + vwGrid, vy0 + vhGrid);
+      engine.step(vx0, vy0, vx0 + vwGrid, vy0 + vhGrid, state.climate);
       state.stepFloatingTexts();
       accumulator -= FIXED_DT;
       substeps++;
@@ -635,7 +726,7 @@ function frame(now: number): void {
       autoSaveTimer += delta;
       if (autoSaveTimer >= 20000) {
         autoSaveTimer = 0;
-        state.saveToLocalStorage(engine);
+        state.saveToLocalStorage(engine, state.activeSaveSlot);
       }
     }
   }

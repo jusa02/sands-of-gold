@@ -1,4 +1,5 @@
 import { SoundFX } from '../audio/sfx';
+import { RESOURCE_KEYS, RESOURCE_LABELS, ResourceKey } from '../game/economy';
 import { GameState, SaveDataV1, ToolId } from '../game/state';
 import { parseSeed } from '../game/worldgen';
 import { SandEngine } from '../simulation/engine';
@@ -10,23 +11,24 @@ interface HotbarDef {
   key: string;
   label: string;
   color: string;
+  machineType?: MachineType;
   directional?: boolean;
 }
 
 const HOTBAR_TOOLS: HotbarDef[] = [
   { id: 'SHOVEL', key: '1', label: 'Shovel', color: '#eab308' },
-  { id: 'SHAKER', key: '2', label: 'Shaker', color: '#d97706', directional: true },
-  { id: 'COLLECTOR', key: '3', label: 'Collector', color: '#facc15' },
-  { id: 'CONVEYOR', key: '4', label: 'Conveyor', color: '#38bdf8', directional: true },
-  { id: 'LAUNCHER', key: '5', label: 'Launcher', color: '#fb923c', directional: true },
-  { id: 'FILTER', key: '6', label: 'Filter', color: '#60a5fa' },
-  { id: 'PUMP', key: '7', label: 'Pump', color: '#22d3ee' },
-  { id: 'PIPE', key: '8', label: 'Pipe', color: '#0e7490' },
-  { id: 'LIQUID_VENT', key: '9', label: 'Vent', color: '#38bdf8' },
-  { id: 'BURNER', key: '0', label: 'Burner', color: '#f97316' },
-  { id: 'KINETIC_PRESS', key: '-', label: 'Press', color: '#c084fc' },
-  { id: 'WATER_SOURCE', key: '=', label: 'Spring', color: '#3b82f6' },
-  { id: 'DEMOLISH', key: 'X', label: 'Demolish', color: '#ef4444' },
+  { id: 'SHAKER', key: '2', label: 'Shaker', color: '#d97706', machineType: MachineType.SHAKER, directional: true },
+  { id: 'COLLECTOR', key: '3', label: 'Collector', color: '#facc15', machineType: MachineType.COLLECTOR },
+  { id: 'CONVEYOR', key: '4', label: 'Conveyor', color: '#38bdf8', machineType: MachineType.CONVEYOR, directional: true },
+  { id: 'LAUNCHER', key: '5', label: 'Launcher', color: '#fb923c', machineType: MachineType.LAUNCHER, directional: true },
+  { id: 'FILTER', key: '6', label: 'Filter', color: '#60a5fa', machineType: MachineType.FILTER },
+  { id: 'PUMP', key: '7', label: 'Pump', color: '#22d3ee', machineType: MachineType.PUMP },
+  { id: 'PIPE', key: '8', label: 'Pipe', color: '#0e7490', machineType: MachineType.PIPE },
+  { id: 'LIQUID_VENT', key: '9', label: 'Vent', color: '#38bdf8', machineType: MachineType.LIQUID_VENT },
+  { id: 'BURNER', key: '0', label: 'Burner', color: '#f97316', machineType: MachineType.BURNER },
+  { id: 'KINETIC_PRESS', key: '-', label: 'Press', color: '#c084fc', machineType: MachineType.KINETIC_PRESS },
+  { id: 'WATER_SOURCE', key: '=', label: 'Spring', color: '#3b82f6', machineType: MachineType.WATER_SOURCE },
+  { id: 'DEMOLISH', key: 'X', label: 'Salvage', color: '#ef4444' },
 ];
 
 const FILTER_MATERIALS: Material[] = [
@@ -43,7 +45,8 @@ const FILTER_MATERIALS: Material[] = [
 export interface HudCallbacks {
   onNewGame: (seed: number) => void;
   onContinueGame: () => void;
-  onSaveNow: () => void;
+  onSaveNow: (slot: number) => void;
+  onLoadSlot: (slot: number) => void;
   onStateChanged: () => void;
 }
 
@@ -57,14 +60,18 @@ export class GameHUD {
   private researchOpen = false;
   private settingsOpen = false;
 
-  // Cached DOM refs for fast per-frame updates
   private goldEl!: HTMLElement;
+  private climateEl!: HTMLElement;
+  private invBarEl!: HTMLElement;
   private scoopTextEl!: HTMLElement;
   private scoopFillEl!: HTMLElement;
+  private godBtn!: HTMLButtonElement;
+  private overlayBtn!: HTMLButtonElement;
   private pauseBtn!: HTMLButtonElement;
   private speedBtn!: HTMLButtonElement;
   private inspectorTitleEl!: HTMLElement;
   private inspectorSubEl!: HTMLElement;
+  private inspectorCostEl!: HTMLElement;
   private hintBoxEl!: HTMLElement;
   private hotbarEl!: HTMLElement;
   private filterBarEl!: HTMLElement;
@@ -91,13 +98,18 @@ export class GameHUD {
   private buildDom(): void {
     this.root.innerHTML = '';
 
-    // Top bar
+    const topWrap = document.createElement('div');
+    topWrap.style.display = 'flex';
+    topWrap.style.flexDirection = 'column';
+
     const topBar = document.createElement('div');
     topBar.className = 'top-bar';
 
     const leftGroup = document.createElement('div');
     leftGroup.className = 'pill-group hud-interactive';
     leftGroup.innerHTML = `
+      <span id="hud-climate" style="font-size:12px;font-weight:600;color:#bae6fd;">Spring • +15°C</span>
+      <div style="width:1px;height:18px;background:rgba(148,163,184,0.2)"></div>
       <div class="gold-readout" title="Collected Gold">
         <span class="gold-dot"></span>
         <span id="hud-gold">0</span>
@@ -114,6 +126,8 @@ export class GameHUD {
     const rightGroup = document.createElement('div');
     rightGroup.className = 'pill-group hud-interactive';
     rightGroup.innerHTML = `
+      <button class="btn btn-god" id="btn-godmode" title="Unlock all research & infinite materials">Godmode</button>
+      <button class="btn" id="btn-overlay" title="Toggle Wind Overlay (T)">Wind: Off (T)</button>
       <button class="btn" id="btn-pause" title="P">Pause</button>
       <button class="btn" id="btn-speed">1x</button>
       <button class="btn btn-primary" id="btn-research" title="U">Research (U)</button>
@@ -123,6 +137,12 @@ export class GameHUD {
 
     topBar.appendChild(leftGroup);
     topBar.appendChild(rightGroup);
+
+    const invBar = document.createElement('div');
+    invBar.className = 'inv-bar hud-interactive';
+
+    topWrap.appendChild(topBar);
+    topWrap.appendChild(invBar);
 
     // Top-right Minimap
     const minimapBox = document.createElement('div');
@@ -144,6 +164,7 @@ export class GameHUD {
     inspector.innerHTML = `
       <div class="inspector-title" id="hud-insp-title">Air</div>
       <div class="inspector-sub" id="hud-insp-sub">Hover over materials or machines</div>
+      <div class="inspector-cost" id="hud-insp-cost"></div>
     `;
 
     const hintBox = document.createElement('div');
@@ -155,15 +176,14 @@ export class GameHUD {
       </h4>
       <p>
         1. Walk with <b>A/D</b> &amp; fly with <b>W/Space</b>.<br/>
-        2. <b>Dig Sand</b> (L-drag) &amp; <b>Drop in Water</b> (R-drag) &rarr; <b>2x Wet Sand</b>.<br/>
-        3. Place a <b>Shaker</b> (2) on a shelf &amp; <b>Collector</b> (3) underneath for <b>Gold</b>!
+        2. <b>Dig Sand/Stone</b> (L-drag) to gather build materials &amp; <b>Drop in Water</b> (R-drag) &rarr; <b>2x Wet Sand</b>.<br/>
+        3. Place a <b>Shaker</b> (2) &amp; <b>Collector</b> (3) underneath for <b>Gold</b>! Right-click demolishes for <b>90% refund</b>.
       </p>
     `;
 
     midLayer.appendChild(inspector);
     midLayer.appendChild(hintBox);
 
-    // Bottom wrap: filter bar + hotbar + controls legend
     const bottomWrap = document.createElement('div');
     bottomWrap.className = 'bottom-wrap';
 
@@ -177,43 +197,52 @@ export class GameHUD {
     const legend = document.createElement('div');
     legend.className = 'controls-mini';
     legend.textContent =
-      'A/D: Move • W/Space: Jump & Jetpack • L-Click: Dig/Place • R-Click: Dump/Demolish • R: Flip • Scroll: Zoom • P: Pause • U: Research';
+      'A/D: Move • W/Space: Jump & Jetpack • L-Click: Dig/Place • R-Click: Dump/Salvage (90%) • Ctrl+Z: Undo • R: Flip • T: Wind • P: Pause • U: Research';
 
     bottomWrap.appendChild(filterBar);
     bottomWrap.appendChild(hotbar);
     bottomWrap.appendChild(legend);
 
-    // Modal & Title containers
     const modalContainer = document.createElement('div');
     modalContainer.style.display = 'none';
 
     const titleOverlay = document.createElement('div');
     titleOverlay.className = 'modal-backdrop hud-interactive';
 
-    this.root.appendChild(topBar);
+    this.root.appendChild(topWrap);
     this.root.appendChild(minimapBox);
     this.root.appendChild(midLayer);
     this.root.appendChild(bottomWrap);
     this.root.appendChild(modalContainer);
     this.root.appendChild(titleOverlay);
 
-    // Cache refs
     this.minimapCanvas = minimapBox.querySelector('#minimap-canvas')!;
     this.minimapCoordsEl = minimapBox.querySelector('#minimap-coords')!;
+    this.climateEl = topBar.querySelector('#hud-climate')!;
     this.goldEl = topBar.querySelector('#hud-gold')!;
+    this.invBarEl = invBar;
     this.scoopTextEl = topBar.querySelector('#hud-scoop-text')!;
     this.scoopFillEl = topBar.querySelector('#hud-scoop-fill')!;
+    this.godBtn = topBar.querySelector('#btn-godmode')!;
+    this.overlayBtn = topBar.querySelector('#btn-overlay')!;
     this.pauseBtn = topBar.querySelector('#btn-pause')!;
     this.speedBtn = topBar.querySelector('#btn-speed')!;
     this.inspectorTitleEl = inspector.querySelector('#hud-insp-title')!;
     this.inspectorSubEl = inspector.querySelector('#hud-insp-sub')!;
+    this.inspectorCostEl = inspector.querySelector('#hud-insp-cost')!;
     this.hintBoxEl = hintBox;
     this.hotbarEl = hotbar;
     this.filterBarEl = filterBar;
     this.modalContainer = modalContainer;
     this.titleOverlay = titleOverlay;
 
-    // Bind top bar events
+    this.godBtn.onclick = () => {
+      this.state.activateGodMode();
+      this.sfx.playUnlock();
+      this.renderHotbar();
+      this.syncTopBar();
+    };
+    this.overlayBtn.onclick = () => this.cycleOverlay();
     this.pauseBtn.onclick = () => {
       this.state.paused = !this.state.paused;
       this.syncTopBar();
@@ -238,18 +267,23 @@ export class GameHUD {
     this.renderTitleOverlay();
   }
 
+  cycleOverlay(): void {
+    this.state.overlayMode = this.state.overlayMode === 'NONE' ? 'WIND' : 'NONE';
+    this.syncTopBar();
+  }
+
   renderTitleOverlay(): void {
     if (this.state.started) {
       this.titleOverlay.style.display = 'none';
       return;
     }
     this.titleOverlay.style.display = 'flex';
-    const hasSave = this.state.hasLocalSave();
+    const hasSave = this.state.hasLocalSave(1);
     this.titleOverlay.innerHTML = `
       <div class="modal-card" style="max-width:480px;">
         <div class="title-hero">
           <h1>SANDS OF GOLD</h1>
-          <p>Falling-Sand Factory Automation • Dig, Wash, Shake &amp; Automate</p>
+          <p>Falling-Sand Factory Automation • Seasons, Mining, Refining &amp; Salvage</p>
         </div>
         <div class="seed-row">
           <input id="seed-input" type="text" placeholder="Optional World Seed (e.g. 42069 or oasis)" value="${this.state.seed}" />
@@ -264,8 +298,8 @@ export class GameHUD {
           <div><span class="kbd">A / D</span> Walk Left / Right</div>
           <div><span class="kbd">W / Space</span> Jump &amp; Jetpack</div>
           <div><span class="kbd">L-Click</span> Dig / Place Machine</div>
-          <div><span class="kbd">R-Click</span> Dump / Demolish</div>
-          <div><span class="kbd">R</span> Flip Direction</div>
+          <div><span class="kbd">R-Click</span> Dump / Salvage (90%)</div>
+          <div><span class="kbd">Ctrl+Z</span> Undo Last Build</div>
           <div><span class="kbd">Scroll</span> Zoom In / Out</div>
           <div><span class="kbd">U</span> Research Tree</div>
           <div><span class="kbd">P</span> Pause / Resume</div>
@@ -295,8 +329,10 @@ export class GameHUD {
     this.hotbarEl.innerHTML = '';
     for (const tool of HOTBAR_TOOLS) {
       const unlocked = this.state.isToolUnlocked(tool.id);
+      const unaffordable =
+        unlocked && tool.machineType ? !this.state.economy.canAfford(tool.machineType) : false;
       const slot = document.createElement('button');
-      slot.className = `tool-slot${this.state.activeTool === tool.id ? ' active' : ''}${unlocked ? '' : ' locked'}`;
+      slot.className = `tool-slot${this.state.activeTool === tool.id ? ' active' : ''}${unlocked ? '' : ' locked'}${unaffordable ? ' unaffordable' : ''}`;
       slot.title = unlocked ? `${tool.label} (${tool.key})` : `${tool.label} — Unlock in Research (U)`;
       slot.innerHTML = `
         <span class="tool-key">${tool.key}</span>
@@ -352,20 +388,56 @@ export class GameHUD {
   }
 
   syncTopBar(): void {
-    this.goldEl.textContent = String(this.state.gold);
+    const c = this.state.climate;
+    const sign = c.ambientTemp >= 0 ? '+' : '';
+    this.climateEl.textContent = `${c.season} • ${sign}${Math.round(c.ambientTemp)}°C • ${c.getWindLabel()}`;
+    this.goldEl.textContent = this.state.economy.godMode ? '∞' : String(this.state.gold);
+
     const count = this.state.shovelBuffer.length;
     const cap = this.state.shovelCapacity;
     this.scoopTextEl.textContent = `${count}/${cap}`;
     this.scoopFillEl.style.width = `${Math.min(100, (count / cap) * 100)}%`;
+
+    this.godBtn.textContent = this.state.economy.godMode ? 'Godmode: ON' : 'Godmode';
+    this.godBtn.className = `btn btn-god${this.state.economy.godMode ? ' active' : ''}`;
+    this.overlayBtn.textContent = `Wind: ${this.state.overlayMode === 'WIND' ? 'ON' : 'Off'} (T)`;
     this.pauseBtn.textContent = this.state.paused ? 'Resume' : 'Pause';
     this.speedBtn.textContent = `${this.state.settings.simSpeed}x`;
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
+
+    this.invBarEl.innerHTML = RESOURCE_KEYS.map((k) => {
+      const val = this.state.economy.godMode ? '∞' : this.state.economy.inventory[k];
+      return `<span>${RESOURCE_LABELS[k]}: <b>${val}</b></span>`;
+    }).join('');
   }
 
   updateInspector(gx: number, gy: number): void {
+    const activeToolDef = HOTBAR_TOOLS.find((t) => t.id === this.state.activeTool);
+    if (activeToolDef?.machineType) {
+      const def = MACHINE_DEFS[activeToolDef.machineType];
+      const missing = this.state.economy.getMissingMaterials(activeToolDef.machineType);
+      const missingKeys = Object.keys(missing);
+      if (this.state.economy.godMode) {
+        this.inspectorCostEl.textContent = `Build ${def.name}: FREE (Godmode)`;
+        this.inspectorCostEl.className = 'inspector-cost';
+      } else if (missingKeys.length > 0) {
+        const missText = missingKeys.map((k) => `${missing[k]} ${RESOURCE_LABELS[k as ResourceKey]}`).join(', ');
+        this.inspectorCostEl.textContent = `Missing for ${def.name}: ${missText}`;
+        this.inspectorCostEl.className = 'inspector-cost missing';
+      } else {
+        const costText = Object.entries(def.cost).map(([k, v]) => `${v} ${RESOURCE_LABELS[k as ResourceKey]}`).join(', ');
+        this.inspectorCostEl.textContent = `Cost (${def.name}): ${costText}`;
+        this.inspectorCostEl.className = 'inspector-cost';
+      }
+    } else {
+      this.inspectorCostEl.textContent =
+        this.state.activeTool === 'DEMOLISH' ? 'Click machine to salvage 90% materials' : '';
+      this.inspectorCostEl.className = 'inspector-cost';
+    }
+
     if (!this.engine.inBounds(gx, gy)) {
       this.inspectorTitleEl.textContent = 'Out of Bounds';
-      this.inspectorSubEl.textContent = 'Pan camera with WASD or Middle-drag';
+      this.inspectorSubEl.textContent = 'Walk or Middle-drag to explore';
       return;
     }
 
@@ -432,13 +504,13 @@ export class GameHUD {
       this.modalContainer.innerHTML = `
         <div class="modal-card">
           <div class="modal-header">
-            <h2>Research &amp; Upgrades <span style="color:#facc15;font-size:14px;margin-left:8px;">(${this.state.gold} Gold)</span></h2>
+            <h2>Research &amp; Upgrades <span style="color:#facc15;font-size:14px;margin-left:8px;">(${this.state.economy.godMode ? '∞' : this.state.gold} Gold)</span></h2>
             <button class="btn" id="modal-close">Close</button>
           </div>
           <div class="research-grid">
             ${this.state.research
               .map((r) => {
-                const canAfford = this.state.gold >= r.cost;
+                const canAfford = this.state.economy.godMode || this.state.gold >= r.cost;
                 return `
                 <div class="research-item ${r.unlocked ? 'unlocked' : ''}">
                   <div class="research-info">
@@ -475,11 +547,18 @@ export class GameHUD {
       });
     } else if (this.settingsOpen) {
       const s = this.state.settings;
+      const slot = this.state.activeSaveSlot;
       this.modalContainer.innerHTML = `
         <div class="modal-card" style="max-width:460px;">
           <div class="modal-header">
-            <h2>Settings &amp; Save</h2>
+            <h2>Settings &amp; Multi-Slot Save</h2>
             <button class="btn" id="modal-close">Close</button>
+          </div>
+          <div class="setting-row">
+            <span>Active Save Slot</span>
+            <div style="display:flex;gap:6px;">
+              ${[1, 2, 3].map((n) => `<button class="btn ${slot === n ? 'btn-primary' : ''}" data-slot="${n}">Slot ${n}</button>`).join('')}
+            </div>
           </div>
           <div class="setting-row">
             <span>Sound Volume (${Math.round(s.volume * 100)}%)</span>
@@ -501,8 +580,9 @@ export class GameHUD {
             <button class="btn" id="set-newseed">New World</button>
           </div>
           <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;">
-            <button class="btn btn-primary" id="btn-save-now">Save Now</button>
-            <button class="btn btn-accent" id="btn-export-json">Export JSON</button>
+            <button class="btn btn-primary" id="btn-save-now">Save Slot ${slot}</button>
+            <button class="btn btn-accent" id="btn-load-now" ${this.state.hasLocalSave(slot) ? '' : 'disabled'}>Load Slot ${slot}</button>
+            <button class="btn" id="btn-export-json">Export JSON</button>
             <button class="btn" id="btn-import-json">Import JSON</button>
             <input type="file" id="import-file-input" accept=".json" style="display:none" />
           </div>
@@ -512,6 +592,13 @@ export class GameHUD {
 
       const statusEl = this.modalContainer.querySelector('#save-status')!;
       this.modalContainer.querySelector('#modal-close')!.addEventListener('click', () => this.closeModals());
+
+      this.modalContainer.querySelectorAll('[data-slot]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.state.activeSaveSlot = Number((b as HTMLElement).dataset.slot);
+          this.renderModal();
+        });
+      });
 
       this.modalContainer.querySelector('#set-vol')!.addEventListener('input', (e) => {
         s.volume = Number((e.target as HTMLInputElement).value);
@@ -537,8 +624,12 @@ export class GameHUD {
         this.renderTitleOverlay();
       });
       this.modalContainer.querySelector('#btn-save-now')!.addEventListener('click', () => {
-        this.callbacks.onSaveNow();
-        statusEl.textContent = 'Saved to browser storage!';
+        this.callbacks.onSaveNow(slot);
+        statusEl.textContent = `Saved to Slot ${slot}!`;
+      });
+      this.modalContainer.querySelector('#btn-load-now')!.addEventListener('click', () => {
+        this.callbacks.onLoadSlot(slot);
+        statusEl.textContent = `Loaded Slot ${slot}!`;
       });
       this.modalContainer.querySelector('#btn-export-json')!.addEventListener('click', () => {
         const data = this.state.exportSave(this.engine);

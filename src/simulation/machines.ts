@@ -22,6 +22,7 @@ export const enum MachineType {
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
+export type CostMap = Record<string, number>;
 
 export interface MachineTile {
   type: MachineType;
@@ -30,6 +31,7 @@ export interface MachineTile {
   filterMode: FilterMode;
   grounded: boolean;
   clogged: boolean;
+  paidMaterials: CostMap;
   activeTick: number;
 }
 
@@ -38,7 +40,7 @@ export interface MachineDef {
   name: string;
   shortName: string;
   description: string;
-  cost: number; // Gold cost to place (0 = free)
+  cost: CostMap;
   solidToSand: boolean;
   color: string;
   accent: string;
@@ -50,7 +52,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     name: 'None',
     shortName: 'None',
     description: '',
-    cost: 0,
+    cost: {},
     solidToSand: false,
     color: '#000000',
     accent: '#000000',
@@ -60,7 +62,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     name: 'Conveyor Belt',
     shortName: 'Conveyor',
     description: 'Moves solid particles horizontally in the arrow direction.',
-    cost: 0,
+    cost: { STONE: 2, SAND: 2 },
     solidToSand: true,
     color: '#475569',
     accent: '#38bdf8',
@@ -70,7 +72,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     name: 'Gold Shaker',
     shortName: 'Shaker',
     description: 'Separates Wet Sand into Gold (drops down) and Residue (kicks sideways). Keep side clear!',
-    cost: 0,
+    cost: { STONE: 4, DIRT: 2 },
     solidToSand: true,
     color: '#92400e',
     accent: '#fbbf24',
@@ -80,7 +82,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     name: 'Launcher',
     shortName: 'Launcher',
     description: 'Scoops solids and throws them in a parabolic arc.',
-    cost: 0,
+    cost: { STONE: 4, SAND: 3 },
     solidToSand: true,
     color: '#334155',
     accent: '#fb923c',
@@ -90,7 +92,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     name: 'Collector',
     shortName: 'Collector',
     description: 'Absorbs Gold into your treasury. Must rest on solid ground.',
-    cost: 0,
+    cost: { STONE: 4, DIRT: 2 },
     solidToSand: true,
     color: '#78350f',
     accent: '#facc15',
@@ -100,7 +102,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     name: 'Basic Filter',
     shortName: 'Filter',
     description: 'Allows or blocks a chosen material from passing downward.',
-    cost: 0,
+    cost: { STONE: 3, SAND: 3 },
     solidToSand: true,
     color: '#1e3a8a',
     accent: '#60a5fa',
@@ -110,7 +112,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     name: 'Water Pump',
     shortName: 'Pump',
     description: 'Draws Water into connected Pipes toward Liquid Vents.',
-    cost: 0,
+    cost: { STONE: 5, SAND: 3 },
     solidToSand: true,
     color: '#0e7490',
     accent: '#22d3ee',
@@ -120,7 +122,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     name: 'Pipe',
     shortName: 'Pipe',
     description: 'Transports pumped Water in the background without blocking sand.',
-    cost: 0,
+    cost: { STONE: 2 },
     solidToSand: false,
     color: '#155e75',
     accent: '#67e8f9',
@@ -128,9 +130,9 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
   [MachineType.LIQUID_VENT]: {
     type: MachineType.LIQUID_VENT,
     name: 'Liquid Vent',
-    shortName: 'Vent',
     description: 'Outputs Water pumped through connected Pipes.',
-    cost: 0,
+    shortName: 'Vent',
+    cost: { STONE: 3, DIRT: 1 },
     solidToSand: true,
     color: '#164e63',
     accent: '#38bdf8',
@@ -140,7 +142,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     name: 'Burner',
     shortName: 'Burner',
     description: 'Emits Fire upward to burn Residue into Burnt Residue.',
-    cost: 0,
+    cost: { STONE: 5, DIRT: 3 },
     solidToSand: true,
     color: '#7f1d1d',
     accent: '#f97316',
@@ -150,7 +152,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     name: 'Kinetic Press',
     shortName: 'Press',
     description: 'Crushes Burnt Residue into 1 Seed + 1 Gold below.',
-    cost: 0,
+    cost: { STONE: 8, SAND: 4 },
     solidToSand: true,
     color: '#4c1d95',
     accent: '#c084fc',
@@ -160,7 +162,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     name: 'Infinite Spring',
     shortName: 'Spring',
     description: 'Slowly emits Water into open space below.',
-    cost: 0,
+    cost: { STONE: 8, SAND: 6 },
     solidToSand: true,
     color: '#1d4ed8',
     accent: '#93c5fd',
@@ -175,6 +177,7 @@ export function createEmptyMachineTile(): MachineTile {
     filterMode: 'ALLOW',
     grounded: true,
     clogged: false,
+    paidMaterials: {},
     activeTick: -100,
   };
 }

@@ -13,6 +13,9 @@ export const enum Material {
   STEAM = 11,
   SEED = 12,
   WET_SEED = 13,
+  ICE = 14,
+  SNOW = 15,
+  CLOUD = 16,
 }
 
 export const enum MaterialState {
@@ -192,6 +195,39 @@ export const MATERIALS: Record<Material, MaterialDef> = {
     noise: 12,
     dispersion: 0,
   },
+  [Material.ICE]: {
+    id: Material.ICE,
+    name: 'Ice',
+    description: 'Frozen water (<0°C). Melts back into Water when warmed.',
+    state: MaterialState.STATIC,
+    density: 255,
+    flammable: false,
+    color: [164, 224, 250],
+    noise: 10,
+    dispersion: 0,
+  },
+  [Material.SNOW]: {
+    id: Material.SNOW,
+    name: 'Snow',
+    description: 'Frozen precipitation. Drifts in wind and melts above 0°C.',
+    state: MaterialState.POWDER,
+    density: 16,
+    flammable: false,
+    color: [236, 244, 252],
+    noise: 8,
+    dispersion: 0,
+  },
+  [Material.CLOUD]: {
+    id: Material.CLOUD,
+    name: 'Cloud',
+    description: 'Pushed by wind. Precipitates Rain (>0°C) or Snow (<0°C).',
+    state: MaterialState.GAS,
+    density: -5,
+    flammable: false,
+    color: [224, 234, 246],
+    noise: 14,
+    dispersion: 2,
+  },
 };
 
 export const MATERIAL_LIST: MaterialDef[] = Object.values(MATERIALS);
@@ -247,7 +283,8 @@ export function isDiggable(mat: Material): boolean {
     mat === Material.GOLD ||
     mat === Material.STONE ||
     mat === Material.SEED ||
-    mat === Material.WET_SEED
+    mat === Material.WET_SEED ||
+    mat === Material.SNOW
   );
 }
 

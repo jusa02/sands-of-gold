@@ -1,4 +1,6 @@
+import { ClimateSystem } from '../game/climate';
 import {
+  CostMap,
   GRID_H,
   GRID_W,
   MachineTile,
@@ -173,13 +175,20 @@ export class SandEngine {
     return MATERIALS[mat].state === MaterialState.STATIC;
   }
 
-  placeMachine(tx: number, ty: number, type: MachineType, dir: -1 | 1 = 1): boolean {
+  placeMachine(
+    tx: number,
+    ty: number,
+    type: MachineType,
+    dir: -1 | 1 = 1,
+    paidMaterials: CostMap = {}
+  ): boolean {
     if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return false;
     const tile = this.machines[ty * TILES_W + tx];
     const wasEmpty = tile.type === MachineType.NONE;
     tile.type = type;
     tile.dir = dir;
     tile.clogged = false;
+    tile.paidMaterials = { ...paidMaterials };
     tile.activeTick = -100;
 
     const x0 = tx * TILE_SIZE;
@@ -205,10 +214,11 @@ export class SandEngine {
     return true;
   }
 
-  removeMachine(tx: number, ty: number): boolean {
-    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return false;
+  removeMachine(tx: number, ty: number): { type: MachineType; paidMaterials: CostMap } | null {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return null;
     const tile = this.machines[ty * TILES_W + tx];
-    if (tile.type === MachineType.NONE) return false;
+    if (tile.type === MachineType.NONE) return null;
+    const info = { type: tile.type, paidMaterials: { ...tile.paidMaterials } };
     this.machines[ty * TILES_W + tx] = createEmptyMachineTile();
     const x0 = tx * TILE_SIZE;
     const y0 = ty * TILE_SIZE;
@@ -218,7 +228,7 @@ export class SandEngine {
       this.chunkMachineCount[cy * CHUNKS_W + cx]--;
     }
     this.wakeChunkAtPixel(x0, y0);
-    return true;
+    return info;
   }
 
   /** Dig particles in a circular radius, optionally restricted to a single material */
@@ -286,7 +296,13 @@ export class SandEngine {
     return dumped;
   }
 
-  step(viewMinX = 0, viewMinY = 0, viewMaxX = GRID_W, viewMaxY = GRID_H): void {
+  step(
+    viewMinX = 0,
+    viewMinY = 0,
+    viewMaxX = GRID_W,
+    viewMaxY = GRID_H,
+    climate?: ClimateSystem
+  ): void {
     this.tick++;
     const stamp = (this.tick & 1) + 1;
 
@@ -327,18 +343,18 @@ export class SandEngine {
           const leftToRight = ((y + this.tick) & 1) === 0;
           if (leftToRight) {
             for (let x = xStart; x <= xEnd; x++) {
-              this.updateCellDown(x, y, stamp);
+              this.updateCellDown(x, y, stamp, climate);
             }
           } else {
             for (let x = xEnd; x >= xStart; x--) {
-              this.updateCellDown(x, y, stamp);
+              this.updateCellDown(x, y, stamp, climate);
             }
           }
         }
       }
     }
 
-    // 2. Top-to-bottom chunked pass for rising gases (FIRE, STEAM)
+    // 2. Top-to-bottom chunked pass for rising gases (FIRE, STEAM, CLOUD)
     for (let cy = 0; cy < CHUNKS_H; cy++) {
       const yStart = cy * CHUNK_SIZE;
       const yEnd = yStart + CHUNK_SIZE - 1;
@@ -354,11 +370,11 @@ export class SandEngine {
           const leftToRight = ((y + this.tick) & 1) === 1;
           if (leftToRight) {
             for (let x = xStart; x <= xEnd; x++) {
-              this.updateCellUp(x, y, stamp);
+              this.updateCellUp(x, y, stamp, climate);
             }
           } else {
             for (let x = xEnd; x >= xStart; x--) {
-              this.updateCellUp(x, y, stamp);
+              this.updateCellUp(x, y, stamp, climate);
             }
           }
         }
@@ -413,11 +429,34 @@ export class SandEngine {
     this.wakeChunkAtPixel(x2, y2);
   }
 
-  private updateCellDown(x: number, y: number, stamp: number): void {
+  private updateCellDown(x: number, y: number, stamp: number, climate?: ClimateSystem): void {
     const i = y * GRID_W + x;
     if (this.updated[i] === stamp) return;
     const mat = this.cells[i] as Material;
     if (mat === Material.EMPTY) return;
+
+    const ambient = climate ? climate.ambientTemp : 15;
+    if (mat === Material.WATER && ambient < -1 && y < 250 && this.rand() < 0.02) {
+      this.cells[i] = Material.ICE;
+      this.updated[i] = stamp;
+      this.wakeChunkAtPixel(x, y);
+      return;
+    }
+    if ((mat === Material.ICE || mat === Material.SNOW) && ambient > 1 && this.rand() < 0.03) {
+      this.cells[i] = Material.WATER;
+      this.updated[i] = stamp;
+      this.wakeChunkAtPixel(x, y);
+      return;
+    }
+    if ((mat === Material.SNOW || mat === Material.WATER) && y < 220 && climate && Math.abs(climate.wind) > 0.25) {
+      if (this.rand() < Math.abs(climate.wind) * (mat === Material.SNOW ? 0.45 : 0.15)) {
+        const wx = x + (climate.wind >= 0 ? 1 : -1);
+        if (this.inBounds(wx, y) && !this.isSolidBlocked(wx, y) && this.cells[y * GRID_W + wx] === Material.EMPTY) {
+          this.swapCells(x, y, wx, y, stamp);
+          return;
+        }
+      }
+    }
 
     const def = MATERIALS[mat];
     if (def.state === MaterialState.STATIC || def.state === MaterialState.GAS) return;
@@ -500,11 +539,11 @@ export class SandEngine {
     }
   }
 
-  private updateCellUp(x: number, y: number, stamp: number): void {
+  private updateCellUp(x: number, y: number, stamp: number, climate?: ClimateSystem): void {
     const i = y * GRID_W + x;
     if (this.updated[i] === stamp) return;
     const mat = this.cells[i] as Material;
-    if (mat !== Material.FIRE && mat !== Material.STEAM) return;
+    if (mat !== Material.FIRE && mat !== Material.STEAM && mat !== Material.CLOUD) return;
 
     if (mat === Material.FIRE) {
       if (this.life[i] <= 1) {
@@ -528,7 +567,7 @@ export class SandEngine {
         if (!this.inBounds(nx, ny)) continue;
         const ni = ny * GRID_W + nx;
         const nMat = this.cells[ni] as Material;
-        if (nMat === Material.WATER) {
+        if (nMat === Material.WATER || nMat === Material.ICE || nMat === Material.SNOW) {
           this.cells[ni] = Material.STEAM;
           this.life[ni] = 140;
           this.cells[i] = Material.EMPTY;
@@ -565,16 +604,24 @@ export class SandEngine {
         this.swapCells(x, y, nx, ny, stamp);
       }
     } else if (mat === Material.STEAM) {
+      if (y < 90 && this.rand() < 0.1) {
+        this.cells[i] = Material.CLOUD;
+        this.life[i] = 220;
+        this.wakeChunkAtPixel(x, y);
+        return;
+      }
       if (this.life[i] <= 1) {
-        this.cells[i] = Material.WATER;
-        this.life[i] = 0;
+        this.cells[i] = y < 100 ? Material.CLOUD : Material.WATER;
+        this.life[i] = this.cells[i] === Material.CLOUD ? 200 : 0;
         this.wakeChunkAtPixel(x, y);
         return;
       }
       this.life[i]--;
       this.wakeChunkAtPixel(x, y);
 
-      const dx = this.randInt(3) - 1;
+      const dx = climate && Math.abs(climate.wind) > 0.2 && this.rand() < 0.25
+        ? (climate.wind >= 0 ? 1 : -1)
+        : this.randInt(3) - 1;
       const ny = y - 1;
       const nx = x + dx;
       if (this.inBounds(nx, ny) && !this.isSolidBlocked(nx, ny) && this.cells[ny * GRID_W + nx] === Material.EMPTY) {
@@ -582,6 +629,25 @@ export class SandEngine {
       } else if (ny >= 0 && this.isSolidBlocked(x, ny) && this.rand() < 0.08) {
         this.cells[i] = Material.WATER;
         this.life[i] = 0;
+      }
+    } else if (mat === Material.CLOUD) {
+      if (this.life[i] <= 1 || (this.rand() < 0.005)) {
+        this.cells[i] = climate && climate.getPrecipitationType() === 'SNOW' ? Material.SNOW : Material.WATER;
+        this.life[i] = 0;
+        this.wakeChunkAtPixel(x, y);
+        return;
+      }
+      this.life[i]--;
+      this.wakeChunkAtPixel(x, y);
+      if ((this.tick & 1) === 0 && climate && Math.abs(climate.wind) > 0.05) {
+        const nx = x + (climate.wind >= 0 ? 1 : -1);
+        if (this.inBounds(nx, y) && this.cells[y * GRID_W + nx] === Material.EMPTY) {
+          this.swapCells(x, y, nx, y, stamp);
+          return;
+        }
+      }
+      if (y > 15 && this.rand() < 0.12 && this.cells[(y - 1) * GRID_W + x] === Material.EMPTY) {
+        this.swapCells(x, y, x, y - 1, stamp);
       }
     }
   }

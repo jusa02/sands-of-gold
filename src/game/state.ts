@@ -1,5 +1,6 @@
 import { SandEngine } from '../simulation/engine';
 import {
+  CostMap,
   FilterMode,
   GRID_H,
   GRID_W,
@@ -9,6 +10,8 @@ import {
   createEmptyMachineTile,
 } from '../simulation/machines';
 import { Material } from '../simulation/materials';
+import { ClimateSystem } from './climate';
+import { EconomyManager, ResourceKey } from './economy';
 
 export type ToolId =
   | 'SHOVEL'
@@ -24,6 +27,8 @@ export type ToolId =
   | 'KINETIC_PRESS'
   | 'WATER_SOURCE'
   | 'DEMOLISH';
+
+export type OverlayMode = 'NONE' | 'WIND';
 
 export interface ResearchItem {
   id: string;
@@ -44,31 +49,44 @@ export interface FloatingText {
   color: string;
 }
 
+export interface UndoAction {
+  tx: number;
+  ty: number;
+  prevType: MachineType;
+  prevDir: -1 | 1;
+  prevPaid: CostMap;
+  newType: MachineType;
+}
+
 export interface GameSettings {
-  volume: number; // 0..1
+  volume: number;
   muted: boolean;
   simSpeed: 1 | 2;
   autoSave: boolean;
 }
 
 export interface CameraState {
-  x: number; // world center x in grid pixels
-  y: number; // world center y in grid pixels
-  zoom: number; // pixels per grid cell
+  x: number;
+  y: number;
+  zoom: number;
 }
 
 export interface SaveDataV1 {
   version: 1;
   savedAt: string;
   seed: number;
+  climateTicks?: number;
   gold: number;
   totalGoldEarned: number;
+  godMode?: boolean;
+  inventory?: Record<ResourceKey, number>;
+  refundRemainder?: Record<ResourceKey, number>;
   shovelCapacity: number;
   shovelRadius: number;
   unlockedIds: string[];
   settings: GameSettings;
   camera: CameraState;
-  cellsRle: number[]; // [count, mat, count, mat, ...]
+  cellsRle: number[];
   machinesList: Array<{
     tx: number;
     ty: number;
@@ -76,10 +94,15 @@ export interface SaveDataV1 {
     dir: -1 | 1;
     filterMaterial: Material;
     filterMode: FilterMode;
+    paidMaterials?: CostMap;
   }>;
 }
 
 export const SAVE_STORAGE_KEY = 'sands_of_gold_save_v1';
+
+export function saveKeyForSlot(slot: number): string {
+  return slot === 1 ? SAVE_STORAGE_KEY : `sands_of_gold_save_slot_${slot}`;
+}
 
 export function createInitialResearch(): ResearchItem[] {
   return [
@@ -93,7 +116,7 @@ export function createInitialResearch(): ResearchItem[] {
     {
       id: 'conveyor',
       name: 'Conveyor Belt',
-      description: 'Unlocks Conveyor Belts to move solids horizontally for free.',
+      description: 'Unlocks Conveyor Belts to move solids horizontally.',
       cost: 15,
       unlocked: false,
       unlocksTool: 'CONVEYOR',
@@ -162,10 +185,12 @@ export class GameState {
   totalGoldEarned = 0;
   paused = false;
   started = false;
+  activeSaveSlot = 1;
 
   activeTool: ToolId = 'SHOVEL';
   placeDir: -1 | 1 = 1;
-  rectMode = false; // toggled with R or shift, or R rotates dir
+  overlayMode: OverlayMode = 'NONE';
+  rectMode = false;
   filterMaterial: Material = Material.GOLD;
   filterMode: FilterMode = 'ALLOW';
 
@@ -173,8 +198,11 @@ export class GameState {
   shovelCapacity = 160;
   shovelRadius = 4;
 
+  economy = new EconomyManager();
+  climate = new ClimateSystem();
   research: ResearchItem[] = createInitialResearch();
   floatingTexts: FloatingText[] = [];
+  undoStack: UndoAction[] = [];
 
   camera: CameraState = {
     x: 1140,
@@ -192,6 +220,7 @@ export class GameState {
   showHint = true;
 
   isToolUnlocked(tool: ToolId): boolean {
+    if (this.economy.godMode) return true;
     if (tool === 'SHOVEL' || tool === 'SHAKER' || tool === 'COLLECTOR' || tool === 'DEMOLISH') {
       return true;
     }
@@ -202,19 +231,36 @@ export class GameState {
   }
 
   isResearchUnlocked(id: string): boolean {
+    if (this.economy.godMode) return true;
     return this.research.find((r) => r.id === id)?.unlocked ?? false;
   }
 
   buyResearch(id: string): boolean {
     const item = this.research.find((r) => r.id === id);
-    if (!item || item.unlocked || this.gold < item.cost) return false;
-    this.gold -= item.cost;
+    if (!item || item.unlocked) return false;
+    if (!this.economy.godMode && this.gold < item.cost) return false;
+    if (!this.economy.godMode) this.gold -= item.cost;
     item.unlocked = true;
     if (id === 'shovel_upgrade') {
       this.shovelCapacity = 400;
       this.shovelRadius = 6;
     }
     return true;
+  }
+
+  activateGodMode(): void {
+    this.economy.enableGodMode();
+    this.gold = 999999;
+    this.shovelCapacity = 999;
+    this.shovelRadius = 6;
+    for (const r of this.research) {
+      r.unlocked = true;
+    }
+  }
+
+  pushUndo(action: UndoAction): void {
+    if (this.undoStack.length >= 40) this.undoStack.shift();
+    this.undoStack.push(action);
   }
 
   addFloatingText(x: number, y: number, text: string, color = '#facc15'): void {
@@ -245,13 +291,17 @@ export class GameState {
     this.seed = seed;
     this.gold = 0;
     this.totalGoldEarned = 0;
+    this.economy.reset();
+    this.climate.reset();
     this.shovelBuffer = [];
     this.shovelCapacity = 160;
     this.shovelRadius = 4;
     this.research = createInitialResearch();
     this.floatingTexts = [];
+    this.undoStack = [];
     this.activeTool = 'SHOVEL';
     this.placeDir = 1;
+    this.overlayMode = 'NONE';
     this.showHint = true;
     this.camera = { x: 1140, y: 175, zoom: 5.5 };
   }
@@ -262,9 +312,8 @@ export class GameState {
     let cur = cells[0];
     let count = 1;
     for (let i = 1; i < cells.length; i++) {
-      if (cells[i] === cur) {
-        count++;
-      } else {
+      if (cells[i] === cur) count++;
+      else {
         cellsRle.push(count, cur);
         cur = cells[i];
         count = 1;
@@ -284,6 +333,7 @@ export class GameState {
             dir: m.dir,
             filterMaterial: m.filterMaterial,
             filterMode: m.filterMode,
+            paidMaterials: { ...m.paidMaterials },
           });
         }
       }
@@ -293,8 +343,12 @@ export class GameState {
       version: 1,
       savedAt: new Date().toISOString(),
       seed: this.seed,
+      climateTicks: this.climate.elapsedTicks,
       gold: this.gold,
       totalGoldEarned: this.totalGoldEarned,
+      godMode: this.economy.godMode,
+      inventory: { ...this.economy.inventory },
+      refundRemainder: { ...this.economy.refundRemainder },
       shovelCapacity: this.shovelCapacity,
       shovelRadius: this.shovelRadius,
       unlockedIds: this.research.filter((r) => r.unlocked).map((r) => r.id),
@@ -309,28 +363,34 @@ export class GameState {
     if (!data || data.version !== 1 || !Array.isArray(data.cellsRle)) return false;
 
     this.seed = data.seed ?? 42069;
+    this.climate.reset();
+    this.climate.elapsedTicks = data.climateTicks ?? 0;
+
+    this.economy.reset();
+    if (data.inventory) this.economy.inventory = { ...this.economy.inventory, ...data.inventory };
+    if (data.refundRemainder) {
+      this.economy.refundRemainder = { ...this.economy.refundRemainder, ...data.refundRemainder };
+    }
+
     this.gold = data.gold ?? 0;
     this.totalGoldEarned = data.totalGoldEarned ?? this.gold;
     this.shovelCapacity = data.shovelCapacity ?? 160;
     this.shovelRadius = data.shovelRadius ?? 4;
     this.shovelBuffer = [];
     this.floatingTexts = [];
+    this.undoStack = [];
     this.showHint = false;
 
     this.research = createInitialResearch();
     const unlockedSet = new Set(data.unlockedIds ?? []);
     for (const r of this.research) {
-      if (unlockedSet.has(r.id)) r.unlocked = true;
+      if (unlockedSet.has(r.id) || data.godMode) r.unlocked = true;
     }
+    if (data.godMode) this.activateGodMode();
 
-    if (data.settings) {
-      this.settings = { ...this.settings, ...data.settings };
-    }
-    if (data.camera) {
-      this.camera = { ...this.camera, ...data.camera };
-    }
+    if (data.settings) this.settings = { ...this.settings, ...data.settings };
+    if (data.camera) this.camera = { ...this.camera, ...data.camera };
 
-    // Restore cells from RLE
     engine.cells.fill(Material.EMPTY);
     engine.life.fill(0);
     engine.projectiles = [];
@@ -343,14 +403,13 @@ export class GameState {
       }
     }
 
-    // Restore machines
     engine.chunkMachineCount.fill(0);
     for (let i = 0; i < TILES_W * TILES_H; i++) {
       engine.machines[i] = createEmptyMachineTile();
     }
     for (const m of data.machinesList ?? []) {
       if (m.tx >= 0 && m.tx < TILES_W && m.ty >= 0 && m.ty < TILES_H) {
-        engine.placeMachine(m.tx, m.ty, m.type, m.dir);
+        engine.placeMachine(m.tx, m.ty, m.type, m.dir, m.paidMaterials ?? {});
         const tile = engine.machines[m.ty * TILES_W + m.tx];
         tile.filterMaterial = m.filterMaterial;
         tile.filterMode = m.filterMode;
@@ -361,27 +420,27 @@ export class GameState {
     return true;
   }
 
-  saveToLocalStorage(engine: SandEngine): boolean {
+  saveToLocalStorage(engine: SandEngine, slot = this.activeSaveSlot): boolean {
     try {
       const json = JSON.stringify(this.exportSave(engine));
-      localStorage.setItem(SAVE_STORAGE_KEY, json);
+      localStorage.setItem(saveKeyForSlot(slot), json);
       return true;
     } catch {
       return false;
     }
   }
 
-  hasLocalSave(): boolean {
+  hasLocalSave(slot = this.activeSaveSlot): boolean {
     try {
-      return Boolean(localStorage.getItem(SAVE_STORAGE_KEY));
+      return Boolean(localStorage.getItem(saveKeyForSlot(slot)));
     } catch {
       return false;
     }
   }
 
-  loadFromLocalStorage(engine: SandEngine): boolean {
+  loadFromLocalStorage(engine: SandEngine, slot = this.activeSaveSlot): boolean {
     try {
-      const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+      const raw = localStorage.getItem(saveKeyForSlot(slot));
       if (!raw) return false;
       const parsed = JSON.parse(raw) as SaveDataV1;
       return this.importSave(parsed, engine);
