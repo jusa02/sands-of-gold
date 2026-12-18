@@ -472,7 +472,7 @@ export class GameHUD {
     const ty = Math.floor(gy / 4);
     const pKpa = Math.round(this.engine.air.getPressure(tx, ty));
     const airT = Math.round(this.engine.air.getAirTemp(tx, ty));
-    const cellT = Math.round(this.engine.air.getCellTemp(tx, ty));
+    const cellT = this.engine.temp[gy * this.engine.width + gx];
     const thermoLine = `Cell: ${cellT}°C • Air: ${airT}°C • ${pKpa >= 0 ? '+' : ''}${pKpa} kPa`;
 
     const machine = this.engine.getMachineAtPixel(gx, gy);

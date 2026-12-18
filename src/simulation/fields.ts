@@ -265,6 +265,17 @@ export class AirFields {
         let vx = (pL - pR) * 0.18;
         let vy = (pU - pD) * 0.18;
 
+        // Thermal buoyancy: hot air under cold air rises!
+        const tCur = this.airTempGrid[ti];
+        const tAbove = !this.sealedMask[ti - TILES_W] ? this.airTempGrid[ti - TILES_W] : tCur;
+        const tBelow = !this.sealedMask[ti + TILES_W] ? this.airTempGrid[ti + TILES_W] : tCur;
+        if (tCur > tAbove + 1.0) {
+          vy -= Math.min(2.0, (tCur - tAbove) * 0.035);
+        } else if (tBelow > tCur + 1.0) {
+          // Cool air sinks as warmer air below displaces it
+          vy += Math.min(1.2, (tBelow - tCur) * 0.02);
+        }
+
         const m = machines[ti];
         if (m.type === MachineType.NOZZLE) {
           const boost = Math.max(0.8, pC * 0.12);
@@ -286,7 +297,6 @@ export class AirFields {
         }
 
         // Fractional upwind thermal advection so even gentle airflow carries heat across rooms
-        const tCur = this.airTempGrid[ti];
         const upwindX = vx >= 0 ? Math.max(x0, tx - 1) : Math.min(x1, tx + 1);
         const upwindY = vy >= 0 ? Math.max(y0, ty - 1) : Math.min(y1, ty + 1);
         const fx = Math.min(0.65, Math.abs(vx) * 0.35);

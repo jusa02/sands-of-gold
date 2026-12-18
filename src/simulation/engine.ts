@@ -53,6 +53,7 @@ export class SandEngine {
   readonly tilesH = TILES_H;
 
   cells: Uint8Array;
+  temp: Int16Array;
   life: Uint8Array;
   noise: Uint8Array;
   updated: Uint8Array;
@@ -74,6 +75,8 @@ export class SandEngine {
   constructor() {
     const len = GRID_W * GRID_H;
     this.cells = new Uint8Array(len);
+    this.temp = new Int16Array(len);
+    this.temp.fill(15);
     this.life = new Uint8Array(len);
     this.noise = new Uint8Array(len);
     this.updated = new Uint8Array(len);
@@ -459,15 +462,18 @@ export class SandEngine {
     const m1 = this.cells[i1];
     const l1 = this.life[i1];
     const n1 = this.noise[i1];
+    const t1 = this.temp[i1];
 
     this.cells[i1] = this.cells[i2];
     this.life[i1] = this.life[i2];
     this.noise[i1] = this.noise[i2];
+    this.temp[i1] = this.temp[i2];
     this.updated[i1] = stamp;
 
     this.cells[i2] = m1;
     this.life[i2] = l1;
     this.noise[i2] = n1;
+    this.temp[i2] = t1;
     this.updated[i2] = stamp;
 
     this.wakeChunkAtPixel(x1, y1);
@@ -482,19 +488,32 @@ export class SandEngine {
 
     const ambient = climate ? climate.ambientTemp : 15;
     const tileTemp = this.air.getCellTemp((x / TILE_SIZE) | 0, (y / TILE_SIZE) | 0);
+    // Sync pixel temperature with its local tile temperature
+    this.temp[i] = Math.round(this.temp[i] + (tileTemp - this.temp[i]) * 0.15);
+    const pTemp = this.temp[i];
+
     if (mat === Material.WATER) {
-      if (tileTemp >= 95 && this.rand() < 0.16) {
+      if (pTemp >= 95 && this.rand() < 0.16) {
         this.cells[i] = Material.STEAM;
         this.life[i] = 160;
+        this.temp[i] = 115;
         this.updated[i] = stamp;
         this.wakeChunkAtPixel(x, y);
         return;
       }
-      if (ambient < -1 && tileTemp < 0 && y < 250 && this.rand() < 0.02) {
+      if (ambient < -1 && pTemp < 0 && y < 250 && this.rand() < 0.02) {
         this.cells[i] = Material.ICE;
         this.updated[i] = stamp;
         this.wakeChunkAtPixel(x, y);
         return;
+      }
+      // Fluid thermal buoyancy: warmer water under colder water rises!
+      if (y > 0) {
+        const aboveIdx = (y - 1) * GRID_W + x;
+        if (this.cells[aboveIdx] === Material.WATER && pTemp > this.temp[aboveIdx] + 3 && this.rand() < 0.4) {
+          this.swapCells(x, y, x, y - 1, stamp);
+          return;
+        }
       }
     }
     if ((mat === Material.ICE || mat === Material.SNOW) && ambient > 1 && this.rand() < 0.03) {
