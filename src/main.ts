@@ -58,6 +58,14 @@ engine.callbacks.onReaction = (type) => {
   if (type === 'wet') sfx.playSplash();
 };
 
+engine.callbacks.onPressureLeak = () => {
+  sfx.playPressureLeak();
+};
+
+engine.callbacks.onRupture = (x, y) => {
+  state.addFloatingText(x, y - 2, 'RUPTURE!', '#ef4444');
+};
+
 const hud = new GameHUD(hudRoot, state, engine, sfx, {
   onNewGame: (seed) => {
     state.resetForNewGame(seed);
@@ -187,6 +195,18 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.KINETIC_PRESS;
     case 'WATER_SOURCE':
       return MachineType.WATER_SOURCE;
+    case 'SEAL_WALL':
+      return MachineType.SEAL_WALL;
+    case 'BLOWER':
+      return MachineType.BLOWER;
+    case 'DUCT':
+      return MachineType.DUCT;
+    case 'VALVE':
+      return MachineType.VALVE;
+    case 'AIRLOCK':
+      return MachineType.AIRLOCK;
+    case 'NOZZLE':
+      return MachineType.NOZZLE;
     default:
       return MachineType.NONE;
   }
@@ -296,6 +316,12 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     const ty = Math.floor(gy / TILE_SIZE);
     const existing = engine.getMachineTile(tx, ty);
     if (existing) {
+      if (mType === MachineType.AIRLOCK && existing.type === MachineType.AIRLOCK) {
+        existing.airlockClosed = !existing.airlockClosed;
+        leftDown = false; // Toggle once per click
+        sfx.playPlace(false);
+        return;
+      }
       if (existing.type === mType && existing.dir === state.placeDir) return;
       if (!state.economy.canAfford(mType)) return;
       if (existing.type !== MachineType.NONE) {
@@ -409,6 +435,12 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
   '0': 'BURNER',
   '-': 'KINETIC_PRESS',
   '=': 'WATER_SOURCE',
+  q: 'SEAL_WALL',
+  e: 'BLOWER',
+  f: 'DUCT',
+  v: 'VALVE',
+  g: 'AIRLOCK',
+  n: 'NOZZLE',
   x: 'DEMOLISH',
   X: 'DEMOLISH',
 };
@@ -594,12 +626,85 @@ function renderScene(): void {
         const fColor = MATERIALS[m.filterMaterial].color;
         ctx.fillStyle = `rgb(${fColor[0]},${fColor[1]},${fColor[2]})`;
         ctx.fillRect(sx + z * 1.1, sy + z * 1.1, size - z * 2.2, size - z * 2.2);
+      } else if (m.type === MachineType.BLOWER) {
+        ctx.fillStyle = (engine.tick & 4) === 0 ? '#fdba74' : '#fb923c';
+        ctx.beginPath();
+        const cx = sx + size / 2;
+        const cy = sy + size / 2;
+        ctx.moveTo(cx + m.dir * z * 1.1, cy);
+        ctx.lineTo(cx - m.dir * z * 0.7, cy - z * 0.8);
+        ctx.lineTo(cx - m.dir * z * 0.7, cy + z * 0.8);
+        ctx.closePath();
+        ctx.fill();
+      } else if (m.type === MachineType.AIRLOCK) {
+        ctx.fillStyle = m.airlockClosed ? '#3b82f6' : 'rgba(59, 130, 246, 0.2)';
+        ctx.fillRect(sx + z * 0.6, sy + z * 0.6, size - z * 1.2, size - z * 1.2);
+      } else if (m.type === MachineType.VALVE || m.type === MachineType.NOZZLE) {
+        ctx.fillStyle = m.type === MachineType.VALVE ? '#2dd4bf' : '#facc15';
+        ctx.fillRect(sx + (m.dir === 1 ? size - z * 1.2 : z * 0.3), sy + z * 1.0, z * 0.9, size - z * 2.0);
+      }
+
+      if (engine.air.stressGrid[ty * TILES_W + tx] > 60) {
+        ctx.strokeStyle = (engine.tick & 4) === 0 ? '#ef4444' : '#facc15';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(sx, sy, size, size);
       }
     }
   }
 
-  // Wind overlay
-  if (state.overlayMode === 'WIND') {
+  // Pressure + Airflow / Heat / Wind Overlays
+  if (state.overlayMode === 'PRESSURE') {
+    for (let ty = tyMin; ty <= tyMax; ty++) {
+      for (let tx = txMin; tx <= txMax; tx++) {
+        const ti = ty * TILES_W + tx;
+        const p = engine.air.pressureGrid[ti];
+        const sx = offsetX + tx * TILE_SIZE * z;
+        const sy = offsetY + ty * TILE_SIZE * z;
+        const size = TILE_SIZE * z;
+        if (Math.abs(p) >= 2) {
+          if (p > 0) {
+            const a = Math.min(0.6, 0.1 + p / 220);
+            ctx.fillStyle = p > 120 ? `rgba(239, 68, 68, ${a.toFixed(2)})` : `rgba(251, 146, 60, ${a.toFixed(2)})`;
+          } else {
+            const a = Math.min(0.55, 0.1 + Math.abs(p) / 80);
+            ctx.fillStyle = `rgba(56, 189, 248, ${a.toFixed(2)})`;
+          }
+          ctx.fillRect(sx, sy, size, size);
+        }
+        const vx = engine.air.airVelX[ti];
+        const vy = engine.air.airVelY[ti];
+        const spd = Math.hypot(vx, vy);
+        if (spd > 0.25 && ((tx + ty) & 1) === 0) {
+          const cx = sx + size / 2;
+          const cy = sy + size / 2;
+          ctx.strokeStyle = 'rgba(248, 250, 252, 0.8)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + vx * z * 1.4, cy + vy * z * 1.4);
+          ctx.stroke();
+        }
+      }
+    }
+  } else if (state.overlayMode === 'HEAT') {
+    for (let ty = tyMin; ty <= tyMax; ty++) {
+      for (let tx = txMin; tx <= txMax; tx++) {
+        const t = engine.air.airTempGrid[ty * TILES_W + tx];
+        if (t > 10 && t < 28) continue;
+        const sx = offsetX + tx * TILE_SIZE * z;
+        const sy = offsetY + ty * TILE_SIZE * z;
+        const size = TILE_SIZE * z;
+        if (t <= 10) {
+          ctx.fillStyle = `rgba(56, 189, 248, ${Math.min(0.45, (12 - t) / 40).toFixed(2)})`;
+        } else if (t < 120) {
+          ctx.fillStyle = `rgba(251, 146, 60, ${Math.min(0.45, (t - 25) / 200).toFixed(2)})`;
+        } else {
+          ctx.fillStyle = `rgba(239, 68, 68, ${Math.min(0.65, 0.25 + (t - 120) / 400).toFixed(2)})`;
+        }
+        ctx.fillRect(sx, sy, size, size);
+      }
+    }
+  } else if (state.overlayMode === 'WIND') {
     ctx.strokeStyle = 'rgba(167, 243, 208, 0.55)';
     ctx.lineWidth = 1.2;
     const wx = state.climate.wind;

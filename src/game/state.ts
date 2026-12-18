@@ -26,9 +26,15 @@ export type ToolId =
   | 'BURNER'
   | 'KINETIC_PRESS'
   | 'WATER_SOURCE'
+  | 'SEAL_WALL'
+  | 'BLOWER'
+  | 'DUCT'
+  | 'VALVE'
+  | 'AIRLOCK'
+  | 'NOZZLE'
   | 'DEMOLISH';
 
-export type OverlayMode = 'NONE' | 'WIND';
+export type OverlayMode = 'NONE' | 'PRESSURE' | 'HEAT' | 'WIND';
 
 export interface ResearchItem {
   id: string;
@@ -221,7 +227,19 @@ export class GameState {
 
   isToolUnlocked(tool: ToolId): boolean {
     if (this.economy.godMode) return true;
-    if (tool === 'SHOVEL' || tool === 'SHAKER' || tool === 'COLLECTOR' || tool === 'DEMOLISH') {
+    const starter: ToolId[] = [
+      'SHOVEL',
+      'SHAKER',
+      'COLLECTOR',
+      'SEAL_WALL',
+      'BLOWER',
+      'DUCT',
+      'VALVE',
+      'AIRLOCK',
+      'NOZZLE',
+      'DEMOLISH',
+    ];
+    if (starter.includes(tool)) {
       return true;
     }
     if (tool === 'PIPE' || tool === 'LIQUID_VENT' || tool === 'PUMP') {

@@ -1,4 +1,5 @@
 import { ClimateSystem } from '../game/climate';
+import { AirFields } from './fields';
 import {
   CostMap,
   GRID_H,
@@ -41,6 +42,8 @@ export interface Projectile {
 export interface SimulationCallbacks {
   onGoldCollected?: (x: number, y: number) => void;
   onReaction?: (type: 'wet' | 'burn' | 'press' | 'shaker') => void;
+  onPressureLeak?: () => void;
+  onRupture?: (x: number, y: number) => void;
 }
 
 export class SandEngine {
@@ -62,6 +65,7 @@ export class SandEngine {
 
   minimapPixels: Uint32Array;
   private minimapScanRow = 0;
+  air: AirFields;
 
   tick = 0;
   private rngState = 1337;
@@ -73,6 +77,7 @@ export class SandEngine {
     this.life = new Uint8Array(len);
     this.noise = new Uint8Array(len);
     this.updated = new Uint8Array(len);
+    this.air = new AirFields();
 
     for (let i = 0; i < len; i++) {
       this.noise[i] = (this.randInt(256)) & 0xff;
@@ -324,6 +329,46 @@ export class SandEngine {
       this.chunkNext[i] = 0;
     }
 
+    if ((this.tick & 1) === 0) {
+      const txMin = Math.floor(viewMinX / TILE_SIZE) - 10;
+      const tyMin = Math.floor(viewMinY / TILE_SIZE) - 10;
+      const txMax = Math.ceil(viewMaxX / TILE_SIZE) + 10;
+      const tyMax = Math.ceil(viewMaxY / TILE_SIZE) + 10;
+      const fallbackClimate = climate ?? new ClimateSystem();
+      this.air.stepWindow(
+        txMin,
+        tyMin,
+        txMax,
+        tyMax,
+        this.cells,
+        this.machines,
+        GRID_W,
+        fallbackClimate,
+        () => this.callbacks.onPressureLeak?.(),
+        (rtx, rty) => {
+          // Overpressure rupture!
+          const m = this.machines[rty * TILES_W + rtx];
+          if (m.type !== MachineType.NONE) {
+            this.removeMachine(rtx, rty);
+          } else {
+            const rx0 = rtx * TILE_SIZE;
+            const ry0 = rty * TILE_SIZE;
+            for (let dy = 0; dy < TILE_SIZE; dy++) {
+              for (let dx = 0; dx < TILE_SIZE; dx++) {
+                if (this.cells[(ry0 + dy) * GRID_W + (rx0 + dx)] !== Material.BEDROCK) {
+                  this.cells[(ry0 + dy) * GRID_W + (rx0 + dx)] = Material.STEAM;
+                  this.life[(ry0 + dy) * GRID_W + (rx0 + dx)] = 90;
+                }
+              }
+            }
+          }
+          this.wakeChunkAtPixel(rtx * TILE_SIZE, rty * TILE_SIZE);
+          this.callbacks.onPressureLeak?.();
+          this.callbacks.onRupture?.(rtx * TILE_SIZE + 2, rty * TILE_SIZE + 2);
+        }
+      );
+    }
+
     this.stepMachines();
     this.stepProjectiles();
 
@@ -436,11 +481,21 @@ export class SandEngine {
     if (mat === Material.EMPTY) return;
 
     const ambient = climate ? climate.ambientTemp : 15;
-    if (mat === Material.WATER && ambient < -1 && y < 250 && this.rand() < 0.02) {
-      this.cells[i] = Material.ICE;
-      this.updated[i] = stamp;
-      this.wakeChunkAtPixel(x, y);
-      return;
+    const tileTemp = this.air.getCellTemp((x / TILE_SIZE) | 0, (y / TILE_SIZE) | 0);
+    if (mat === Material.WATER) {
+      if (tileTemp >= 95 && this.rand() < 0.16) {
+        this.cells[i] = Material.STEAM;
+        this.life[i] = 160;
+        this.updated[i] = stamp;
+        this.wakeChunkAtPixel(x, y);
+        return;
+      }
+      if (ambient < -1 && tileTemp < 0 && y < 250 && this.rand() < 0.02) {
+        this.cells[i] = Material.ICE;
+        this.updated[i] = stamp;
+        this.wakeChunkAtPixel(x, y);
+        return;
+      }
     }
     if ((mat === Material.ICE || mat === Material.SNOW) && ambient > 1 && this.rand() < 0.03) {
       this.cells[i] = Material.WATER;

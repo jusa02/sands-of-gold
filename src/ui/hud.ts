@@ -28,6 +28,12 @@ const HOTBAR_TOOLS: HotbarDef[] = [
   { id: 'BURNER', key: '0', label: 'Burner', color: '#f97316', machineType: MachineType.BURNER },
   { id: 'KINETIC_PRESS', key: '-', label: 'Press', color: '#c084fc', machineType: MachineType.KINETIC_PRESS },
   { id: 'WATER_SOURCE', key: '=', label: 'Spring', color: '#3b82f6', machineType: MachineType.WATER_SOURCE },
+  { id: 'SEAL_WALL', key: 'q', label: 'Bulkhead', color: '#334155', machineType: MachineType.SEAL_WALL },
+  { id: 'BLOWER', key: 'e', label: 'Blower', color: '#fb923c', machineType: MachineType.BLOWER, directional: true },
+  { id: 'DUCT', key: 'f', label: 'Duct', color: '#64748b', machineType: MachineType.DUCT },
+  { id: 'VALVE', key: 'v', label: 'Valve', color: '#2dd4bf', machineType: MachineType.VALVE, directional: true },
+  { id: 'AIRLOCK', key: 'g', label: 'Airlock', color: '#60a5fa', machineType: MachineType.AIRLOCK },
+  { id: 'NOZZLE', key: 'n', label: 'Nozzle', color: '#facc15', machineType: MachineType.NOZZLE, directional: true },
   { id: 'DEMOLISH', key: 'X', label: 'Salvage', color: '#ef4444' },
 ];
 
@@ -268,7 +274,9 @@ export class GameHUD {
   }
 
   cycleOverlay(): void {
-    this.state.overlayMode = this.state.overlayMode === 'NONE' ? 'WIND' : 'NONE';
+    const order = ['NONE', 'PRESSURE', 'HEAT', 'WIND'] as const;
+    const idx = order.indexOf(this.state.overlayMode);
+    this.state.overlayMode = order[(idx + 1) % order.length];
     this.syncTopBar();
   }
 
@@ -400,7 +408,7 @@ export class GameHUD {
 
     this.godBtn.textContent = this.state.economy.godMode ? 'Godmode: ON' : 'Godmode';
     this.godBtn.className = `btn btn-god${this.state.economy.godMode ? ' active' : ''}`;
-    this.overlayBtn.textContent = `Wind: ${this.state.overlayMode === 'WIND' ? 'ON' : 'Off'} (T)`;
+    this.overlayBtn.textContent = `Overlay: ${this.state.overlayMode === 'NONE' ? 'Off' : this.state.overlayMode} (T)`;
     this.pauseBtn.textContent = this.state.paused ? 'Resume' : 'Pause';
     this.speedBtn.textContent = `${this.state.settings.simSpeed}x`;
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
@@ -441,6 +449,13 @@ export class GameHUD {
       return;
     }
 
+    const tx = Math.floor(gx / 4);
+    const ty = Math.floor(gy / 4);
+    const pKpa = Math.round(this.engine.air.getPressure(tx, ty));
+    const airT = Math.round(this.engine.air.getAirTemp(tx, ty));
+    const cellT = Math.round(this.engine.air.getCellTemp(tx, ty));
+    const thermoLine = `Cell: ${cellT}°C • Air: ${airT}°C • ${pKpa >= 0 ? '+' : ''}${pKpa} kPa`;
+
     const machine = this.engine.getMachineAtPixel(gx, gy);
     if (machine) {
       const def = MACHINE_DEFS[machine.type];
@@ -451,20 +466,22 @@ export class GameHUD {
         status = 'UNGROUNDED! Place on solid stone/ground.';
       } else if (machine.type === MachineType.FILTER) {
         status = `${machine.filterMode} ${MATERIALS[machine.filterMaterial].name}`;
+      } else if (machine.type === MachineType.AIRLOCK) {
+        status = `${machine.airlockClosed ? 'SEALED (Closed)' : 'OPEN'} — Click with Airlock tool (G) to toggle.`;
       }
-      this.inspectorTitleEl.textContent = def.name;
-      this.inspectorSubEl.textContent = status;
+      this.inspectorTitleEl.textContent = `${def.name} (${pKpa >= 0 ? '+' : ''}${pKpa} kPa)`;
+      this.inspectorSubEl.textContent = `${thermoLine} — ${status}`;
       return;
     }
 
     const mat = this.engine.getCell(gx, gy);
     const def = MATERIALS[mat];
-    this.inspectorTitleEl.textContent = def.name;
+    this.inspectorTitleEl.textContent = `${def.name} (${pKpa >= 0 ? '+' : ''}${pKpa} kPa)`;
     const hasScanner = this.state.isResearchUnlocked('scanner');
     if (hasScanner) {
-      this.inspectorSubEl.textContent = `Density ${def.density} • ${def.description}`;
+      this.inspectorSubEl.textContent = `${thermoLine} • Density ${def.density} • ${def.description}`;
     } else {
-      this.inspectorSubEl.textContent = def.description;
+      this.inspectorSubEl.textContent = `${thermoLine} • ${def.description}`;
     }
   }
 

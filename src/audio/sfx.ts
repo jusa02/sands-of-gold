@@ -6,6 +6,7 @@ export class SoundFX {
   private lastGoldTime = 0;
   private lastSplashTime = 0;
   private lastPlaceTime = 0;
+  private lastLeakTime = 0;
 
   setVolume(vol: number, muted: boolean): void {
     this.volume = Math.max(0, Math.min(1, vol));
@@ -152,5 +153,40 @@ export class SoundFX {
       osc.start(start);
       osc.stop(start + 0.19);
     });
+  }
+
+  playPressureLeak(): void {
+    const nowMs = performance.now();
+    if (nowMs - this.lastLeakTime < 260) return;
+    this.lastLeakTime = nowMs;
+
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * 0.12);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2400, t);
+    bp.frequency.exponentialRampToValueAtTime(1100, t + 0.12);
+    bp.Q.value = 4.0;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.09 * this.volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(t);
   }
 }

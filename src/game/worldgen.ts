@@ -1,9 +1,9 @@
 import { SandEngine } from '../simulation/engine';
-import { GRID_H, GRID_W, TILE_SIZE, TILES_H, TILES_W, createEmptyMachineTile } from '../simulation/machines';
+import { GRID_H, GRID_W, MachineType, TILE_SIZE, TILES_H, TILES_W, createEmptyMachineTile } from '../simulation/machines';
 import { Material } from '../simulation/materials';
 
-export const SPAWN_X = 1140;
-export const SPAWN_Y = 175;
+export const SPAWN_X = 1120;
+export const SPAWN_Y = 172;
 
 function hashString(str: string): number {
   let h = 2166136261 >>> 0;
@@ -187,6 +187,30 @@ export function generateWorld(engine: SandEngine, seed: number): void {
       engine.setCellQuiet(x, y, Material.BEDROCK);
     }
   }
+
+  // Starter Pressurized Hot-Air Chamber next to the main water pool
+  // Chamber tiles: tx = 287..295, ty = 43..47 (x = 1148..1180, y = 172..188)
+  engine.air.reset(15);
+  for (let ty = 43; ty <= 47; ty++) {
+    for (let tx = 287; tx <= 295; tx++) {
+      const isBorder = ty === 43 || ty === 47 || tx === 287 || tx === 295;
+      if (isBorder) {
+        engine.placeMachine(tx, ty, MachineType.SEAL_WALL, 1);
+      } else {
+        for (let dy = 0; dy < TILE_SIZE; dy++) {
+          for (let dx = 0; dx < TILE_SIZE; dx++) {
+            engine.setCellQuiet(tx * TILE_SIZE + dx, ty * TILE_SIZE + dy, Material.EMPTY);
+          }
+        }
+      }
+    }
+  }
+  // Blower on left wall pumping hot air in, Valve + Nozzle on right wall aiming at water pool
+  engine.placeMachine(287, 45, MachineType.BLOWER, 1);
+  engine.placeMachine(295, 45, MachineType.VALVE, 1);
+  engine.placeMachine(296, 45, MachineType.NOZZLE, 1);
+  // Blast Airlock on roof so player can enter/inspect
+  engine.placeMachine(291, 43, MachineType.AIRLOCK, 1);
 
   engine.rebuildMinimap();
 }

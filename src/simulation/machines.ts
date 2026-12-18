@@ -19,6 +19,12 @@ export const enum MachineType {
   BURNER = 9,
   KINETIC_PRESS = 10,
   WATER_SOURCE = 11,
+  SEAL_WALL = 12,
+  BLOWER = 13,
+  DUCT = 14,
+  VALVE = 15,
+  AIRLOCK = 16,
+  NOZZLE = 17,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -31,6 +37,7 @@ export interface MachineTile {
   filterMode: FilterMode;
   grounded: boolean;
   clogged: boolean;
+  airlockClosed: boolean;
   paidMaterials: CostMap;
   activeTick: number;
 }
@@ -167,6 +174,66 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     color: '#1d4ed8',
     accent: '#93c5fd',
   },
+  [MachineType.SEAL_WALL]: {
+    type: MachineType.SEAL_WALL,
+    name: 'Pressure Bulkhead',
+    shortName: 'Bulkhead',
+    description: 'Reinforced airtight wall holding up to +210 kPa without cracking.',
+    cost: { STONE: 3, SAND: 1 },
+    solidToSand: true,
+    color: '#334155',
+    accent: '#94a3b8',
+  },
+  [MachineType.BLOWER]: {
+    type: MachineType.BLOWER,
+    name: 'Hot-Air Blower',
+    shortName: 'Blower',
+    description: 'Pumps and heats air in the arrow direction, pressurizing sealed rooms.',
+    cost: { STONE: 5, SAND: 3 },
+    solidToSand: false,
+    color: '#9a3412',
+    accent: '#fb923c',
+  },
+  [MachineType.DUCT]: {
+    type: MachineType.DUCT,
+    name: 'Pressure Duct',
+    shortName: 'Duct',
+    description: 'Insulated airflow channel carrying hot pressurized air without leaking.',
+    cost: { STONE: 2 },
+    solidToSand: false,
+    color: '#475569',
+    accent: '#cbd5e1',
+  },
+  [MachineType.VALVE]: {
+    type: MachineType.VALVE,
+    name: 'Relief Valve',
+    shortName: 'Valve',
+    description: 'One-way pressure valve: opens above +18 kPa to vent hot air in arrow direction.',
+    cost: { STONE: 4, DIRT: 2 },
+    solidToSand: false,
+    color: '#0f766e',
+    accent: '#2dd4bf',
+  },
+  [MachineType.AIRLOCK]: {
+    type: MachineType.AIRLOCK,
+    name: 'Blast Airlock',
+    shortName: 'Airlock',
+    description: 'Toggleable airtight door (click with Airlock tool to open/close without losing seal).',
+    cost: { STONE: 4, SAND: 2 },
+    solidToSand: false,
+    color: '#1e3a8a',
+    accent: '#60a5fa',
+  },
+  [MachineType.NOZZLE]: {
+    type: MachineType.NOZZLE,
+    name: 'Diffuser Nozzle',
+    shortName: 'Nozzle',
+    description: 'Focuses escaping overpressure into a high-velocity hot-air jet onto water.',
+    cost: { STONE: 4, SAND: 2 },
+    solidToSand: false,
+    color: '#7c2d12',
+    accent: '#facc15',
+  },
 };
 
 export function createEmptyMachineTile(): MachineTile {
@@ -177,6 +244,7 @@ export function createEmptyMachineTile(): MachineTile {
     filterMode: 'ALLOW',
     grounded: true,
     clogged: false,
+    airlockClosed: true,
     paidMaterials: {},
     activeTick: -100,
   };

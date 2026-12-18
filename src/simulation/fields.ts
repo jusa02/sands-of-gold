@@ -1,0 +1,331 @@
+import { ClimateSystem } from '../game/climate';
+import { MACHINE_DEFS, MachineTile, MachineType, TILE_SIZE, TILES_H, TILES_W } from './machines';
+import { Material, MaterialState, MATERIALS } from './materials';
+
+export class AirFields {
+  /** Relative air pressure in kPa (-50 to +250, 0 = ambient) */
+  pressureGrid: Float32Array;
+  pressureNext: Float32Array;
+  /** Air temperature in °C (-40 to +600) */
+  airTempGrid: Float32Array;
+  airTempNext: Float32Array;
+  /** Solid/liquid cell tile temperature in °C (-40 to +600) */
+  cellTempGrid: Float32Array;
+  /** Airflow velocity vectors */
+  airVelX: Float32Array;
+  airVelY: Float32Array;
+  /** Structural stress counter for overpressure rupture warnings */
+  stressGrid: Uint8Array;
+  /** Cached air-blocking mask per 4x4 tile (1 = sealed/blocked, 0 = open) */
+  sealedMask: Uint8Array;
+
+  maxActivePressure = 0;
+  leakDetected = false;
+
+  constructor() {
+    const len = TILES_W * TILES_H;
+    this.pressureGrid = new Float32Array(len);
+    this.pressureNext = new Float32Array(len);
+    this.airTempGrid = new Float32Array(len);
+    this.airTempNext = new Float32Array(len);
+    this.cellTempGrid = new Float32Array(len);
+    this.airVelX = new Float32Array(len);
+    this.airVelY = new Float32Array(len);
+    this.stressGrid = new Uint8Array(len);
+    this.sealedMask = new Uint8Array(len);
+    this.reset();
+  }
+
+  reset(ambient = 15): void {
+    this.pressureGrid.fill(0);
+    this.pressureNext.fill(0);
+    this.airTempGrid.fill(ambient);
+    this.airTempNext.fill(ambient);
+    this.cellTempGrid.fill(ambient);
+    this.airVelX.fill(0);
+    this.airVelY.fill(0);
+    this.stressGrid.fill(0);
+    this.sealedMask.fill(0);
+    this.maxActivePressure = 0;
+    this.leakDetected = false;
+  }
+
+  getPressure(tx: number, ty: number): number {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return 0;
+    return this.pressureGrid[ty * TILES_W + tx];
+  }
+
+  getAirTemp(tx: number, ty: number): number {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return 15;
+    return this.airTempGrid[ty * TILES_W + tx];
+  }
+
+  getCellTemp(tx: number, ty: number): number {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return 15;
+    return this.cellTempGrid[ty * TILES_W + tx];
+  }
+
+  addAirHeat(tx: number, ty: number, deltaTemp: number, deltaPressure = 0): void {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return;
+    const i = ty * TILES_W + tx;
+    this.airTempGrid[i] = Math.max(-45, Math.min(600, this.airTempGrid[i] + deltaTemp));
+    this.pressureGrid[i] = Math.max(-50, Math.min(250, this.pressureGrid[i] + deltaPressure));
+  }
+
+  /**
+   * Solve air pressure relaxation, airflow velocities, advection, and hot-air -> water heat transfer
+   * within the active region [txMin..txMax] x [tyMin..tyMax].
+   */
+  stepWindow(
+    txMin: number,
+    tyMin: number,
+    txMax: number,
+    tyMax: number,
+    cells: Uint8Array,
+    machines: MachineTile[],
+    gridW: number,
+    climate: ClimateSystem,
+    onLeak?: (tx: number, ty: number) => void,
+    onRupture?: (tx: number, ty: number) => void
+  ): void {
+    const x0 = Math.max(1, txMin);
+    const x1 = Math.min(TILES_W - 2, txMax);
+    const y0 = Math.max(1, tyMin);
+    const y1 = Math.min(TILES_H - 2, tyMax);
+    const ambient = climate.ambientTemp;
+
+    this.maxActivePressure = 0;
+    this.leakDetected = false;
+
+    // 1. Update sealedMask & thermal sources/sinks in active window
+    for (let ty = y0 - 1; ty <= y1 + 1; ty++) {
+      const py0 = ty * TILE_SIZE;
+      for (let tx = x0 - 1; tx <= x1 + 1; tx++) {
+        const ti = ty * TILES_W + tx;
+        const m = machines[ti];
+        const mDef = MACHINE_DEFS[m.type];
+
+        let blocked = false;
+        let solidPixels = 0;
+        let waterPixels = 0;
+        const px0 = tx * TILE_SIZE;
+        for (let dy = 0; dy < TILE_SIZE; dy++) {
+          const row = (py0 + dy) * gridW + px0;
+          for (let dx = 0; dx < TILE_SIZE; dx++) {
+            const mat = cells[row + dx] as Material;
+            const st = MATERIALS[mat].state;
+            if (st === MaterialState.STATIC || st === MaterialState.POWDER) solidPixels++;
+            else if (mat === Material.WATER) waterPixels++;
+          }
+        }
+
+        if (m.type === MachineType.AIRLOCK) {
+          blocked = m.airlockClosed;
+        } else if (
+          m.type === MachineType.DUCT ||
+          m.type === MachineType.VALVE ||
+          m.type === MachineType.NOZZLE ||
+          m.type === MachineType.BLOWER
+        ) {
+          blocked = false; // Hollow/flow-through air machines
+        } else if (m.type !== MachineType.NONE && mDef.solidToSand) {
+          blocked = true;
+        } else if (solidPixels >= 10 || waterPixels >= 12) {
+          blocked = true; // Dense walls or liquid plugs seal air
+        }
+
+        this.sealedMask[ti] = blocked ? 1 : 0;
+
+        // Apply active machine pressure/heat injections
+        if (m.type === MachineType.BLOWER && !blocked) {
+          const inX = tx - m.dir;
+          const outX = tx + m.dir;
+          const backP = this.pressureGrid[ty * TILES_W + outX] ?? 0;
+          // Backpressure reduces throughput slightly
+          const gain = Math.max(0.4, 3.2 - backP * 0.012);
+          const outIdx = ty * TILES_W + outX;
+          if (!this.sealedMask[outIdx]) {
+            this.pressureGrid[outIdx] = Math.min(240, this.pressureGrid[outIdx] + gain);
+            // Hot-air blower heats compressed air!
+            this.airTempGrid[outIdx] = Math.min(260, this.airTempGrid[outIdx] + (210 - this.airTempGrid[outIdx]) * 0.14);
+            this.airVelX[ti] = m.dir * 2.2;
+          }
+          // Draw slightly from intake
+          const inIdx = ty * TILES_W + inX;
+          if (!this.sealedMask[inIdx]) {
+            this.pressureGrid[inIdx] = Math.max(-35, this.pressureGrid[inIdx] - gain * 0.35);
+          }
+        } else if (m.type === MachineType.BURNER) {
+          this.airTempGrid[ti] = Math.min(480, this.airTempGrid[ti] + (420 - this.airTempGrid[ti]) * 0.18);
+          this.cellTempGrid[ti] = Math.min(480, this.cellTempGrid[ti] + (420 - this.cellTempGrid[ti]) * 0.15);
+        }
+
+        // Sky / open outdoor boundary gently equalizes to 0 kPa & ambient temp
+        if (ty < 22 && !blocked && m.type === MachineType.NONE) {
+          this.pressureGrid[ti] *= 0.72;
+          this.airTempGrid[ti] += (ambient - this.airTempGrid[ti]) * 0.08;
+        }
+      }
+    }
+
+    // 2. Iterative Pressure Relaxation (6 Jacobi iterations)
+    for (let iter = 0; iter < 6; iter++) {
+      for (let ty = y0; ty <= y1; ty++) {
+        for (let tx = x0; tx <= x1; tx++) {
+          const ti = ty * TILES_W + tx;
+          if (this.sealedMask[ti]) {
+            this.pressureNext[ti] = 0;
+            continue;
+          }
+
+          const pCenter = this.pressureGrid[ti];
+          const m = machines[ti];
+
+          let sumP = 0;
+          let openCount = 0;
+
+          const neighbors = [
+            [tx + 1, ty, 1, 0],
+            [tx - 1, ty, -1, 0],
+            [tx, ty + 1, 0, 1],
+            [tx, ty - 1, 0, -1],
+          ];
+
+          for (const [nx, ny, dx, dy] of neighbors) {
+            const ni = ny * TILES_W + nx;
+            if (this.sealedMask[ni]) continue;
+
+            // Check Valve one-way / threshold behavior
+            if (m.type === MachineType.VALVE) {
+              const threshold = 18;
+              if (dx === m.dir && pCenter < threshold) continue;
+              if (dx === -m.dir && this.pressureGrid[ni] < pCenter) continue;
+            }
+            // Ducts resist leaking perpendicular to their flow unless connected to open machine
+            const nm = machines[ni];
+            if (m.type === MachineType.DUCT && dy !== 0 && nm.type === MachineType.NONE) {
+              continue;
+            }
+
+            sumP += this.pressureGrid[ni];
+            openCount++;
+          }
+
+          if (openCount > 0) {
+            const avg = sumP / openCount;
+            // Very slight natural damping
+            this.pressureNext[ti] = pCenter + (avg - pCenter) * 0.65;
+          } else {
+            this.pressureNext[ti] = pCenter;
+          }
+        }
+      }
+
+      for (let ty = y0; ty <= y1; ty++) {
+        for (let tx = x0; tx <= x1; tx++) {
+          const ti = ty * TILES_W + tx;
+          this.pressureGrid[ti] = this.pressureNext[ti];
+        }
+      }
+    }
+
+    // 3. Compute airflow velocities (-∇P), advection, adiabatic heating/cooling, & water heat transfer
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const ti = ty * TILES_W + tx;
+        const pC = this.pressureGrid[ti];
+
+        if (Math.abs(pC) > this.maxActivePressure) {
+          this.maxActivePressure = Math.abs(pC);
+        }
+
+        // Structural stress check on sealed walls next to high overpressure
+        if (this.sealedMask[ti]) {
+          const m = machines[ti];
+          const maxSafeP = m.type === MachineType.SEAL_WALL ? 210 : 125;
+          const adjMaxP = Math.max(
+            this.pressureGrid[ti - 1],
+            this.pressureGrid[ti + 1],
+            this.pressureGrid[ti - TILES_W],
+            this.pressureGrid[ti + TILES_W]
+          );
+          if (adjMaxP > maxSafeP) {
+            this.stressGrid[ti] = Math.min(255, this.stressGrid[ti] + 3);
+            if (this.stressGrid[ti] >= 180) {
+              this.stressGrid[ti] = 0;
+              onRupture?.(tx, ty);
+            }
+          } else if (this.stressGrid[ti] > 0) {
+            this.stressGrid[ti]--;
+          }
+          this.airVelX[ti] = 0;
+          this.airVelY[ti] = 0;
+          continue;
+        }
+
+        const pL = this.sealedMask[ti - 1] ? pC : this.pressureGrid[ti - 1];
+        const pR = this.sealedMask[ti + 1] ? pC : this.pressureGrid[ti + 1];
+        const pU = this.sealedMask[ti - TILES_W] ? pC : this.pressureGrid[ti - TILES_W];
+        const pD = this.sealedMask[ti + TILES_W] ? pC : this.pressureGrid[ti + TILES_W];
+
+        let vx = (pL - pR) * 0.18;
+        let vy = (pU - pD) * 0.18;
+
+        const m = machines[ti];
+        if (m.type === MachineType.NOZZLE) {
+          // Focus pressure into directional jet
+          const boost = Math.max(0.5, pC * 0.08);
+          vx = m.dir * (1.2 + boost);
+          vy = 0.35; // Slight downward aim onto water
+        } else if (m.type === MachineType.BLOWER) {
+          vx = m.dir * 2.0;
+        }
+
+        vx = Math.max(-3.5, Math.min(3.5, vx));
+        vy = Math.max(-3.5, Math.min(3.5, vy));
+        this.airVelX[ti] = vx;
+        this.airVelY[ti] = vy;
+
+        const speed = Math.hypot(vx, vy);
+        if (speed > 1.4 && pC > 12) {
+          this.leakDetected = true;
+          if (Math.random() < 0.03) onLeak?.(tx, ty);
+        }
+
+        // Semi-Lagrangian thermal advection + diffusion
+        const srcX = Math.max(x0, Math.min(x1, Math.round(tx - vx * 0.45)));
+        const srcY = Math.max(y0, Math.min(y1, Math.round(ty - vy * 0.45)));
+        let tAdv = this.airTempGrid[srcY * TILES_W + srcX];
+
+        // Neighbor thermal diffusion
+        const tAvg =
+          (this.airTempGrid[ti - 1] +
+            this.airTempGrid[ti + 1] +
+            this.airTempGrid[ti - TILES_W] +
+            this.airTempGrid[ti + TILES_W]) *
+          0.25;
+        tAdv += (tAvg - tAdv) * 0.12;
+
+        // Subtle adiabatic compression/expansion
+        if (pC > 25 && speed < 0.4) tAdv += 0.05;
+        else if (speed > 1.8) tAdv -= 0.04;
+
+        this.airTempNext[ti] = Math.max(-45, Math.min(600, tAdv));
+
+        // Hot Air -> Water/Cell convective heat transfer!
+        const cTemp = this.cellTempGrid[ti];
+        const transferRate = 0.08 + Math.min(0.25, speed * 0.08 + Math.max(0, pC) * 0.0015);
+        const delta = (tAdv - cTemp) * transferRate;
+        this.cellTempGrid[ti] = Math.max(-45, Math.min(600, cTemp + delta));
+        this.airTempNext[ti] -= delta * 0.35;
+      }
+    }
+
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const ti = ty * TILES_W + tx;
+        this.airTempGrid[ti] = this.airTempNext[ti];
+      }
+    }
+  }
+}
