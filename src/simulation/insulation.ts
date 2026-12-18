@@ -2,6 +2,7 @@ export interface WallMaterialProps {
   id: string;
   thermalConductivity: number; // W/(m*K) relative
   insulationFactor: number; // R-value per tile (Concrete = 1.0, Stone = 0.85, Sand = 1.4, Insulation = 3.5)
+  uValue: number | null; // W/(m²·K) overall heat transfer coefficient (null = non-conducting)
   heatCapacity: number; // J/K per tile
   attenuationFactor: number; // 0..1 per-layer damping multiplier
 }
@@ -11,6 +12,7 @@ export const WALL_MATERIALS: Record<string, WallMaterialProps> = {
     id: 'CONCRETE',
     thermalConductivity: 0.34,
     insulationFactor: 1.0,
+    uValue: 2.15,
     heatCapacity: 1050,
     attenuationFactor: 0.67,
   },
@@ -18,6 +20,7 @@ export const WALL_MATERIALS: Record<string, WallMaterialProps> = {
     id: 'STONE',
     thermalConductivity: 0.42,
     insulationFactor: 0.85,
+    uValue: 2.5,
     heatCapacity: 900,
     attenuationFactor: 0.72,
   },
@@ -25,6 +28,7 @@ export const WALL_MATERIALS: Record<string, WallMaterialProps> = {
     id: 'SAND',
     thermalConductivity: 0.18,
     insulationFactor: 1.4,
+    uValue: 1.4,
     heatCapacity: 830,
     attenuationFactor: 0.58,
   },
@@ -32,10 +36,83 @@ export const WALL_MATERIALS: Record<string, WallMaterialProps> = {
     id: 'INSULATION',
     thermalConductivity: 0.06,
     insulationFactor: 3.5,
+    uValue: 0.2,
     heatCapacity: 450,
     attenuationFactor: 0.35,
   },
 };
+
+/**
+ * Combines thermal resistances in series across consecutive wall layers:
+ * R_total = sum(1 / u_i), effectiveU = 1 / R_total.
+ */
+export function computeEffectiveUValue(layers: WallMaterialProps[]): number {
+  if (!layers || layers.length === 0) return 0;
+  let rTotal = 0;
+  for (const layer of layers) {
+    if (layer.uValue === null || !Number.isFinite(layer.uValue) || layer.uValue <= 0) {
+      return 0;
+    }
+    rTotal += 1 / layer.uValue;
+  }
+  return rTotal > 0 ? 1 / rTotal : 0;
+}
+
+export interface ThermalSpaceNode {
+  temperatureK: number;
+  heatCapacityJK: number;
+}
+
+export interface WallHeatTransferResult {
+  effectiveU: number;
+  heatTransferW: number;
+  heatDeltaJ: number;
+}
+
+/**
+ * Active wall heat-transfer solver using effective U-value:
+ *   heatTransferW = effectiveU * area * (tempA_K - tempB_K)
+ *   heatDeltaJ = heatTransferW * dt
+ * Clamps energy exchange per step so temperatures never overshoot or oscillate.
+ */
+export function stepWallHeatTransfer(
+  spaceA: ThermalSpaceNode,
+  spaceB: ThermalSpaceNode,
+  layers: WallMaterialProps[],
+  areaM2: number,
+  dt: number
+): WallHeatTransferResult {
+  const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
+  const safeArea = Math.max(0, Number.isFinite(areaM2) ? areaM2 : 0);
+  const effectiveU = computeEffectiveUValue(layers);
+
+  if (safeDt <= 0 || safeArea <= 0 || effectiveU <= 0) {
+    return { effectiveU, heatTransferW: 0, heatDeltaJ: 0 };
+  }
+
+  const tA = Math.max(1, Number.isFinite(spaceA.temperatureK) ? spaceA.temperatureK : 293.15);
+  const tB = Math.max(1, Number.isFinite(spaceB.temperatureK) ? spaceB.temperatureK : 293.15);
+  const capA = Math.max(10, Number.isFinite(spaceA.heatCapacityJK) ? spaceA.heatCapacityJK : 1000);
+  const capB = Math.max(10, Number.isFinite(spaceB.heatCapacityJK) ? spaceB.heatCapacityJK : 1000);
+
+  const deltaT = tA - tB;
+  const rawHeatW = effectiveU * safeArea * deltaT;
+  const rawDeltaJ = rawHeatW * safeDt;
+
+  // Equilibrium-safe anti-overshoot clamp: at most 45% of the heat needed to equalize A and B
+  const maxEqJ = (Math.abs(deltaT) * capA * capB) / (capA + capB);
+  const maxStepJ = maxEqJ * 0.45;
+  const clampedDeltaJ = Math.max(-maxStepJ, Math.min(maxStepJ, rawDeltaJ));
+
+  spaceA.temperatureK = Math.max(1, tA - clampedDeltaJ / capA);
+  spaceB.temperatureK = Math.max(1, tB + clampedDeltaJ / capB);
+
+  return {
+    effectiveU,
+    heatTransferW: clampedDeltaJ / safeDt,
+    heatDeltaJ: clampedDeltaJ,
+  };
+}
 
 export interface WallAttenuationResult {
   totalRValue: number;

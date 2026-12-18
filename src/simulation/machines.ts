@@ -31,6 +31,7 @@ export const enum MachineType {
   PURIFICATION_PYLON = 21,
   AIR_CANNON = 22,
   LASER_TURRET = 23,
+  INSULATION_BLOCK = 24,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -55,6 +56,7 @@ export interface MachineDef {
   description: string;
   cost: CostMap;
   solidToSand: boolean;
+  uValue?: number | null; // W/(m²·K)
   color: string;
   accent: string;
 }
@@ -184,9 +186,10 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     type: MachineType.SEAL_WALL,
     name: 'Concrete Block',
     shortName: 'Concrete',
-    description: 'Basic structural building block. Airtight, waterproof, and holds up to +210 kPa.',
-    cost: { STONE: 2, SAND: 2 },
+    description: 'Basic structural building block. Airtight, waterproof, U=2.15 W/(m²·K).',
+    cost: { STONE: 2, DIRT: 2 },
     solidToSand: true,
+    uValue: 2.15,
     color: '#64748b',
     accent: '#cbd5e1',
   },
@@ -299,6 +302,17 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     solidToSand: false,
     color: '#881337',
     accent: '#f43f5e',
+  },
+  [MachineType.INSULATION_BLOCK]: {
+    type: MachineType.INSULATION_BLOCK,
+    name: 'Insulation Block',
+    shortName: 'Insul',
+    description: 'High-resistance thermal barrier (U=0.20 W/(m²·K)). Combines in series with walls.',
+    cost: { STONE: 2, DIRT: 2 },
+    solidToSand: true,
+    uValue: 0.2,
+    color: '#ca8a04',
+    accent: '#fef08a',
   },
 };
 

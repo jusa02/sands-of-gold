@@ -631,7 +631,13 @@ export class GameHUD {
     const airT = Math.round(this.engine.air.getAirTemp(tx, ty));
     const rho = this.engine.air.getDensity(tx, ty).toFixed(2);
     const cellT = this.engine.temp[gy * this.engine.width + gx];
-    const thermoLine = `Cell: ${cellT}°C • Air: ${airT}°C • ${pKpa >= 0 ? '+' : ''}${pKpa} kPa • ρ ${rho} kg/m³`;
+    const uVal = this.engine.air.getTileUValue(tx, ty, this.engine.machines, this.engine.cells, this.engine.width);
+    const effU = this.engine.air.getEffectiveBarrierU(tx, ty, this.engine.machines, this.engine.cells, this.engine.width);
+    const uText =
+      uVal !== null
+        ? ` • U ${uVal.toFixed(2)}${effU !== null ? ` (Eff ${effU.toFixed(2)})` : ''} W/m²K`
+        : '';
+    const thermoLine = `Cell: ${cellT}°C • Air: ${airT}°C • ${pKpa >= 0 ? '+' : ''}${pKpa} kPa • ρ ${rho} kg/m³${uText}`;
 
     const machine = this.engine.getMachineAtPixel(gx, gy);
     if (machine) {

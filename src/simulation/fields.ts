@@ -93,6 +93,45 @@ export class AirFields {
     return this.cellTempGrid[ty * TILES_W + tx];
   }
 
+  getTileUValue(
+    tx: number,
+    ty: number,
+    machines: MachineTile[],
+    cells: Uint8Array,
+    gridW: number
+  ): number | null {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return null;
+    const ti = ty * TILES_W + tx;
+    const m = machines[ti];
+    const mDef = MACHINE_DEFS[m.type];
+    if (mDef.uValue !== undefined) return mDef.uValue;
+    if (!this.sealedMask[ti]) return null;
+    const centerMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;
+    return Math.max(0.1, MATERIALS[centerMat].conductivity * 5.5);
+  }
+
+  /** Computes horizontal series effective U-value across consecutive sealed wall tiles */
+  getEffectiveBarrierU(
+    tx: number,
+    ty: number,
+    machines: MachineTile[],
+    cells: Uint8Array,
+    gridW: number
+  ): number | null {
+    const uCenter = this.getTileUValue(tx, ty, machines, cells, gridW);
+    if (uCenter === null || uCenter <= 0) return null;
+    let rTotal = 1 / uCenter;
+    for (const dir of [-1, 1]) {
+      for (let step = 1; step <= 6; step++) {
+        const nx = tx + dir * step;
+        if (nx < 0 || nx >= TILES_W || !this.sealedMask[ty * TILES_W + nx]) break;
+        const nu = this.getTileUValue(nx, ty, machines, cells, gridW);
+        if (nu && nu > 0) rTotal += 1 / nu;
+      }
+    }
+    return rTotal > 0 ? 1 / rTotal : null;
+  }
+
   addAirHeat(tx: number, ty: number, deltaTemp: number, deltaPressure = 0): void {
     if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return;
     const i = ty * TILES_W + tx;
@@ -348,20 +387,43 @@ export class AirFields {
           this.airVelX[ti] = 0;
           this.airVelY[ti] = 0;
 
-          // Solid conduction: Concrete / Stone / Sand / Ice absorb heat from hot air & conduct to surroundings
+          // Solid conduction driven by U-values (Concrete = 2.15, Insulation = 0.2 W/m²K)
           const centerMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;
           const matDef = MATERIALS[centerMat];
-          const cond = m.type === MachineType.SEAL_WALL ? 0.34 : matDef.conductivity;
-          const cp = m.type === MachineType.SEAL_WALL ? 1.05 : Math.max(0.25, matDef.specificHeat);
+          const uSelf =
+            m.type === MachineType.SEAL_WALL
+              ? 2.15
+              : m.type === MachineType.INSULATION_BLOCK
+                ? 0.2
+                : Math.max(0.1, matDef.conductivity * 5.5);
+          const cp =
+            m.type === MachineType.SEAL_WALL
+              ? 1.05
+              : m.type === MachineType.INSULATION_BLOCK
+                ? 0.45
+                : Math.max(0.25, matDef.specificHeat);
 
           let cT = this.cellTempGrid[ti];
           let sumFlux = 0;
           for (const ni of [ti - 1, ti + 1, ti - TILES_W, ti + TILES_W]) {
-            const nTemp = this.sealedMask[ni] ? this.cellTempGrid[ni] : this.airTempGrid[ni];
+            const isSolidN = this.sealedMask[ni] === 1;
+            const nTemp = isSolidN ? this.cellTempGrid[ni] : this.airTempGrid[ni];
+            let effU = uSelf;
+            if (isSolidN) {
+              const nm = machines[ni];
+              const uN =
+                nm.type === MachineType.SEAL_WALL
+                  ? 2.15
+                  : nm.type === MachineType.INSULATION_BLOCK
+                    ? 0.2
+                    : Math.max(0.1, matDef.conductivity * 5.5);
+              effU = 1 / (1 / uSelf + 1 / uN);
+            }
+            const cond = Math.min(0.45, effU * 0.14);
             sumFlux += (nTemp - cT) * cond;
           }
-          cT += (sumFlux * 0.12) / cp;
-          cT = Math.max(-45, Math.min(600, cT));
+          const maxDT = Math.max(-15, Math.min(15, (sumFlux * 0.12) / cp));
+          cT = Math.max(-45, Math.min(600, cT + maxDT));
           this.cellTempGrid[ti] = cT;
           this.airTempNext[ti] = cT;
           continue;

@@ -223,6 +223,8 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.AIR_CANNON;
     case 'LASER_TURRET':
       return MachineType.LASER_TURRET;
+    case 'INSULATION_BLOCK':
+      return MachineType.INSULATION_BLOCK;
     default:
       return MachineType.NONE;
   }

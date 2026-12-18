@@ -9,6 +9,7 @@ export interface InventoryItem {
   category: ItemCategory;
   /** Optional linked ToolId in GameState */
   toolId?: string;
+  uValue?: number;
 }
 
 export const HOTBAR_SIZE = 10;
@@ -263,6 +264,7 @@ export function createDefaultInventory(): InventorySystem {
     { itemId: 'NOZZLE', name: 'Nozzle', icon: '⟐', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'NOZZLE' },
     { itemId: 'DEMOLISH', name: 'Salvage', icon: '✕', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'DEMOLISH' },
     { itemId: 'COAL', name: 'Coal', icon: '◆', stackCount: 30, maxStack: 999, category: 'resource', toolId: 'COAL_BLOCK' },
+    { itemId: 'insulation_block', name: 'Insulation', icon: '🧱', stackCount: 30, maxStack: 999, category: 'block', toolId: 'INSULATION_BLOCK', uValue: 0.2 },
     { itemId: 'URANIUM', name: 'Uranium', icon: '☢', stackCount: 10, maxStack: 999, category: 'resource' },
   ];
   for (let i = 0; i < bagDefaults.length; i++) {
