@@ -86,6 +86,7 @@ export class GameHUD {
 
   private goldEl!: HTMLElement;
   private climateEl!: HTMLElement;
+  private gridEl!: HTMLElement;
   private invBarEl!: HTMLElement;
   private scoopTextEl!: HTMLElement;
   private scoopFillEl!: HTMLElement;
@@ -260,6 +261,7 @@ export class GameHUD {
     this.minimapCanvas = minimapBox.querySelector('#minimap-canvas')!;
     this.minimapCoordsEl = minimapBox.querySelector('#minimap-coords')!;
     this.climateEl = topBar.querySelector('#hud-climate')!;
+    this.gridEl = topBar.querySelector('#hud-grid')!;
     this.goldEl = topBar.querySelector('#hud-gold')!;
     this.invBarEl = invBar;
     this.scoopTextEl = topBar.querySelector('#hud-scoop-text')!;
@@ -591,6 +593,17 @@ export class GameHUD {
     const c = this.state.climate;
     const sign = c.ambientTemp >= 0 ? '+' : '';
     this.climateEl.textContent = `${c.season} • ${sign}${Math.round(c.ambientTemp)}°C • ${c.getWindLabel()}`;
+    const supKw = (this.engine.air.gridSupplyW / 1000).toFixed(1);
+    const demKw = (this.engine.air.gridDemandW / 1000).toFixed(1);
+    const vPct = Math.round(this.engine.air.gridVoltageRatio * 100);
+    this.gridEl.textContent = `⚡ ${supKw}/${demKw} kW (${vPct}%)`;
+    const overloaded = this.engine.air.gridDemandW > this.engine.air.gridSupplyW && this.engine.air.gridDemandW > 1;
+    this.gridEl.style.color =
+      overloaded || vPct < 70
+        ? '#f87171'
+        : vPct < 98
+          ? '#fbbf24'
+          : '#4ade80';
     this.goldEl.textContent = this.state.economy.godMode ? '∞' : String(this.state.gold);
 
     const count = this.state.shovelBuffer.length;
