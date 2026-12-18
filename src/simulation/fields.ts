@@ -32,6 +32,8 @@ export class AirFields {
   stressGrid: Uint8Array;
   /** Cached air-blocking mask per 4x4 tile (1 = sealed/blocked, 0 = open) */
   sealedMask: Uint8Array;
+  /** Active latent phase-change cooling/heating power in Watts per tile */
+  phaseChangePowerGrid: Float32Array;
 
   physicsMode: PhysicsMode = 'arcade';
   airCoolingDamping = DEFAULT_AIR_COOLING_DAMPING;
@@ -54,6 +56,7 @@ export class AirFields {
     this.airVelY = new Float32Array(len);
     this.stressGrid = new Uint8Array(len);
     this.sealedMask = new Uint8Array(len);
+    this.phaseChangePowerGrid = new Float32Array(len);
     this.reset();
   }
 
@@ -69,6 +72,7 @@ export class AirFields {
     this.airVelY.fill(0);
     this.stressGrid.fill(0);
     this.sealedMask.fill(0);
+    this.phaseChangePowerGrid.fill(0);
     this.maxActivePressure = 0;
     this.leakDetected = false;
   }
@@ -81,6 +85,11 @@ export class AirFields {
   getPressure(tx: number, ty: number): number {
     if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return 0;
     return this.pressureGrid[ty * TILES_W + tx];
+  }
+
+  getPhaseChangePowerW(tx: number, ty: number): number {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return 0;
+    return this.phaseChangePowerGrid[ty * TILES_W + tx];
   }
 
   getAirTemp(tx: number, ty: number): number {
@@ -637,6 +646,7 @@ export class AirFields {
           }
 
           const centerMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;
+          this.phaseChangePowerGrid[ti] = 0;
           if (centerMat === Material.EMPTY) {
             this.cellTempGrid[ti] = tC;
           } else {
@@ -647,36 +657,53 @@ export class AirFields {
             this.cellTempGrid[ti] = Math.max(-45, Math.min(600, cTemp + delta));
             tC -= delta * cp * 0.04;
 
-            // Hot solid tile underneath water heats/boils the water and cools the solid tile
-            if (centerMat === Material.WATER && ty + 1 < TILES_H) {
-              const belowTi = ti + TILES_W;
-              if (this.sealedMask[belowTi]) {
-                const solidT = this.cellTempGrid[belowTi];
-                const pBar = Math.max(0.2, P_BASE_BAR + pC / 100);
-                const boilC = 100 + Math.log(pBar) * 28.5;
-                if (solidT >= boilC && solidT > this.cellTempGrid[ti]) {
-                  const bm = machines[belowTi];
-                  const solidU =
-                    bm.type === MachineType.COPPER_BLOCK
-                      ? 5.84
-                      : bm.type === MachineType.STEEL_BLOCK
-                        ? 5.56
-                        : bm.type === MachineType.INSULATION_BLOCK
-                          ? 0.2
-                          : 2.15;
-                  const heatTransfer = Math.min(
-                    (solidT - Math.max(this.cellTempGrid[ti], boilC - 1)) * 0.35,
-                    (solidT - this.cellTempGrid[ti]) * Math.min(0.45, solidU * 0.06)
-                  );
-                  if (heatTransfer > 0 && Number.isFinite(heatTransfer)) {
-                    this.cellTempGrid[ti] = Math.min(600, this.cellTempGrid[ti] + heatTransfer * 0.85);
-                    this.cellTempGrid[belowTi] = Math.max(-45, solidT - heatTransfer * 0.45);
-                    if (this.cellTempGrid[ti] >= boilC) {
-                      this.pressureGrid[ti] = Math.min(240, this.pressureGrid[ti] + 1.2);
+            const pBar = Math.max(0.2, P_BASE_BAR + pC / 100);
+            const boilC = 100 + Math.log(pBar) * 28.5;
+
+            // Hot air / hot solid tile underneath water: sensible + latent vaporization cooling
+            if (centerMat === Material.WATER) {
+              let latentPowerW = 0;
+              if (this.cellTempGrid[ti] >= boilC && tC > boilC) {
+                const airExcessC = Math.min(25, (tC - boilC) * 0.25);
+                tC -= airExcessC;
+                this.pressureGrid[ti] = Math.min(240, this.pressureGrid[ti] + 0.6);
+                latentPowerW += airExcessC * 120;
+              }
+              if (ty + 1 < TILES_H) {
+                const belowTi = ti + TILES_W;
+                if (this.sealedMask[belowTi]) {
+                  const solidT = this.cellTempGrid[belowTi];
+                  if (solidT >= boilC && solidT > this.cellTempGrid[ti]) {
+                    const bm = machines[belowTi];
+                    const solidU =
+                      bm.type === MachineType.COPPER_BLOCK
+                        ? 5.84
+                        : bm.type === MachineType.STEEL_BLOCK
+                          ? 5.56
+                          : bm.type === MachineType.INSULATION_BLOCK
+                            ? 0.2
+                            : 2.15;
+                    const heatTransfer = Math.min(
+                      (solidT - Math.max(this.cellTempGrid[ti], boilC - 1)) * 0.35,
+                      (solidT - this.cellTempGrid[ti]) * Math.min(0.45, solidU * 0.06)
+                    );
+                    if (heatTransfer > 0 && Number.isFinite(heatTransfer)) {
+                      this.cellTempGrid[ti] = Math.min(600, this.cellTempGrid[ti] + heatTransfer * 0.85);
+                      this.cellTempGrid[belowTi] = Math.max(-45, solidT - heatTransfer * 0.65);
+                      if (this.cellTempGrid[ti] >= boilC) {
+                        this.pressureGrid[ti] = Math.min(240, this.pressureGrid[ti] + 1.2);
+                        latentPowerW += heatTransfer * solidU * 85;
+                      }
                     }
                   }
                 }
               }
+              this.phaseChangePowerGrid[ti] = latentPowerW;
+            } else if (centerMat === Material.STEAM && tC < boilC && tC < 5) {
+              // Condensation releases clamped latent heat into surrounding air
+              const releaseC = Math.min(boilC - tC, 6);
+              tC += releaseC * 0.25;
+              this.phaseChangePowerGrid[ti] = releaseC * 45;
             }
           }
 

@@ -362,18 +362,27 @@ export function stepSolidHeatFlux(tile: SolidThermalTile, netHeatW: number, dt: 
   return deltaT;
 }
 
+export const WATER_SPECIFIC_HEAT = 4186; // J/(kg·K)
+export const WATER_LATENT_HEAT_VAPORIZATION = 2257000; // J/kg
+export const STEAM_SPECIFIC_HEAT = 2010; // J/(kg·K)
+export const WATER_BOILING_TEMP_K = 373.15; // K (100°C at ~1 bar)
+
 export interface SolidBoilingResult {
   heatTransferredJ: number;
+  energyConsumedJ: number;
+  phaseChangePowerW: number;
   vaporizedMassKg: number;
   remainingWaterMassKg: number;
   waterTempK: number;
+  steamTempK: number;
   tileTempK: number;
   boilingTempK: number;
 }
 
 /**
- * Transfers heat from a hot solid tile (>= boilingTempK) into water sitting on top of it,
- * heating/vaporizing water into steam while cooling the solid tile by the exact energy absorbed.
+ * Transfers sensible heat from a warmer solid tile into water (even below 100°C),
+ * and when water reaches boilingTempK, consumes latent heat of vaporization
+ * (2,257,000 J/kg) before any resulting steam can superheat above boilingTempK.
  */
 export function stepSolidWaterBoiling(
   tile: SolidThermalTile,
@@ -384,81 +393,164 @@ export function stepSolidWaterBoiling(
   contactAreaM2 = 0.25
 ): SolidBoilingResult {
   const p = Math.max(0.2, Number.isFinite(pressureBar) ? pressureBar : 1.0);
-  const boilingTempK = 373.15 + Math.log(p) * 28.5; // 373.15 K (100°C) at 1.0 bar
+  const boilingTempK = WATER_BOILING_TEMP_K + Math.log(p) * 28.5;
+  const safeWaterT = Number.isFinite(waterTempK) ? Math.max(1, waterTempK) : 293.15;
 
   if (
     !Number.isFinite(waterMassKg) ||
-    waterMassKg <= 1e-6 ||
+    waterMassKg <= 1e-9 ||
     !Number.isFinite(dt) ||
     dt <= 0 ||
-    tile.temperatureK < boilingTempK ||
-    tile.temperatureK <= waterTempK
+    tile.temperatureK <= safeWaterT
   ) {
     return {
       heatTransferredJ: 0,
+      energyConsumedJ: 0,
+      phaseChangePowerW: 0,
       vaporizedMassKg: 0,
       remainingWaterMassKg: Math.max(0, waterMassKg),
-      waterTempK,
+      waterTempK: safeWaterT,
+      steamTempK: safeWaterT,
       tileTempK: tile.temperatureK,
       boilingTempK,
     };
   }
 
-  const waterCp = 4184; // J/(kg·K)
-  const latentHeatJPerKg = 2257000; // J/kg
   const tileCap = Math.max(1, tile.massKg * tile.specificHeat);
-
-  // Convective/surface boiling transfer coefficient boosted by high surface U-value & conductivity
   const hSurf = Math.max(150, tile.uValue * 320 + tile.thermalConductivity * 8);
-  const rawHeatJ = hSurf * Math.max(0.01, contactAreaM2) * (tile.temperatureK - waterTempK) * dt;
+  const rawHeatJ = hSurf * Math.max(0.01, contactAreaM2) * (tile.temperatureK - safeWaterT) * dt;
 
-  // Clamp energy so the tile never cools below boilingTempK or waterTempK in one step
-  const maxTileCoolJ = Math.max(0, (tile.temperatureK - Math.max(waterTempK, boilingTempK - 0.5)) * tileCap * 0.5);
+  // Clamp so the tile cannot cool below the water/boiling equilibrium in a single step
+  const targetFloorK = tile.temperatureK >= boilingTempK ? Math.max(safeWaterT, boilingTempK - 0.5) : safeWaterT;
+  const maxTileCoolJ = Math.max(0, (tile.temperatureK - targetFloorK) * tileCap * 0.5);
   const heatTransferredJ = Math.max(0, Math.min(rawHeatJ, maxTileCoolJ));
 
   if (heatTransferredJ <= 0 || !Number.isFinite(heatTransferredJ)) {
     return {
       heatTransferredJ: 0,
+      energyConsumedJ: 0,
+      phaseChangePowerW: 0,
       vaporizedMassKg: 0,
       remainingWaterMassKg: waterMassKg,
-      waterTempK,
+      waterTempK: safeWaterT,
+      steamTempK: safeWaterT,
       tileTempK: tile.temperatureK,
       boilingTempK,
     };
   }
 
-  // 1. Sensible heat to bring water up to boilingTempK
   let availJ = heatTransferredJ;
-  let nextWaterT = Number.isFinite(waterTempK) ? waterTempK : 293.15;
+  let nextWaterT = safeWaterT;
+
+  // 1. Sensible heating of liquid water up to boilingTempK
   if (nextWaterT < boilingTempK) {
-    const neededSensibleJ = (boilingTempK - nextWaterT) * waterMassKg * waterCp;
+    const neededSensibleJ = (boilingTempK - nextWaterT) * waterMassKg * WATER_SPECIFIC_HEAT;
     if (availJ >= neededSensibleJ) {
       availJ -= neededSensibleJ;
       nextWaterT = boilingTempK;
     } else {
-      nextWaterT += availJ / Math.max(1e-6, waterMassKg * waterCp);
+      nextWaterT += availJ / Math.max(1e-9, waterMassKg * WATER_SPECIFIC_HEAT);
       availJ = 0;
     }
   }
 
-  // 2. Latent heat to vaporize water into steam
+  // 2. Latent heat of vaporization (must vaporize liquid before steam can superheat)
   let vaporizedMassKg = 0;
   let remainingWaterMassKg = waterMassKg;
-  if (availJ > 0 && nextWaterT >= boilingTempK - 1e-4) {
-    vaporizedMassKg = Math.min(waterMassKg, availJ / latentHeatJPerKg);
+  let energyConsumedJ = 0;
+  let steamTempK = boilingTempK;
+
+  if (availJ > 0 && nextWaterT >= boilingTempK - 1e-4 && tile.temperatureK >= boilingTempK) {
+    vaporizedMassKg = Math.min(waterMassKg, availJ / WATER_LATENT_HEAT_VAPORIZATION);
+    energyConsumedJ = vaporizedMassKg * WATER_LATENT_HEAT_VAPORIZATION;
     remainingWaterMassKg = Math.max(0, waterMassKg - vaporizedMassKg);
+    availJ -= energyConsumedJ;
+
+    // 3. Only after ALL liquid water has vaporized can remaining heat superheat steam
+    if (remainingWaterMassKg <= 1e-9 && availJ > 0 && vaporizedMassKg > 0) {
+      const superheatDeltaK = availJ / Math.max(1e-9, vaporizedMassKg * STEAM_SPECIFIC_HEAT);
+      steamTempK = Math.min(tile.temperatureK, boilingTempK + superheatDeltaK);
+      energyConsumedJ += (steamTempK - boilingTempK) * vaporizedMassKg * STEAM_SPECIFIC_HEAT;
+    }
   }
 
-  // 3. Cool the solid tile by the exact heat absorbed
-  tile.temperatureK = Math.max(1, tile.temperatureK - heatTransferredJ / tileCap);
+  const totalUsedJ = (nextWaterT - safeWaterT) * waterMassKg * WATER_SPECIFIC_HEAT + energyConsumedJ;
+  const clampedUsedJ = Math.min(heatTransferredJ, Math.max(0, totalUsedJ));
+  tile.temperatureK = Math.max(1, tile.temperatureK - clampedUsedJ / tileCap);
 
   return {
-    heatTransferredJ,
+    heatTransferredJ: clampedUsedJ,
+    energyConsumedJ,
+    phaseChangePowerW: energyConsumedJ / dt,
     vaporizedMassKg,
     remainingWaterMassKg,
     waterTempK: nextWaterT,
+    steamTempK,
     tileTempK: tile.temperatureK,
     boilingTempK,
+  };
+}
+
+export interface SteamCondensationResult {
+  condensedMassKg: number;
+  remainingSteamMassKg: number;
+  latentHeatReleasedJ: number;
+  steamTempK: number;
+  sinkTempK: number;
+}
+
+/**
+ * Inverse phase change: when steam cools below waterBoilingTempK in contact with
+ * a cooler air cell or solid surface, converts steam back into liquid water and
+ * releases condensedMass * WATER_LATENT_HEAT_VAPORIZATION (clamped to prevent overshoot).
+ */
+export function stepSteamCondensation(
+  steamMassKg: number,
+  steamTempK: number,
+  sinkTempK: number,
+  sinkHeatCapacityJPerK: number,
+  pressureBar: number,
+  dt: number
+): SteamCondensationResult {
+  const p = Math.max(0.2, Number.isFinite(pressureBar) ? pressureBar : 1.0);
+  const boilingTempK = WATER_BOILING_TEMP_K + Math.log(p) * 28.5;
+  const safeSteamT = Number.isFinite(steamTempK) ? Math.max(1, steamTempK) : boilingTempK;
+  const safeSinkT = Number.isFinite(sinkTempK) ? Math.max(1, sinkTempK) : 293.15;
+  const cap = Math.max(1, sinkHeatCapacityJPerK);
+
+  if (
+    !Number.isFinite(steamMassKg) ||
+    steamMassKg <= 1e-9 ||
+    !Number.isFinite(dt) ||
+    dt <= 0 ||
+    safeSteamT >= boilingTempK ||
+    safeSinkT >= boilingTempK
+  ) {
+    return {
+      condensedMassKg: 0,
+      remainingSteamMassKg: Math.max(0, steamMassKg),
+      latentHeatReleasedJ: 0,
+      steamTempK: safeSteamT,
+      sinkTempK: safeSinkT,
+    };
+  }
+
+  // Deficit below boiling point drives condensation rate, clamped so sink never exceeds boilingTempK
+  const subcoolingK = boilingTempK - safeSteamT;
+  const maxCondenseByRate = steamMassKg * Math.min(0.6, Math.max(0.05, subcoolingK * 0.04) * Math.min(1, dt * 10));
+  const maxHeatSinkCanAbsorbJ = Math.max(0, (boilingTempK - safeSinkT) * cap * 0.5);
+  const maxCondenseBySink = maxHeatSinkCanAbsorbJ / WATER_LATENT_HEAT_VAPORIZATION;
+
+  const condensedMassKg = Math.max(0, Math.min(steamMassKg, maxCondenseByRate, maxCondenseBySink));
+  const latentHeatReleasedJ = condensedMassKg * WATER_LATENT_HEAT_VAPORIZATION;
+  const nextSinkT = Math.min(boilingTempK, safeSinkT + latentHeatReleasedJ / cap);
+
+  return {
+    condensedMassKg,
+    remainingSteamMassKg: Math.max(0, steamMassKg - condensedMassKg),
+    latentHeatReleasedJ,
+    steamTempK: safeSteamT,
+    sinkTempK: nextSinkT,
   };
 }
 

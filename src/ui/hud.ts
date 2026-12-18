@@ -670,13 +670,15 @@ export class GameHUD {
     const rho = this.engine.air.getDensity(tx, ty).toFixed(2);
     const tileTempC = this.engine.air.cellTempGrid[ty * this.engine.tilesW + tx];
     const tileTempK = (tileTempC + 273.15).toFixed(1);
+    const pcW = this.engine.air.getPhaseChangePowerW(tx, ty);
+    const pcText = pcW > 0.5 ? ` • Latent: ${pcW >= 1000 ? `${(pcW / 1000).toFixed(1)} kW` : `${Math.round(pcW)} W`}` : '';
     const uVal = this.engine.air.getTileUValue(tx, ty, this.engine.machines, this.engine.cells, this.engine.width);
     const effU = this.engine.air.getEffectiveBarrierU(tx, ty, this.engine.machines, this.engine.cells, this.engine.width);
     const uText =
       uVal !== null
         ? ` • U ${uVal.toFixed(2)}${effU !== null ? ` (Eff ${effU.toFixed(2)})` : ''} W/m²K`
         : '';
-    const thermoLine = `Tile: ${tileTempC.toFixed(1)}°C (${tileTempK} K) • Air: ${airT}°C • ${pKpa >= 0 ? '+' : ''}${pKpa} kPa • ρ ${rho} kg/m³${uText}`;
+    const thermoLine = `Tile: ${tileTempC.toFixed(1)}°C (${tileTempK} K) • Air: ${airT}°C • ${pKpa >= 0 ? '+' : ''}${pKpa} kPa • ρ ${rho} kg/m³${uText}${pcText}`;
 
     const machine = this.engine.getMachineAtPixel(gx, gy);
     if (machine) {

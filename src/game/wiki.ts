@@ -1,5 +1,11 @@
 import { ALL_REGISTERED_ITEMS, type InventoryItem } from './inventory.ts';
-import { WALL_MATERIALS } from '../simulation/insulation.ts';
+import {
+  STEAM_SPECIFIC_HEAT,
+  WALL_MATERIALS,
+  WATER_BOILING_TEMP_K,
+  WATER_LATENT_HEAT_VAPORIZATION,
+  WATER_SPECIFIC_HEAT,
+} from '../simulation/insulation.ts';
 import { DEFAULT_AIR_COOLING_DAMPING, P_BASE_BAR, T_BASE_K } from '../simulation/gasPhysics.ts';
 
 export type WikiCategory =
@@ -396,9 +402,9 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     relatedIds: ['PIPE', 'PUMP', 'STEAM', 'FLAMETHROWER'],
     keywords: ['water', 'godmode', 'brush', 'liquid', 'boil', 'steam'],
     getLiveStats: () => [
-      { label: 'Specific Heat (Cp)', value: '4.18' },
-      { label: 'Density', value: '20' },
-      { label: 'Boil / Freeze', value: '100 °C / 0 °C' },
+      { label: 'Water Specific Heat', value: `${WATER_SPECIFIC_HEAT} J/(kg·K)` },
+      { label: 'Latent Heat (Vap.)', value: `${(WATER_LATENT_HEAT_VAPORIZATION / 1000).toFixed(0)} kJ/kg` },
+      { label: 'Boiling Point', value: `${(WATER_BOILING_TEMP_K - 273.15).toFixed(0)} °C (${WATER_BOILING_TEMP_K} K)` },
       { label: 'Default Temp', value: `${(T_BASE_K - 273.15).toFixed(0)} °C` },
     ],
   },
@@ -503,8 +509,9 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     relatedIds: ['STEAM_TURBINE', 'CONDENSER', 'WATER_BRUSH', 'VALVE'],
     keywords: ['steam', 'boil', 'condense', 'turbine', 'gas'],
     getLiveStats: () => [
+      { label: 'Steam Specific Heat', value: `${STEAM_SPECIFIC_HEAT} J/(kg·K)` },
+      { label: 'Latent Heat (Cond.)', value: `${(WATER_LATENT_HEAT_VAPORIZATION / 1000).toFixed(0)} kJ/kg` },
       { label: 'Condense Threshold', value: '< 5 °C or Sky Top' },
-      { label: 'Buoyancy', value: 'Rises' },
       { label: 'Drives', value: 'Steam Turbine' },
     ],
   },

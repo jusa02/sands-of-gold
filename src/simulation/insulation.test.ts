@@ -153,3 +153,82 @@ test('5. Copper vs Steel vs Concrete vs Insulation conduction ordering with no N
   assert.ok(qSteel > qConcrete, `Steel (${qSteel}J) must conduct faster than Concrete (${qConcrete}J)`);
   assert.ok(qConcrete > qInsulation, `Concrete (${qConcrete}J) must conduct faster than Insulation (${qInsulation}J)`);
 });
+
+import {
+  stepSolidHeatFlux,
+  stepSteamCondensation,
+  WATER_BOILING_TEMP_K,
+  WATER_LATENT_HEAT_VAPORIZATION,
+  WATER_SPECIFIC_HEAT,
+} from './insulation.ts';
+
+test('6. 7x energy ratio check: boiling 1kg 100C water consumes ~2257 kJ (~6.7x heating 20C->100C)', () => {
+  const sensibleEnergyJ = 1.0 * WATER_SPECIFIC_HEAT * (373.15 - 293.15); // ~334,880 J
+  const latentEnergyJ = 1.0 * WATER_LATENT_HEAT_VAPORIZATION; // 2,257,000 J
+  const ratio = latentEnergyJ / sensibleEnergyJ;
+
+  assert.ok(Math.abs(sensibleEnergyJ - 334880) < 500);
+  assert.equal(latentEnergyJ, 2257000);
+  assert.ok(ratio > 6.5 && ratio < 7.0, `Expected ~6.7x ratio, got ${ratio.toFixed(2)}x`);
+});
+
+test('7. Rapid evaporative cooling: water on hot copper_block cools it faster than air and conserves energy', () => {
+  const copperWet = createSolidThermalTile(WALL_MATERIALS.COPPER, 523.15); // 250°C
+  const copperDry = createSolidThermalTile(WALL_MATERIALS.COPPER, 523.15);
+
+  const cap = copperWet.massKg * copperWet.specificHeat;
+  const startCopperEnergyJ = copperWet.temperatureK * cap;
+  let waterMassKg = 0.08;
+  let waterTempK = 368.15;
+  let totalVaporizedKg = 0;
+  let totalConsumedByWaterJ = 0;
+
+  for (let i = 0; i < 60; i++) {
+    const res = stepSolidWaterBoiling(copperWet, waterMassKg, waterTempK, 1.0, 1 / 60);
+    assert.ok(Number.isFinite(res.tileTempK) && Number.isFinite(res.waterTempK));
+    totalConsumedByWaterJ += res.heatTransferredJ;
+    totalVaporizedKg += res.vaporizedMassKg;
+    waterMassKg = res.remainingWaterMassKg;
+    waterTempK = res.waterTempK;
+
+    // Realistic ambient air natural convection (h_air = 10 W/(m²·K) over 0.25 m²)
+    stepSolidHeatFlux(copperDry, -10 * 0.25 * (copperDry.temperatureK - 293.15), 1 / 60);
+  }
+
+  assert.ok(totalVaporizedKg > 0, 'Water must vaporize into steam');
+  assert.ok(
+    copperWet.temperatureK < copperDry.temperatureK,
+    `Evaporative water cooling (${copperWet.temperatureK}K) must cool faster than ambient air (${copperDry.temperatureK}K)`
+  );
+  const copperLostJ = startCopperEnergyJ - copperWet.temperatureK * cap;
+  assert.ok(
+    Math.abs(copperLostJ - totalConsumedByWaterJ) < 1e-3,
+    `Energy must be conserved (copperLost=${copperLostJ}J, waterConsumed=${totalConsumedByWaterJ}J)`
+  );
+});
+
+test('8. Condensation release: cooling steam below 100C converts to liquid water and releases latent heat without oscillating', () => {
+  let steamMassKg = 0.01;
+  let sinkTempK = 310;
+  const sinkCapJPerK = 5000;
+  let totalCondensedKg = 0;
+  let totalReleasedJ = 0;
+  let prevSinkT = sinkTempK;
+
+  for (let i = 0; i < 60; i++) {
+    const res = stepSteamCondensation(steamMassKg, 360, sinkTempK, sinkCapJPerK, 1.0, 1 / 60);
+    assert.ok(Number.isFinite(res.sinkTempK) && Number.isFinite(res.latentHeatReleasedJ));
+    assert.ok(res.sinkTempK >= prevSinkT - 1e-9 && res.sinkTempK <= WATER_BOILING_TEMP_K + 1e-6);
+    prevSinkT = res.sinkTempK;
+    sinkTempK = res.sinkTempK;
+    steamMassKg = res.remainingSteamMassKg;
+    totalCondensedKg += res.condensedMassKg;
+    totalReleasedJ += res.latentHeatReleasedJ;
+  }
+
+  assert.ok(totalCondensedKg > 0, 'Steam below boiling point should condense');
+  assert.ok(
+    Math.abs(totalReleasedJ - totalCondensedKg * WATER_LATENT_HEAT_VAPORIZATION) < 1e-3,
+    'Latent heat released must equal condensedMass * 2,257,000 J/kg'
+  );
+});
