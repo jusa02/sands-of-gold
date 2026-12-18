@@ -1,11 +1,10 @@
 import { generateCoalClumps } from '../simulation/coalFlamethrower';
 import { SandEngine } from '../simulation/engine';
-import { GRID_H, GRID_W, MachineType, TILE_SIZE, TILES_H, TILES_W, createEmptyMachineTile } from '../simulation/machines';
+import { GRID_H, GRID_W, TILE_SIZE, TILES_H, TILES_W, createEmptyMachineTile } from '../simulation/machines';
 import { Material } from '../simulation/materials';
 
 /** Sky height offset (+576px = +144 tiles) for a 4x taller sky */
 const SKY_Y = 576;
-const SKY_TILE_Y = SKY_Y / TILE_SIZE; // 144
 
 export const SPAWN_X = 1120;
 export const SPAWN_Y = 172 + SKY_Y; // 748
@@ -253,125 +252,6 @@ export function generateWorld(engine: SandEngine, seed: number): void {
       }
     }
   }
-
-  // Starter Steam Power Plant & Working Electrical Grid (left of spawn, tx = 262..275)
-  const pTop = SKY_TILE_Y + 41; // 185
-  const pBot = SKY_TILE_Y + 45; // 189
-  // Clear open sky space above the plant
-  for (let ty = SKY_TILE_Y + 34; ty < pTop; ty++) {
-    for (let tx = 262; tx <= 276; tx++) {
-      for (let dy = 0; dy < TILE_SIZE; dy++) {
-        for (let dx = 0; dx < TILE_SIZE; dx++) {
-          engine.setCellQuiet(tx * TILE_SIZE + dx, ty * TILE_SIZE + dy, Material.EMPTY);
-        }
-      }
-    }
-  }
-  // Insulated Boiler Chamber (tx = 263..271, ty = 185..189)
-  for (let ty = pTop; ty <= pBot; ty++) {
-    for (let tx = 263; tx <= 271; tx++) {
-      const isBorder = ty === pTop || ty === pBot || tx === 263 || tx === 271;
-      const isChimney = ty === pTop && tx === 267;
-      if (isBorder && !isChimney) {
-        engine.placeMachine(tx, ty, MachineType.INSULATION_BLOCK, 1);
-      } else {
-        for (let dy = 0; dy < TILE_SIZE; dy++) {
-          for (let dx = 0; dx < TILE_SIZE; dx++) {
-            engine.setCellQuiet(tx * TILE_SIZE + dx, ty * TILE_SIZE + dy, Material.EMPTY);
-          }
-        }
-      }
-    }
-  }
-  // Burners at boiler floor + auto-feed Water Source
-  engine.placeMachine(265, pBot - 1, MachineType.BURNER, 1);
-  engine.placeMachine(267, pBot - 1, MachineType.BURNER, 1);
-  engine.placeMachine(269, pBot - 1, MachineType.BURNER, 1);
-  engine.placeMachine(264, pTop + 1, MachineType.WATER_SOURCE, 1);
-
-  // Pre-seed boiling water, steam, heat, and pressure so the plant runs from tick 1
-  for (let tx = 264; tx <= 270; tx++) {
-    const waterTi = (pBot - 2) * TILES_W + tx;
-    const steamTi = (pTop + 1) * TILES_W + tx;
-    engine.air.airTempGrid[waterTi] = 145;
-    engine.air.cellTempGrid[waterTi] = 145;
-    engine.air.pressureGrid[waterTi] = 45;
-    engine.air.airTempGrid[steamTi] = 155;
-    engine.air.cellTempGrid[steamTi] = 155;
-    engine.air.pressureGrid[steamTi] = 48;
-    for (let dy = 0; dy < TILE_SIZE; dy++) {
-      for (let dx = 0; dx < TILE_SIZE; dx++) {
-        engine.setCellQuiet(tx * TILE_SIZE + dx, (pBot - 2) * TILE_SIZE + dy, Material.WATER);
-        if (tx >= 265) {
-          engine.setCellQuiet(tx * TILE_SIZE + dx, (pTop + 1) * TILE_SIZE + dy, Material.STEAM, 160);
-        }
-      }
-    }
-  }
-
-  // Steam Chimney + Dual Steam Turbines
-  engine.placeMachine(267, pTop, MachineType.DUCT, 1);
-  engine.placeMachine(267, pTop - 1, MachineType.STEAM_TURBINE, 1);
-  engine.placeMachine(267, pTop - 2, MachineType.STEAM_TURBINE, 1);
-  for (const ty of [pTop, pTop - 1, pTop - 2]) {
-    const ti = ty * TILES_W + 267;
-    engine.air.airTempGrid[ti] = 135;
-    engine.air.pressureGrid[ti] = 28;
-    for (let dy = 0; dy < TILE_SIZE; dy++) {
-      for (let dx = 0; dx < TILE_SIZE; dx++) {
-        engine.setCellQuiet(267 * TILE_SIZE + dx, ty * TILE_SIZE + dy, Material.STEAM, 160);
-      }
-    }
-  }
-
-  // Wind Turbine on support mast
-  engine.placeMachine(264, pTop - 1, MachineType.SEAL_WALL, 1);
-  engine.placeMachine(264, pTop - 2, MachineType.SEAL_WALL, 1);
-  engine.placeMachine(264, pTop - 3, MachineType.SEAL_WALL, 1);
-  engine.placeMachine(264, pTop - 4, MachineType.WIND_TURBINE, 1);
-
-  // Electric Heater warming an adjacent mini water tank (active electrical load)
-  for (let ty = pTop + 1; ty <= pBot; ty++) {
-    for (let tx = 272; tx <= 275; tx++) {
-      const isWall = ty === pBot || tx === 275;
-      if (isWall) {
-        engine.placeMachine(tx, ty, MachineType.SEAL_WALL, 1);
-      } else {
-        for (let dy = 0; dy < TILE_SIZE; dy++) {
-          for (let dx = 0; dx < TILE_SIZE; dx++) {
-            engine.setCellQuiet(
-              tx * TILE_SIZE + dx,
-              ty * TILE_SIZE + dy,
-              ty >= pBot - 2 ? Material.WATER : Material.EMPTY
-            );
-          }
-        }
-      }
-    }
-  }
-  engine.placeMachine(273, pBot - 1, MachineType.ELECTRIC_HEATER, 1);
-
-  // Starter Pressurized Hot-Air Chamber next to the main water pool
-  const cTop = SKY_TILE_Y + 45;
-  const cBot = SKY_TILE_Y + 49;
-  for (let ty = cTop; ty <= cBot; ty++) {
-    for (let tx = 287; tx <= 295; tx++) {
-      const isBorder = ty === cTop || ty === cBot || tx === 287 || tx === 295;
-      if (isBorder) {
-        engine.placeMachine(tx, ty, MachineType.SEAL_WALL, 1);
-      } else {
-        for (let dy = 0; dy < TILE_SIZE; dy++) {
-          for (let dx = 0; dx < TILE_SIZE; dx++) {
-            engine.setCellQuiet(tx * TILE_SIZE + dx, ty * TILE_SIZE + dy, Material.EMPTY);
-          }
-        }
-      }
-    }
-  }
-  engine.placeMachine(287, SKY_TILE_Y + 47, MachineType.BLOWER, 1);
-  engine.placeMachine(295, SKY_TILE_Y + 48, MachineType.VALVE, 1);
-  engine.placeMachine(296, SKY_TILE_Y + 48, MachineType.NOZZLE, 1);
-  engine.placeMachine(291, cTop, MachineType.AIRLOCK, 1);
 
   engine.rebuildMinimap();
 }

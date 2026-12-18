@@ -1212,13 +1212,13 @@ function frame(now: number): void {
 
     accumulator += delta * state.settings.simSpeed;
     let substeps = 0;
-    // Fixed, zoom-independent simulation window around the player
-    const simX0 = Math.max(0, Math.floor(player.x - 280));
-    const simY0 = Math.max(0, Math.floor(player.y - 190));
-    const simX1 = Math.min(GRID_W, simX0 + 560);
-    const simY1 = Math.min(GRID_H, simY0 + 380);
+    // Fixed, zoom-independent simulation window around the player (320x200 for 60 FPS)
+    const simX0 = Math.max(0, Math.floor(player.x - 160));
+    const simY0 = Math.max(0, Math.floor(player.y - 100));
+    const simX1 = Math.min(GRID_W, simX0 + 320);
+    const simY1 = Math.min(GRID_H, simY0 + 200);
 
-    while (accumulator >= FIXED_DT && substeps < 6) {
+    while (accumulator >= FIXED_DT && substeps < 2) {
       state.climate.step();
       player.step(engine, input);
       if (leftDown && state.activeTool === 'FLAMETHROWER' && !hud.isModalOpen()) {
@@ -1231,7 +1231,7 @@ function frame(now: number): void {
       accumulator -= FIXED_DT;
       substeps++;
     }
-    if (substeps >= 6) accumulator = 0;
+    if (substeps >= 2) accumulator = 0;
 
     // Smooth camera follow on player
     if (!cameraPeeking) {
