@@ -262,10 +262,10 @@ export class AirFields {
           }
         } else if (m.type === MachineType.STEAM_TURBINE) {
           const pDiff = Math.max(0, this.pressureGrid[ti]);
-          const flowBoost = steamPixels * 180 + pDiff * 120;
+          const flowBoost = steamPixels * 320 + pDiff * 180;
           if (flowBoost > 20) {
-            stepSupplyW += Math.min(12000, flowBoost * 0.45 * 0.9);
-            this.pressureGrid[ti] *= 0.88; // Extract work from pressure differential
+            stepSupplyW += Math.min(12000, flowBoost * 0.85);
+            this.pressureGrid[ti] *= 0.9; // Extract work from pressure differential
           }
         } else if (m.type === MachineType.ELECTRIC_HEATER) {
           stepDemandW += 2000;

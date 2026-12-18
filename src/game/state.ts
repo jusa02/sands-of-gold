@@ -354,7 +354,7 @@ export class GameState {
     this.placeDir = 1;
     this.overlayMode = 'NONE';
     this.showHint = true;
-    this.camera = { x: 1140, y: 175, zoom: 5.5 };
+    this.camera = { x: 1120, y: 748, zoom: 5.5 };
   }
 
   exportSave(engine: SandEngine): SaveDataV1 {

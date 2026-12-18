@@ -140,6 +140,8 @@ export class GameHUD {
     leftGroup.innerHTML = `
       <span id="hud-climate" style="font-size:12px;font-weight:600;color:#bae6fd;">Spring • +15°C</span>
       <div style="width:1px;height:18px;background:rgba(148,163,184,0.2)"></div>
+      <span id="hud-grid" style="font-size:12px;font-weight:600;color:#4ade80;" title="Electrical Grid Supply / Demand">⚡ 0.0 / 0.0 kW (100%)</span>
+      <div style="width:1px;height:18px;background:rgba(148,163,184,0.2)"></div>
       <div class="gold-readout" title="Collected Gold">
         <span class="gold-dot"></span>
         <span id="hud-gold">0</span>
