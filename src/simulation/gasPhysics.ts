@@ -1,0 +1,168 @@
+export type PhysicsMode = 'arcade' | 'realistic';
+
+export const P_BASE_BAR = 1.0;
+export const T_BASE_C = 20.0;
+export const KELVIN_OFFSET = 273.15;
+export const T_BASE_K = T_BASE_C + KELVIN_OFFSET; // 293.15 K
+export const RHO_BASE = 1.2; // kg/m³ at 1 bar, 20 °C
+export const BAR_TO_PA = 100_000;
+export const MOLAR_MASS_AIR = 0.02897; // kg/mol
+/** Reference moles per m³ at 1 bar, 20 °C: P*V / (R*T) = 100000 / (8.31446 * 293.15) */
+export const MOLES_PER_M3_BASE = 41.035;
+
+export interface GasSpace {
+  volume: number; // m³ (> 0)
+  moles: number; // amount of gas (> 0)
+  temperatureK: number; // Kelvin (> 1)
+  pressureBar: number; // bar
+  densityKgM3: number; // kg/m³
+}
+
+export interface GasFlowOptions {
+  cd?: number; // Discharge coefficient (default 0.62)
+  physicsMode?: PhysicsMode; // 'arcade' (60 m/s cap) | 'realistic' (310 m/s cap)
+  maxFlowSpeed?: number; // Optional override m/s
+}
+
+export interface FlowResult {
+  flowVelocity: number; // m/s (signed: + means A -> B, - means B -> A)
+  massFlowRate: number; // kg/s (magnitude)
+  deltaP: number; // P_a - P_b in bar
+  ratio: number; // min(P_a, P_b) / max(P_a, P_b)
+  rho: number; // Upstream air density kg/m³
+  convectionSpeed: number; // m/s thermal convection component
+  choked: boolean;
+}
+
+export function celsiusToKelvin(tempC: number): number {
+  return Math.max(1.0, tempC + KELVIN_OFFSET);
+}
+
+export function kelvinToCelsius(tempK: number): number {
+  return tempK - KELVIN_OFFSET;
+}
+
+export function createGasSpace(volumeM3 = 10, tempC = T_BASE_C, pressureBar = P_BASE_BAR): GasSpace {
+  const safeVol = Math.max(1e-4, volumeM3);
+  const tempK = celsiusToKelvin(tempC);
+  const baseMoles = safeVol * MOLES_PER_M3_BASE;
+  // P = P_base * (n / n_base) * (T / T_base) => n = n_base * (P / P_base) * (T_base / T)
+  const moles = Math.max(1e-6, baseMoles * (Math.max(1e-4, pressureBar) / P_BASE_BAR) * (T_BASE_K / tempK));
+  const space: GasSpace = {
+    volume: safeVol,
+    moles,
+    temperatureK: tempK,
+    pressureBar: 0,
+    densityKgM3: 0,
+  };
+  updateGasState(space);
+  return space;
+}
+
+export function updateGasState(space: GasSpace): GasSpace {
+  space.volume = Math.max(1e-4, space.volume);
+  space.temperatureK = Math.max(1.0, space.temperatureK);
+  space.moles = Math.max(1e-9, space.moles);
+
+  const baseMoles = space.volume * MOLES_PER_M3_BASE;
+  space.pressureBar = P_BASE_BAR * (space.moles / baseMoles) * (space.temperatureK / T_BASE_K);
+  space.densityKgM3 = RHO_BASE * (space.pressureBar / P_BASE_BAR) * (T_BASE_K / space.temperatureK);
+  return space;
+}
+
+export function stepGasConnection(
+  spaceA: GasSpace,
+  spaceB: GasSpace,
+  openingAreaM2: number,
+  dt: number,
+  options: GasFlowOptions = {}
+): FlowResult {
+  updateGasState(spaceA);
+  updateGasState(spaceB);
+
+  const cd = options.cd ?? 0.62;
+  const mode: PhysicsMode = options.physicsMode ?? 'arcade';
+  const maxSpeed = options.maxFlowSpeed ?? (mode === 'realistic' ? 310 : 60);
+
+  const deltaP = spaceA.pressureBar - spaceB.pressureBar;
+  const maxP = Math.max(spaceA.pressureBar, spaceB.pressureBar, 1e-6);
+  const minP = Math.max(0, Math.min(spaceA.pressureBar, spaceB.pressureBar));
+  const ratio = minP / maxP;
+
+  // Lightweight thermal convection speed (2.0-4.0 m/s for 100°C vs 20°C = 80 K diff)
+  const tempDiff = Math.abs(spaceA.temperatureK - spaceB.temperatureK);
+  const convectionSpeed = openingAreaM2 > 0 ? Math.min(6.0, tempDiff * 0.035) : 0;
+
+  if (openingAreaM2 <= 0 || dt <= 0) {
+    return {
+      flowVelocity: 0,
+      massFlowRate: 0,
+      deltaP,
+      ratio,
+      rho: spaceA.densityKgM3,
+      convectionSpeed: 0,
+      choked: false,
+    };
+  }
+
+  const aToB = deltaP >= 0;
+  const src = aToB ? spaceA : spaceB;
+  const dst = aToB ? spaceB : spaceA;
+  const rho = Math.max(0.05, src.densityKgM3);
+
+  const deltaPPa = Math.abs(deltaP) * BAR_TO_PA;
+  let speed = deltaPPa > 1e-3 ? cd * Math.sqrt((2 * deltaPPa) / rho) : 0;
+  const choked = speed >= maxSpeed || (ratio < 0.528 && deltaPPa > 1000);
+  if (speed > maxSpeed) speed = maxSpeed;
+
+  const massFlowRate = rho * openingAreaM2 * speed; // kg/s
+  const molesWanted = (massFlowRate * dt) / MOLAR_MASS_AIR;
+
+  // Implicit-style anti-overshoot clamp: compute exact moles dn to equalize P_src == P_dst
+  // P_src_new = P_base * ((n_src - dn)/V_src) * T_src / (M3 * T_base)
+  // P_dst_new = P_base * ((n_dst + dn)/V_dst) * T_dst / (M3 * T_base)
+  const kSrc = src.temperatureK / src.volume;
+  const kDst = dst.temperatureK / dst.volume;
+  const maxEqualizeMoles = Math.max(
+    0,
+    (src.moles * kSrc - dst.moles * kDst) / Math.max(1e-9, kSrc + kDst)
+  );
+
+  const dn = Math.min(molesWanted, maxEqualizeMoles * 0.75, src.moles * 0.5);
+
+  if (dn > 1e-9) {
+    src.moles -= dn;
+    const prevDstMoles = dst.moles;
+    dst.moles += dn;
+    // Mass-weighted temperature mixing
+    dst.temperatureK = (prevDstMoles * dst.temperatureK + dn * src.temperatureK) / dst.moles;
+  }
+
+  // Lightweight convective mixing even when deltaP is small
+  if (tempDiff > 0.25) {
+    const convMoles = Math.min(
+      src.moles * 0.1,
+      dst.moles * 0.1,
+      convectionSpeed * openingAreaM2 * dt * 0.5
+    );
+    if (convMoles > 1e-9) {
+      const tA = spaceA.temperatureK;
+      const tB = spaceB.temperatureK;
+      spaceA.temperatureK = ((spaceA.moles - convMoles) * tA + convMoles * tB) / spaceA.moles;
+      spaceB.temperatureK = ((spaceB.moles - convMoles) * tB + convMoles * tA) / spaceB.moles;
+    }
+  }
+
+  updateGasState(spaceA);
+  updateGasState(spaceB);
+
+  return {
+    flowVelocity: aToB ? speed : -speed,
+    massFlowRate,
+    deltaP,
+    ratio,
+    rho,
+    convectionSpeed,
+    choked,
+  };
+}

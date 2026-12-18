@@ -1,11 +1,22 @@
 import { ClimateSystem } from '../game/climate';
+import {
+  KELVIN_OFFSET,
+  P_BASE_BAR,
+  PhysicsMode,
+  RHO_BASE,
+  T_BASE_K,
+} from './gasPhysics';
 import { MACHINE_DEFS, MachineTile, MachineType, TILE_SIZE, TILES_H, TILES_W } from './machines';
 import { Material, MaterialState, MATERIALS } from './materials';
 
 export class AirFields {
-  /** Relative air pressure in kPa (-50 to +250, 0 = ambient) */
+  /** Relative air pressure in kPa (-50 to +250, 0 = 1.0 bar ambient) */
   pressureGrid: Float32Array;
   pressureNext: Float32Array;
+  /** Relative gas moles (n / n_base, 1.0 = normal 1 bar @ 20°C) */
+  molesGrid: Float32Array;
+  /** Air density in kg/m³ (1.2 at 1 bar, 20°C) */
+  densityGrid: Float32Array;
   /** Air temperature in °C (-40 to +600) */
   airTempGrid: Float32Array;
   airTempNext: Float32Array;
@@ -19,6 +30,7 @@ export class AirFields {
   /** Cached air-blocking mask per 4x4 tile (1 = sealed/blocked, 0 = open) */
   sealedMask: Uint8Array;
 
+  physicsMode: PhysicsMode = 'arcade';
   maxActivePressure = 0;
   leakDetected = false;
 
@@ -26,6 +38,8 @@ export class AirFields {
     const len = TILES_W * TILES_H;
     this.pressureGrid = new Float32Array(len);
     this.pressureNext = new Float32Array(len);
+    this.molesGrid = new Float32Array(len);
+    this.densityGrid = new Float32Array(len);
     this.airTempGrid = new Float32Array(len);
     this.airTempNext = new Float32Array(len);
     this.cellTempGrid = new Float32Array(len);
@@ -39,6 +53,8 @@ export class AirFields {
   reset(ambient = 15): void {
     this.pressureGrid.fill(0);
     this.pressureNext.fill(0);
+    this.molesGrid.fill(1.0);
+    this.densityGrid.fill(RHO_BASE);
     this.airTempGrid.fill(ambient);
     this.airTempNext.fill(ambient);
     this.cellTempGrid.fill(ambient);
@@ -48,6 +64,11 @@ export class AirFields {
     this.sealedMask.fill(0);
     this.maxActivePressure = 0;
     this.leakDetected = false;
+  }
+
+  getDensity(tx: number, ty: number): number {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return RHO_BASE;
+    return this.densityGrid[ty * TILES_W + tx];
   }
 
   getPressure(tx: number, ty: number): number {
@@ -384,7 +405,12 @@ export class AirFields {
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const ti = ty * TILES_W + tx;
-        this.airTempGrid[ti] = this.airTempNext[ti];
+        const tC = this.airTempNext[ti];
+        this.airTempGrid[ti] = tC;
+        const tK = Math.max(1, tC + KELVIN_OFFSET);
+        const pBar = Math.max(0.2, P_BASE_BAR + this.pressureGrid[ti] / 100);
+        this.molesGrid[ti] = Math.max(0.2, (pBar / P_BASE_BAR) * (T_BASE_K / tK));
+        this.densityGrid[ti] = RHO_BASE * (pBar / P_BASE_BAR) * (T_BASE_K / tK);
       }
     }
   }

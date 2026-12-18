@@ -472,8 +472,9 @@ export class GameHUD {
     const ty = Math.floor(gy / 4);
     const pKpa = Math.round(this.engine.air.getPressure(tx, ty));
     const airT = Math.round(this.engine.air.getAirTemp(tx, ty));
+    const rho = this.engine.air.getDensity(tx, ty).toFixed(2);
     const cellT = this.engine.temp[gy * this.engine.width + gx];
-    const thermoLine = `Cell: ${cellT}°C • Air: ${airT}°C • ${pKpa >= 0 ? '+' : ''}${pKpa} kPa`;
+    const thermoLine = `Cell: ${cellT}°C • Air: ${airT}°C • ${pKpa >= 0 ? '+' : ''}${pKpa} kPa • ρ ${rho} kg/m³`;
 
     const machine = this.engine.getMachineAtPixel(gx, gy);
     if (machine) {
@@ -608,6 +609,10 @@ export class GameHUD {
             <button class="btn" id="set-speed">${s.simSpeed}x</button>
           </div>
           <div class="setting-row">
+            <span>Gas Physics Mode</span>
+            <button class="btn" id="set-physmode">${this.engine.air.physicsMode === 'arcade' ? 'Arcade (60 m/s)' : 'Realistic (310 m/s)'}</button>
+          </div>
+          <div class="setting-row">
             <span>Auto-Save (every 20s)</span>
             <button class="btn" id="set-autosave">${s.autoSave ? 'ON' : 'OFF'}</button>
           </div>
@@ -648,6 +653,10 @@ export class GameHUD {
       this.modalContainer.querySelector('#set-speed')!.addEventListener('click', () => {
         s.simSpeed = s.simSpeed === 1 ? 2 : 1;
         this.syncTopBar();
+        this.renderModal();
+      });
+      this.modalContainer.querySelector('#set-physmode')!.addEventListener('click', () => {
+        this.engine.air.physicsMode = this.engine.air.physicsMode === 'arcade' ? 'realistic' : 'arcade';
         this.renderModal();
       });
       this.modalContainer.querySelector('#set-autosave')!.addEventListener('click', () => {
