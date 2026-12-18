@@ -33,6 +33,9 @@ export class AirFields {
   physicsMode: PhysicsMode = 'arcade';
   maxActivePressure = 0;
   leakDetected = false;
+  gridSupplyW = 0;
+  gridDemandW = 0;
+  gridVoltageRatio = 1.0;
 
   constructor() {
     const len = TILES_W * TILES_H;
@@ -117,8 +120,11 @@ export class AirFields {
 
     this.maxActivePressure = 0;
     this.leakDetected = false;
+    let stepSupplyW = 0;
+    let stepDemandW = 0;
+    const windSpeedMs = Math.abs(climate.wind) * 8.0 + 3.5;
 
-    // 1. Update sealedMask & thermal sources/sinks in active window
+    // 1. Update sealedMask & thermal/power sources/sinks in active window
     for (let ty = y0 - 1; ty <= y1 + 1; ty++) {
       const py0 = ty * TILE_SIZE;
       for (let tx = x0 - 1; tx <= x1 + 1; tx++) {
@@ -129,6 +135,7 @@ export class AirFields {
         let blocked = false;
         let solidPixels = 0;
         let waterPixels = 0;
+        let steamPixels = 0;
         const px0 = tx * TILE_SIZE;
         for (let dy = 0; dy < TILE_SIZE; dy++) {
           const row = (py0 + dy) * gridW + px0;
@@ -137,6 +144,7 @@ export class AirFields {
             const st = MATERIALS[mat].state;
             if (st === MaterialState.STATIC || st === MaterialState.POWDER) solidPixels++;
             else if (mat === Material.WATER) waterPixels++;
+            else if (mat === Material.STEAM) steamPixels++;
           }
         }
 
@@ -146,7 +154,10 @@ export class AirFields {
           m.type === MachineType.DUCT ||
           m.type === MachineType.VALVE ||
           m.type === MachineType.NOZZLE ||
-          m.type === MachineType.BLOWER
+          m.type === MachineType.BLOWER ||
+          m.type === MachineType.WIND_TURBINE ||
+          m.type === MachineType.ELECTRIC_HEATER ||
+          m.type === MachineType.STEAM_TURBINE
         ) {
           blocked = false; // Hollow/flow-through air machines
         } else if (m.type !== MachineType.NONE && mDef.solidToSand) {
@@ -157,8 +168,9 @@ export class AirFields {
 
         this.sealedMask[ti] = blocked ? 1 : 0;
 
-        // Apply active machine pressure/heat injections
+        // Apply active machine pressure/heat/power injections
         if (m.type === MachineType.BLOWER) {
+          stepDemandW += 600;
           const outX = tx + m.dir;
           const outIdx = ty * TILES_W + outX;
           const backP = this.pressureGrid[outIdx] ?? 0;
@@ -173,6 +185,27 @@ export class AirFields {
         } else if (m.type === MachineType.BURNER) {
           this.airTempGrid[ti] = Math.min(480, this.airTempGrid[ti] + (420 - this.airTempGrid[ti]) * 0.18);
           this.cellTempGrid[ti] = Math.min(480, this.cellTempGrid[ti] + (420 - this.cellTempGrid[ti]) * 0.15);
+        } else if (m.type === MachineType.WIND_TURBINE) {
+          const rho = Math.max(0.2, this.densityGrid[ti]);
+          if (windSpeedMs >= 3.0 && windSpeedMs <= 25.0) {
+            const effV = Math.min(windSpeedMs, 12.0);
+            stepSupplyW += Math.min(8000, 0.5 * rho * 12 * 0.38 * effV * effV * effV * 0.9);
+          }
+        } else if (m.type === MachineType.STEAM_TURBINE) {
+          const pDiff = Math.max(0, this.pressureGrid[ti]);
+          const flowBoost = steamPixels * 180 + pDiff * 120;
+          if (flowBoost > 20) {
+            stepSupplyW += Math.min(12000, flowBoost * 0.45 * 0.9);
+            this.pressureGrid[ti] *= 0.88; // Extract work from pressure differential
+          }
+        } else if (m.type === MachineType.ELECTRIC_HEATER) {
+          stepDemandW += 2000;
+          const vRatio = this.gridVoltageRatio;
+          if (vRatio > 0.05) {
+            const targetT = 180 * vRatio;
+            this.airTempGrid[ti] = Math.min(350, this.airTempGrid[ti] + Math.max(0, targetT - this.airTempGrid[ti]) * 0.22);
+            this.cellTempGrid[ti] = Math.min(350, this.cellTempGrid[ti] + Math.max(0, targetT - this.cellTempGrid[ti]) * 0.22);
+          }
         }
 
         // Sky / open outdoor boundary gently equalizes to 0 kPa & ambient temp
@@ -181,6 +214,16 @@ export class AirFields {
           this.airTempGrid[ti] += (ambient - this.airTempGrid[ti]) * 0.08;
         }
       }
+    }
+
+    this.gridSupplyW = stepSupplyW;
+    this.gridDemandW = stepDemandW;
+    if (stepDemandW <= 1) {
+      this.gridVoltageRatio = 1.0;
+    } else if (stepSupplyW <= 0) {
+      this.gridVoltageRatio = 0;
+    } else {
+      this.gridVoltageRatio = Math.max(0, Math.min(1, stepSupplyW / stepDemandW));
     }
 
     // 2. Iterative Pressure Relaxation (6 Jacobi iterations)

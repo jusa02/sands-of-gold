@@ -32,6 +32,9 @@ export type ToolId =
   | 'VALVE'
   | 'AIRLOCK'
   | 'NOZZLE'
+  | 'WIND_TURBINE'
+  | 'ELECTRIC_HEATER'
+  | 'STEAM_TURBINE'
   | 'DEMOLISH';
 
 export type OverlayMode = 'NONE' | 'PRESSURE' | 'HEAT' | 'WIND';
@@ -237,6 +240,9 @@ export class GameState {
       'VALVE',
       'AIRLOCK',
       'NOZZLE',
+      'WIND_TURBINE',
+      'ELECTRIC_HEATER',
+      'STEAM_TURBINE',
       'DEMOLISH',
     ];
     if (starter.includes(tool)) {

@@ -25,6 +25,9 @@ export const enum MachineType {
   VALVE = 15,
   AIRLOCK = 16,
   NOZZLE = 17,
+  WIND_TURBINE = 18,
+  ELECTRIC_HEATER = 19,
+  STEAM_TURBINE = 20,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -233,6 +236,36 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     solidToSand: false,
     color: '#7c2d12',
     accent: '#facc15',
+  },
+  [MachineType.WIND_TURBINE]: {
+    type: MachineType.WIND_TURBINE,
+    name: 'Wind Turbine',
+    shortName: 'Wind',
+    description: 'Generates electricity from wind speed and air density.',
+    cost: { STONE: 5, SAND: 3 },
+    solidToSand: false,
+    color: '#1e293b',
+    accent: '#38bdf8',
+  },
+  [MachineType.ELECTRIC_HEATER]: {
+    type: MachineType.ELECTRIC_HEATER,
+    name: 'Electric Heater',
+    shortName: 'Heater',
+    description: 'Converts grid electricity into heat to warm water and air.',
+    cost: { STONE: 4, SAND: 2 },
+    solidToSand: false,
+    color: '#7f1d1d',
+    accent: '#f87171',
+  },
+  [MachineType.STEAM_TURBINE]: {
+    type: MachineType.STEAM_TURBINE,
+    name: 'Steam Turbine',
+    shortName: 'Turbine',
+    description: 'Generates electricity from rising steam and pressure differentials.',
+    cost: { STONE: 6, SAND: 4 },
+    solidToSand: false,
+    color: '#312e81',
+    accent: '#a78bfa',
   },
 };
 

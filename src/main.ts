@@ -207,6 +207,12 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.AIRLOCK;
     case 'NOZZLE':
       return MachineType.NOZZLE;
+    case 'WIND_TURBINE':
+      return MachineType.WIND_TURBINE;
+    case 'ELECTRIC_HEATER':
+      return MachineType.ELECTRIC_HEATER;
+    case 'STEAM_TURBINE':
+      return MachineType.STEAM_TURBINE;
     default:
       return MachineType.NONE;
   }
@@ -441,6 +447,9 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
   v: 'VALVE',
   g: 'AIRLOCK',
   n: 'NOZZLE',
+  y: 'WIND_TURBINE',
+  h: 'ELECTRIC_HEATER',
+  j: 'STEAM_TURBINE',
   x: 'DEMOLISH',
   X: 'DEMOLISH',
 };
