@@ -1,5 +1,5 @@
 import { SoundFX } from '../audio/sfx';
-import { RESOURCE_KEYS, RESOURCE_LABELS, ResourceKey } from '../game/economy';
+import { RESOURCE_LABELS, ResourceKey } from '../game/economy';
 import { GameState, SaveDataV1, ToolId } from '../game/state';
 import { parseSeed } from '../game/worldgen';
 import { SandEngine } from '../simulation/engine';
@@ -15,6 +15,7 @@ import {
 import { TIER1_RESEARCH_NODES } from '../game/research';
 import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe } from '../game/crafting';
 import { BAG_COLS, BAG_ROWS } from '../game/inventory';
+import { BiomeBannerController } from './biomeBanner';
 
 interface HotbarDef {
   id: ToolId;
@@ -94,7 +95,8 @@ export class GameHUD {
   private goldEl!: HTMLElement;
   private climateEl!: HTMLElement;
   private gridEl!: HTMLElement;
-  private invBarEl!: HTMLElement;
+  private biomeBannerEl!: HTMLElement;
+  private biomeBanner = new BiomeBannerController(2.0, 0.6);
   private scoopTextEl!: HTMLElement;
   private scoopFillEl!: HTMLElement;
   private inspectorTitleEl!: HTMLElement;
@@ -156,9 +158,6 @@ export class GameHUD {
 
     topBar.appendChild(leftGroup);
 
-    const invBar = document.createElement('div');
-    invBar.className = 'inv-bar hud-interactive';
-
     // Top-left anchored unified Terraria-style 10x8 inventory + row-1 hotbar
     const terrariaAnchor = document.createElement('div');
     terrariaAnchor.className = 'terraria-inv-anchor';
@@ -178,8 +177,13 @@ export class GameHUD {
     terrariaAnchor.appendChild(terrariaPanel);
 
     topWrap.appendChild(topBar);
-    topWrap.appendChild(invBar);
     topWrap.appendChild(terrariaAnchor);
+
+    // Centered Terraria-style biome entry banner (pointer-events: none)
+    const biomeBannerEl = document.createElement('div');
+    biomeBannerEl.id = 'biome-entry-banner';
+    biomeBannerEl.style.cssText =
+      'position:fixed;top:14%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:25;display:none;padding:8px 26px;border-radius:10px;background:rgba(15,23,42,0.82);border:1px solid rgba(52,211,153,0.55);color:#f8fafc;font-size:20px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;text-shadow:0 2px 8px rgba(0,0,0,0.85);box-shadow:0 8px 24px rgba(0,0,0,0.45);';
 
     // Top-right Minimap
     const minimapBox = document.createElement('div');
@@ -243,6 +247,7 @@ export class GameHUD {
     titleOverlay.className = 'modal-backdrop hud-interactive';
 
     this.root.appendChild(topWrap);
+    this.root.appendChild(biomeBannerEl);
     this.root.appendChild(minimapBox);
     this.root.appendChild(midLayer);
     this.root.appendChild(bottomWrap);
@@ -254,7 +259,7 @@ export class GameHUD {
     this.climateEl = topBar.querySelector('#hud-climate')!;
     this.gridEl = topBar.querySelector('#hud-grid')!;
     this.goldEl = topBar.querySelector('#hud-gold')!;
-    this.invBarEl = invBar;
+    this.biomeBannerEl = biomeBannerEl;
     this.scoopTextEl = topBar.querySelector('#hud-scoop-text')!;
     this.scoopFillEl = topBar.querySelector('#hud-scoop-fill')!;
     this.inspectorTitleEl = inspector.querySelector('#hud-insp-title')!;
@@ -553,11 +558,30 @@ export class GameHUD {
     this.scoopTextEl.textContent = `${count}/${cap}`;
     this.scoopFillEl.style.width = `${Math.min(100, (count / cap) * 100)}%`;
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
+  }
 
-    this.invBarEl.innerHTML = RESOURCE_KEYS.map((k) => {
-      const val = this.state.economy.godMode ? '∞' : this.state.economy.inventory[k];
-      return `<span>${RESOURCE_LABELS[k]}: <b>${val}</b></span>`;
-    }).join('');
+  resetBiomeBanner(): void {
+    this.biomeBanner.reset();
+    this.biomeBannerEl.style.display = 'none';
+    this.biomeBannerEl.style.opacity = '0';
+  }
+
+  updateBiomeBanner(biomeId: string | null, dtUnscaledS: number): void {
+    if (biomeId) {
+      this.biomeBanner.onBiomeSample(biomeId);
+    }
+    const snap = this.biomeBanner.step(dtUnscaledS);
+    if (!snap.visible) {
+      if (this.biomeBannerEl.style.display !== 'none') {
+        this.biomeBannerEl.style.display = 'none';
+      }
+      return;
+    }
+    this.biomeBannerEl.textContent = snap.title;
+    this.biomeBannerEl.style.opacity = snap.opacity.toFixed(3);
+    if (this.biomeBannerEl.style.display !== 'block') {
+      this.biomeBannerEl.style.display = 'block';
+    }
   }
 
   updateInspector(gx: number, gy: number): void {

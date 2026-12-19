@@ -1171,26 +1171,6 @@ function renderScene(): void {
   minimapCtx.fillRect(pmx - 2, pmy - 2, 4, 4);
 
   hud.updateMinimapCoords(player.x, player.y);
-
-  // Draw unified single-biome status badge on canvas
-  if (state.started) {
-    const ptx = Math.floor((player.x + player.w / 2) / TILE_SIZE);
-    const pty = Math.floor((player.y + player.h / 2) / TILE_SIZE);
-    biomeWorld.sampleTile(ptx, pty);
-    ctx.save();
-    ctx.font = 'bold 12px sans-serif';
-    const text = 'Biome: Baseline (Unified)';
-    const w = ctx.measureText(text).width + 20;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
-    ctx.fillRect(14, 62, w, 24);
-    ctx.strokeStyle = '#34d399';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(14, 62, w, 24);
-    ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'left';
-    ctx.fillText(text, 24, 78);
-    ctx.restore();
-  }
   perfRenderMs = performance.now() - rStart;
   perfVisibleChunks = visibleChunks;
   perfDrawCalls = drawCalls;
@@ -1394,6 +1374,13 @@ function frame(now: number): void {
   const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
   hud.updateInspector(gx, gy);
   hud.syncTopBar();
+  if (state.started) {
+    const ptx = Math.floor((player.x + player.w / 2) / TILE_SIZE);
+    const pty = Math.floor((player.y + player.h / 2) / TILE_SIZE);
+    hud.updateBiomeBanner(biomeWorld.sampleTile(ptx, pty).biome, delta / 1000);
+  } else {
+    hud.resetBiomeBanner();
+  }
 
   renderScene();
 
