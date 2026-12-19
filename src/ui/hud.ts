@@ -97,14 +97,6 @@ export class GameHUD {
   private invBarEl!: HTMLElement;
   private scoopTextEl!: HTMLElement;
   private scoopFillEl!: HTMLElement;
-  private godBtn!: HTMLButtonElement;
-  private pressureBtn!: HTMLButtonElement;
-  private heatBtn!: HTMLButtonElement;
-  private waterBrushBtn!: HTMLButtonElement;
-  private bagBtn!: HTMLButtonElement;
-  private wikiBtn!: HTMLButtonElement;
-  private pauseBtn!: HTMLButtonElement;
-  private speedBtn!: HTMLButtonElement;
   private inspectorTitleEl!: HTMLElement;
   private inspectorSubEl!: HTMLElement;
   private inspectorCostEl!: HTMLElement;
@@ -162,30 +154,32 @@ export class GameHUD {
       </div>
     `;
 
-    const rightGroup = document.createElement('div');
-    rightGroup.className = 'pill-group hud-interactive';
-    rightGroup.innerHTML = `
-      <button class="btn btn-god" id="btn-godmode" title="Unlock all research & infinite materials">Godmode</button>
-      <button class="btn" id="btn-water-brush" title="God Mode Water Brush (L-Click: Place, R-Click: Erase)">Water Brush</button>
-      <button class="btn" id="btn-bag" title="Toggle Compact Inventory (Tab / I)">Bag (Tab)</button>
-      <button class="btn" id="btn-wiki" title="In-Game Encyclopedia (H / F1)">Wiki (H)</button>
-      <button class="btn" id="btn-pressure" title="Show Air Pressure & Airflow Differences">Pressure</button>
-      <button class="btn" id="btn-heat" title="Show Temperature Differences">Temp</button>
-      <button class="btn" id="btn-pause" title="P">Pause</button>
-      <button class="btn" id="btn-speed">1x</button>
-      <button class="btn btn-primary" id="btn-research" title="U">Research (U)</button>
-      <button class="btn" id="btn-settings" title="Settings & Save">Save / Settings</button>
-      <button class="btn" id="btn-hint" title="Toggle Starter Blueprint">?</button>
-    `;
-
     topBar.appendChild(leftGroup);
-    topBar.appendChild(rightGroup);
 
     const invBar = document.createElement('div');
     invBar.className = 'inv-bar hud-interactive';
 
+    // Top-left anchored unified Terraria-style 10x8 inventory + row-1 hotbar
+    const terrariaAnchor = document.createElement('div');
+    terrariaAnchor.className = 'terraria-inv-anchor';
+
+    const terrariaPanel = document.createElement('div');
+    terrariaPanel.className = 'terraria-inv-panel hud-interactive';
+
+    const hotbar = document.createElement('div');
+    hotbar.className = 'hotbar';
+
+    const inventoryBar = document.createElement('div');
+    inventoryBar.className = 'terraria-inv-bag';
+    inventoryBar.style.display = 'none';
+
+    terrariaPanel.appendChild(hotbar);
+    terrariaPanel.appendChild(inventoryBar);
+    terrariaAnchor.appendChild(terrariaPanel);
+
     topWrap.appendChild(topBar);
     topWrap.appendChild(invBar);
+    topWrap.appendChild(terrariaAnchor);
 
     // Top-right Minimap
     const minimapBox = document.createElement('div');
@@ -234,24 +228,12 @@ export class GameHUD {
     filterBar.className = 'filter-bar hud-interactive';
     filterBar.style.display = 'none';
 
-    const inventoryBar = document.createElement('div');
-    inventoryBar.className = 'filter-bar hud-interactive';
-    inventoryBar.style.display = 'none';
-    inventoryBar.style.flexDirection = 'column';
-    inventoryBar.style.gap = '6px';
-    inventoryBar.style.padding = '8px';
-
-    const hotbar = document.createElement('div');
-    hotbar.className = 'hotbar hud-interactive';
-
     const legend = document.createElement('div');
     legend.className = 'controls-mini';
     legend.textContent =
-      '1-0: Hotbar • Tab/I: Bag • Drag/Drop or R-Click Split • A/D: Move • W/Space: Jump • L-Click: Use/Place • R-Click: Erase/Salvage • R: Flip';
+      '1-0: Hotbar • Tab/E/I: Inventory • Esc: Menu • H: Wiki • U: Research • A/D: Move • W/Space: Jump • L-Click: Use/Place • R-Click: Erase/Salvage';
 
     bottomWrap.appendChild(filterBar);
-    bottomWrap.appendChild(inventoryBar);
-    bottomWrap.appendChild(hotbar);
     bottomWrap.appendChild(legend);
 
     const modalContainer = document.createElement('div');
@@ -275,14 +257,6 @@ export class GameHUD {
     this.invBarEl = invBar;
     this.scoopTextEl = topBar.querySelector('#hud-scoop-text')!;
     this.scoopFillEl = topBar.querySelector('#hud-scoop-fill')!;
-    this.godBtn = topBar.querySelector('#btn-godmode')!;
-    this.waterBrushBtn = topBar.querySelector('#btn-water-brush')!;
-    this.bagBtn = topBar.querySelector('#btn-bag')!;
-    this.wikiBtn = topBar.querySelector('#btn-wiki')!;
-    this.pressureBtn = topBar.querySelector('#btn-pressure')!;
-    this.heatBtn = topBar.querySelector('#btn-heat')!;
-    this.pauseBtn = topBar.querySelector('#btn-pause')!;
-    this.speedBtn = topBar.querySelector('#btn-speed')!;
     this.inspectorTitleEl = inspector.querySelector('#hud-insp-title')!;
     this.inspectorSubEl = inspector.querySelector('#hud-insp-sub')!;
     this.inspectorCostEl = inspector.querySelector('#hud-insp-cost')!;
@@ -300,54 +274,6 @@ export class GameHUD {
       this.syncTopBar();
     });
 
-    this.godBtn.onclick = () => {
-      this.state.activateGodMode();
-      this.sfx.playUnlock();
-      this.renderHotbar();
-      this.syncTopBar();
-    };
-    this.waterBrushBtn.onclick = () => {
-      if (this.state.activeTool === 'WATER_BRUSH') {
-        this.state.waterBrush.enabled = false;
-        this.state.selectHotbarSlot(0);
-      } else {
-        this.state.activeTool = 'WATER_BRUSH';
-        this.state.waterBrush.enabled = true;
-      }
-      this.renderHotbar();
-      this.syncTopBar();
-    };
-    this.bagBtn.onclick = () => {
-      this.state.bag.toggleInventory();
-      this.renderInventory();
-      this.syncTopBar();
-    };
-    this.wikiBtn.onclick = () => {
-      const activeItem = this.state.bag.getActiveHotbarItem();
-      this.toggleWiki(activeItem?.itemId);
-    };
-    this.pressureBtn.onclick = () => {
-      this.state.overlayMode = this.state.overlayMode === 'PRESSURE' ? 'NONE' : 'PRESSURE';
-      this.syncTopBar();
-    };
-    this.heatBtn.onclick = () => {
-      this.state.overlayMode = this.state.overlayMode === 'HEAT' ? 'NONE' : 'HEAT';
-      this.syncTopBar();
-    };
-    this.pauseBtn.onclick = () => {
-      this.state.paused = !this.state.paused;
-      this.syncTopBar();
-    };
-    this.speedBtn.onclick = () => {
-      this.state.settings.simSpeed = this.state.settings.simSpeed === 1 ? 2 : 1;
-      this.syncTopBar();
-    };
-    topBar.querySelector('#btn-research')!.addEventListener('click', () => this.toggleResearch());
-    topBar.querySelector('#btn-settings')!.addEventListener('click', () => this.toggleSettings());
-    topBar.querySelector('#btn-hint')!.addEventListener('click', () => {
-      this.state.showHint = !this.state.showHint;
-      this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
-    });
     hintBox.querySelector('#btn-close-hint')!.addEventListener('click', () => {
       this.state.showHint = false;
       this.hintBoxEl.style.display = 'none';
@@ -515,23 +441,23 @@ export class GameHUD {
     this.inventoryBarEl.style.display = 'flex';
     this.inventoryBarEl.innerHTML = '';
 
-    const header = document.createElement('div');
-    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#cbd5e1;width:100%;';
-    const heldText = this.state.bag.heldItem
-      ? `Holding: ${this.state.bag.heldItem.icon} ${this.state.bag.heldItem.name} (x${this.state.bag.heldItem.stackCount})`
-      : 'L-Click: Pick/Swap • R-Click: Split • Shift-Click: Quick-Move';
-    header.innerHTML = `<span style="font-weight:700;color:#38bdf8;">Inventory (10×8)</span><span>${heldText}</span>`;
-    this.inventoryBarEl.appendChild(header);
-
     for (let row = 0; row < BAG_ROWS; row++) {
       const rowEl = document.createElement('div');
-      rowEl.style.cssText = 'display:flex;gap:4px;';
+      rowEl.className = 'terraria-inv-row';
       for (let col = 0; col < BAG_COLS; col++) {
         const slotIdx = 10 + row * BAG_COLS + col;
         rowEl.appendChild(this.createSlotButton(slotIdx, false));
       }
       this.inventoryBarEl.appendChild(rowEl);
     }
+
+    const header = document.createElement('div');
+    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#94a3b8;width:100%;padding-top:2px;';
+    const heldText = this.state.bag.heldItem
+      ? `Holding: ${this.state.bag.heldItem.icon} ${this.state.bag.heldItem.name} (x${this.state.bag.heldItem.stackCount})`
+      : 'L-Click: Pick/Swap • R-Click: Split • Shift-Click: Quick-Move';
+    header.innerHTML = `<span style="font-weight:700;color:#38bdf8;">Inventory (10×8)</span><span>${heldText}</span>`;
+    this.inventoryBarEl.appendChild(header);
   }
 
   renderHotbar(): void {
@@ -626,16 +552,6 @@ export class GameHUD {
     const cap = this.state.shovelCapacity;
     this.scoopTextEl.textContent = `${count}/${cap}`;
     this.scoopFillEl.style.width = `${Math.min(100, (count / cap) * 100)}%`;
-
-    this.godBtn.textContent = this.state.economy.godMode ? 'Godmode: ON' : 'Godmode';
-    this.godBtn.className = `btn btn-god${this.state.economy.godMode ? ' active' : ''}`;
-    this.waterBrushBtn.className = `btn${this.state.activeTool === 'WATER_BRUSH' ? ' btn-accent' : ''}`;
-    this.bagBtn.className = `btn${this.state.bag.inventoryOpen ? ' btn-accent' : ''}`;
-    this.wikiBtn.className = `btn${this.wikiOpen ? ' btn-accent' : ''}`;
-    this.pressureBtn.className = `btn${this.state.overlayMode === 'PRESSURE' ? ' btn-accent' : ''}`;
-    this.heatBtn.className = `btn${this.state.overlayMode === 'HEAT' ? ' btn-accent' : ''}`;
-    this.pauseBtn.textContent = this.state.paused ? 'Resume' : 'Pause';
-    this.speedBtn.textContent = `${this.state.settings.simSpeed}x`;
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
 
     this.invBarEl.innerHTML = RESOURCE_KEYS.map((k) => {
@@ -1235,12 +1151,28 @@ export class GameHUD {
     } else if (this.settingsOpen) {
       const s = this.state.settings;
       const slot = this.state.activeSaveSlot;
+      const god = this.state.economy.godMode;
       this.modalContainer.innerHTML = `
-        <div class="modal-card" style="max-width:460px;">
+        <div class="modal-card" style="max-width:540px;max-height:85vh;overflow-y:auto;">
           <div class="modal-header">
-            <h2>Settings &amp; Multi-Slot Save</h2>
-            <button class="btn" id="modal-close">Close</button>
+            <h2>Game Menu (Esc)</h2>
+            <button class="btn btn-primary" id="modal-close">Resume</button>
           </div>
+
+          <div style="font-weight:700;color:#38bdf8;margin-bottom:6px;font-size:12px;">Tools, Overlays &amp; Panels</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+            <button class="btn btn-god${god ? ' active' : ''}" id="esc-godmode">${god ? 'Godmode: ON' : 'Godmode'}</button>
+            <button class="btn${this.state.activeTool === 'WATER_BRUSH' ? ' btn-accent' : ''}" id="esc-water-brush">Water Brush</button>
+            <button class="btn${this.state.bag.inventoryOpen ? ' btn-accent' : ''}" id="esc-bag">Inventory (Tab/E/I)</button>
+            <button class="btn" id="esc-research">Research &amp; Craft (U)</button>
+            <button class="btn" id="esc-wiki">Wiki (H)</button>
+            <button class="btn${this.state.overlayMode === 'PRESSURE' ? ' btn-accent' : ''}" id="esc-pressure">Pressure</button>
+            <button class="btn${this.state.overlayMode === 'HEAT' ? ' btn-accent' : ''}" id="esc-heat">Temp</button>
+            <button class="btn${this.state.paused ? ' btn-accent' : ''}" id="esc-pause">${this.state.paused ? 'Resume Sim' : 'Pause (P)'}</button>
+            <button class="btn" id="esc-speed">Speed: ${s.simSpeed}x</button>
+            <button class="btn${this.state.showHint ? ' btn-accent' : ''}" id="esc-hint">Starter Blueprint (?)</button>
+          </div>
+
           <div class="setting-row">
             <span>Active Save Slot</span>
             <div style="display:flex;gap:6px;">
@@ -1255,10 +1187,6 @@ export class GameHUD {
             </div>
           </div>
           <div class="setting-row">
-            <span>Simulation Speed</span>
-            <button class="btn" id="set-speed">${s.simSpeed}x</button>
-          </div>
-          <div class="setting-row">
             <span>Gas Physics Mode</span>
             <button class="btn" id="set-physmode">${this.engine.air.physicsMode === 'arcade' ? 'Arcade (60 m/s)' : 'Realistic (310 m/s)'}</button>
           </div>
@@ -1268,9 +1196,9 @@ export class GameHUD {
           </div>
           <div class="setting-row">
             <span>Current Seed: <b>${this.state.seed}</b></span>
-            <button class="btn" id="set-newseed">New World</button>
+            <button class="btn" id="set-newseed">Quit to Title</button>
           </div>
-          <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
             <button class="btn btn-primary" id="btn-save-now">Save Slot ${slot}</button>
             <button class="btn btn-accent" id="btn-load-now" ${this.state.hasLocalSave(slot) ? '' : 'disabled'}>Load Slot ${slot}</button>
             <button class="btn" id="btn-export-json">Export JSON</button>
@@ -1283,6 +1211,61 @@ export class GameHUD {
 
       const statusEl = this.modalContainer.querySelector('#save-status')!;
       this.modalContainer.querySelector('#modal-close')!.addEventListener('click', () => this.closeModals());
+
+      this.modalContainer.querySelector('#esc-godmode')!.addEventListener('click', () => {
+        this.state.activateGodMode();
+        this.sfx.playUnlock();
+        this.renderHotbar();
+        this.syncTopBar();
+        this.renderModal();
+      });
+      this.modalContainer.querySelector('#esc-water-brush')!.addEventListener('click', () => {
+        if (this.state.activeTool === 'WATER_BRUSH') {
+          this.state.waterBrush.enabled = false;
+          this.state.selectHotbarSlot(0);
+        } else {
+          this.state.activeTool = 'WATER_BRUSH';
+          this.state.waterBrush.enabled = true;
+        }
+        this.renderHotbar();
+        this.syncTopBar();
+        this.renderModal();
+      });
+      this.modalContainer.querySelector('#esc-bag')!.addEventListener('click', () => {
+        this.state.bag.toggleInventory();
+        this.closeModals();
+        this.renderInventory();
+      });
+      this.modalContainer.querySelector('#esc-research')!.addEventListener('click', () => this.toggleResearch());
+      this.modalContainer.querySelector('#esc-wiki')!.addEventListener('click', () => {
+        const activeItem = this.state.bag.getActiveHotbarItem();
+        this.toggleWiki(activeItem?.itemId);
+      });
+      this.modalContainer.querySelector('#esc-pressure')!.addEventListener('click', () => {
+        this.state.overlayMode = this.state.overlayMode === 'PRESSURE' ? 'NONE' : 'PRESSURE';
+        this.syncTopBar();
+        this.renderModal();
+      });
+      this.modalContainer.querySelector('#esc-heat')!.addEventListener('click', () => {
+        this.state.overlayMode = this.state.overlayMode === 'HEAT' ? 'NONE' : 'HEAT';
+        this.syncTopBar();
+        this.renderModal();
+      });
+      this.modalContainer.querySelector('#esc-pause')!.addEventListener('click', () => {
+        this.state.paused = !this.state.paused;
+        this.syncTopBar();
+        this.renderModal();
+      });
+      this.modalContainer.querySelector('#esc-speed')!.addEventListener('click', () => {
+        s.simSpeed = s.simSpeed === 1 ? 2 : 1;
+        this.syncTopBar();
+        this.renderModal();
+      });
+      this.modalContainer.querySelector('#esc-hint')!.addEventListener('click', () => {
+        this.state.showHint = !this.state.showHint;
+        this.syncTopBar();
+        this.renderModal();
+      });
 
       this.modalContainer.querySelectorAll('[data-slot]').forEach((b) => {
         b.addEventListener('click', () => {
@@ -1298,11 +1281,6 @@ export class GameHUD {
       this.modalContainer.querySelector('#set-mute')!.addEventListener('click', () => {
         s.muted = !s.muted;
         this.sfx.setVolume(s.volume, s.muted);
-        this.renderModal();
-      });
-      this.modalContainer.querySelector('#set-speed')!.addEventListener('click', () => {
-        s.simSpeed = s.simSpeed === 1 ? 2 : 1;
-        this.syncTopBar();
         this.renderModal();
       });
       this.modalContainer.querySelector('#set-physmode')!.addEventListener('click', () => {

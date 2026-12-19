@@ -317,35 +317,64 @@ body,
   font-size: 12px;
 }
 
-.hotbar {
+/* Top-left unified Terraria-style inventory + hotbar */
+.terraria-inv-anchor {
   display: flex;
-  align-items: center;
-  gap: 5px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 6px;
+  width: fit-content;
+  max-width: calc(100vw - 240px);
+}
+
+.terraria-inv-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   background: var(--panel);
   border: 1px solid var(--panel-border);
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 6px;
   backdrop-filter: blur(8px);
-  flex-wrap: wrap;
-  justify-content: center;
+}
+
+.terraria-inv-bag {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.terraria-inv-row {
+  display: grid;
+  grid-template-columns: repeat(10, 52px);
+  gap: 4px;
+}
+
+.hotbar {
+  display: grid;
+  grid-template-columns: repeat(10, 52px);
+  gap: 4px;
 }
 
 .tool-slot {
   position: relative;
-  min-width: 56px;
-  height: 46px;
-  padding: 4px 7px;
-  border-radius: 8px;
-  background: rgba(30, 41, 59, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.2);
+  width: 52px;
+  min-width: 52px;
+  height: 44px;
+  padding: 3px 4px;
+  border-radius: 7px;
+  background: rgba(30, 41, 59, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.22);
   color: var(--text);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 1px;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   transition: border-color 0.1s, background 0.1s, transform 0.06s;
 }

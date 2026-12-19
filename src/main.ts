@@ -691,7 +691,14 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (e.key === 'Escape') {
-    hud.closeModals();
+    if (hud.isModalOpen()) {
+      hud.closeModals();
+    } else if (state.bag.inventoryOpen) {
+      state.bag.toggleInventory(false);
+      hud.renderInventory();
+    } else if (state.started) {
+      hud.toggleSettings();
+    }
     return;
   }
   if (!state.started) return;
