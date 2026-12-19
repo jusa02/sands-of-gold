@@ -301,6 +301,8 @@ export const HOTBAR_DEFAULT_ITEMS: InventoryItem[] = [
 
 export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'explosive_launcher', name: 'Blast Launcher', icon: '💥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'EXPLOSIVE_LAUNCHER' },
+  { itemId: 'wooden_pickaxe', name: 'Wood Pick', icon: '⛏', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'WOODEN_PICKAXE' },
+  { itemId: 'wood_block', name: 'Wood Block', icon: '🪵', stackCount: 16, maxStack: 999, category: 'block', toolId: 'WOOD_BLOCK' },
   { itemId: 'PURIFICATION_PYLON', name: 'Pylon', icon: '✦', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'PURIFICATION_PYLON' },
   { itemId: 'CONVEYOR', name: 'Conveyor', icon: '→', stackCount: 10, maxStack: 99, category: 'machine', toolId: 'CONVEYOR' },
   { itemId: 'LAUNCHER', name: 'Launcher', icon: '↗', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'LAUNCHER' },
@@ -340,6 +342,10 @@ export const ALL_REGISTERED_ITEMS: InventoryItem[] = [
   ...HOTBAR_DEFAULT_ITEMS,
   ...BAG_DEFAULT_ITEMS,
 ];
+
+export function createEmptyInventory(): InventorySystem {
+  return new InventorySystem();
+}
 
 export function createDefaultInventory(): InventorySystem {
   const inv = new InventorySystem();

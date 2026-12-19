@@ -1,6 +1,6 @@
 import { SandEngine } from '../simulation/engine';
 import { createDefaultWaterBrushConfig, WaterBrushConfig } from '../simulation/waterBrush';
-import { createDefaultInventory, InventorySystem } from './inventory';
+import { createDefaultInventory, createEmptyInventory, InventorySystem } from './inventory';
 import {
   CostMap,
   FilterMode,
@@ -15,12 +15,15 @@ import { Material } from '../simulation/materials';
 import { ClimateSystem } from './climate';
 import { EconomyManager, ResourceKey } from './economy';
 import { PowerGrid } from '../simulation/powerSystem';
-import { ResearchSaveState, ResearchSystem } from './research';
+import { isToolUnlockedByResearch, ResearchSaveState, ResearchSystem } from './research';
 import { HousingManager } from './housing';
 import { BlockHealthGrid } from '../simulation/blockHealth';
 import { ExplosiveLauncherSystem } from '../simulation/explosiveLauncher';
 
 export type ToolId =
+  | 'HAND'
+  | 'WOODEN_PICKAXE'
+  | 'WOOD_BLOCK'
   | 'SHOVEL'
   | 'CONVEYOR'
   | 'SHAKER'
@@ -216,7 +219,7 @@ export class GameState {
   started = false;
   activeSaveSlot = 1;
 
-  activeTool: ToolId = 'SHOVEL';
+  activeTool: ToolId = 'HAND';
   placeDir: -1 | 1 = 1;
   overlayMode: OverlayMode = 'NONE';
   rectMode = false;
@@ -229,7 +232,7 @@ export class GameState {
 
   economy = new EconomyManager();
   climate = new ClimateSystem();
-  bag: InventorySystem = createDefaultInventory();
+  bag: InventorySystem = createEmptyInventory();
   waterBrush: WaterBrushConfig = createDefaultWaterBrushConfig();
   research: ResearchItem[] = createInitialResearch();
   researchSystem = new ResearchSystem();
@@ -261,48 +264,19 @@ export class GameState {
     if (item?.toolId) {
       this.activeTool = item.toolId as ToolId;
       this.waterBrush.enabled = this.activeTool === 'WATER_BRUSH';
+    } else {
+      this.activeTool = 'HAND';
+      this.waterBrush.enabled = false;
     }
   }
 
   isToolUnlocked(tool: ToolId): boolean {
-    if (this.economy.godMode) return true;
-    const starter: ToolId[] = [
-      'SHOVEL',
-      'SHAKER',
-      'COLLECTOR',
-      'SEAL_WALL',
-      'BLOWER',
-      'DUCT',
-      'VALVE',
-      'AIRLOCK',
-      'NOZZLE',
-      'WIND_TURBINE',
-      'ELECTRIC_HEATER',
-      'STEAM_TURBINE',
-      'PURIFICATION_PYLON',
-      'AIR_CANNON',
-      'LASER_TURRET',
-      'WATER_BRUSH',
-      'FLAMETHROWER',
-      'COAL_BLOCK',
-      'INSULATION_BLOCK',
-      'STEEL_BLOCK',
-      'COPPER_BLOCK',
-      'SUPER_INSULATION_BLOCK',
-      'DEMOLISH',
-    ];
-    if (starter.includes(tool)) {
-      return true;
-    }
-    if (tool === 'PIPE' || tool === 'LIQUID_VENT' || tool === 'PUMP') {
-      return this.isResearchUnlocked('hydraulics');
-    }
-    return this.research.some((r) => r.unlocksTool === tool && r.unlocked);
+    return isToolUnlockedByResearch(tool, this.researchSystem, this.economy.godMode);
   }
 
   isResearchUnlocked(id: string): boolean {
     if (this.economy.godMode) return true;
-    return this.research.find((r) => r.id === id)?.unlocked ?? false;
+    return this.researchSystem.isUnlocked(id) || (this.research.find((r) => r.id === id)?.unlocked ?? false);
   }
 
   buyResearch(id: string): boolean {
@@ -326,6 +300,8 @@ export class GameState {
     for (const r of this.research) {
       r.unlocked = true;
     }
+    this.researchSystem.unlockAll();
+    this.bag = createDefaultInventory();
   }
 
   pushUndo(action: UndoAction): void {
@@ -338,10 +314,10 @@ export class GameState {
     this.floatingTexts.push({
       x,
       y,
-      vy: -0.22,
+      vy: -0.28,
       text,
-      life: 42,
-      maxLife: 42,
+      life: 48,
+      maxLife: 48,
       color,
     });
   }
@@ -363,13 +339,19 @@ export class GameState {
     this.totalGoldEarned = 0;
     this.economy.reset();
     this.climate.reset();
+    this.bag = createEmptyInventory();
     this.shovelBuffer = [];
     this.shovelCapacity = 160;
     this.shovelRadius = 4;
     this.research = createInitialResearch();
+    this.researchSystem.reset();
+    this.housingManager.reset();
+    this.powerGrid.surplusEnergyJ = 0;
+    this.blockHealth.reset();
+    this.explosiveLauncher.reset();
     this.floatingTexts = [];
     this.undoStack = [];
-    this.activeTool = 'SHOVEL';
+    this.activeTool = 'HAND';
     this.placeDir = 1;
     this.overlayMode = 'NONE';
     this.showHint = true;

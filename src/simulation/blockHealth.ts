@@ -8,6 +8,7 @@ export const BLOCK_DENSITY_KG_M3: Record<string, number> = {
   super_insulation_block: 80,
   insulation_block: 160,
   wood_log: 600,
+  wood_block: 600,
   COAL: 1300,
   coal: 1300,
   sand_gravel: 1800,

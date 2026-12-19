@@ -1250,6 +1250,40 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
       { label: 'Base Blast Area', value: `${EXPLOSIVE_AREA_TIERS[0]}×${EXPLOSIVE_AREA_TIERS[0]} tiles (max ${EXPLOSIVE_AREA_TIERS[EXPLOSIVE_AREA_TIERS.length - 1]}×${EXPLOSIVE_AREA_TIERS[EXPLOSIVE_AREA_TIERS.length - 1]})` },
     ],
   },
+
+  wooden_pickaxe: {
+    id: 'wooden_pickaxe',
+    name: 'Wooden Pickaxe',
+    icon: '⛏',
+    category: 'Tools',
+    summary: 'Early Tier 0 mining tool crafted from 3 Wood Logs; mines stone and ores faster than bare hands.',
+    howToUse: ['Craft from 3 Wood Logs, equip in your hotbar, and left-click/drag to mine stone, coal, and ores.'],
+    interactions: ['Unlocks faster mining before steel or explosive tools are researched.'],
+    warnings: [],
+    relatedIds: ['wood_log', 'wood_block', 'COAL'],
+    keywords: ['wooden', 'pickaxe', 'mine', 'tool', 'tier 0'],
+    getLiveStats: () => [
+      { label: 'Craft Cost', value: '3 Wood Log' },
+      { label: 'Mining Radius', value: '4 px' },
+    ],
+  },
+
+  wood_block: {
+    id: 'wood_block',
+    name: 'Wood Block',
+    icon: '🪵',
+    category: 'Blocks & Insulation',
+    summary: 'Basic Tier 0 solid building block crafted from 1 Wood Log.',
+    howToUse: ['Craft 4 Wood Blocks from 1 Wood Log and place from your hotbar to build early shelters.'],
+    interactions: ['Flammable; burns if exposed to open fire.'],
+    warnings: ['Low fire resistance—upgrade to Concrete Batching for furnaces.'],
+    relatedIds: ['wood_log', 'wooden_pickaxe', 'concrete'],
+    keywords: ['wood', 'block', 'building', 'tier 0'],
+    getLiveStats: () => [
+      { label: 'Craft Recipe', value: '1 Wood Log -> 4 Wood Block' },
+      { label: 'Block HP', value: `${computeBlockMaxHp('wood_block')} HP` },
+    ],
+  },
 };
 
 export function createFallbackWikiEntry(item: InventoryItem): WikiEntry {

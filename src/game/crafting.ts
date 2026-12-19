@@ -38,6 +38,7 @@ export interface CraftingRecipe {
   outputName: string;
   outputIcon: string;
   outputAmount: number;
+  outputMaxStack?: number;
   outputCategory: 'block' | 'pipe' | 'machine' | 'tool' | 'resource' | 'god';
   outputToolId?: string;
   outputUValue?: number;
@@ -46,6 +47,30 @@ export interface CraftingRecipe {
 }
 
 export const CRAFTING_RECIPES: CraftingRecipe[] = [
+  {
+    id: 'wooden_pickaxe_craft',
+    name: 'Wooden Pickaxe',
+    outputItemId: 'wooden_pickaxe',
+    outputName: 'Wood Pick',
+    outputIcon: '⛏',
+    outputAmount: 1,
+    outputMaxStack: 1,
+    outputCategory: 'tool',
+    outputToolId: 'WOODEN_PICKAXE',
+    ingredients: [{ itemId: 'wood_log', amount: 3 }],
+  },
+  {
+    id: 'wood_block_craft',
+    name: 'Wood Block',
+    outputItemId: 'wood_block',
+    outputName: 'Wood Block',
+    outputIcon: '🪵',
+    outputAmount: 4,
+    outputMaxStack: 999,
+    outputCategory: 'block',
+    outputToolId: 'WOOD_BLOCK',
+    ingredients: [{ itemId: 'wood_log', amount: 1 }],
+  },
   {
     id: 'concrete_batch',
     name: 'Concrete Batching',
@@ -158,7 +183,7 @@ export function craftRecipe(
     name: recipe.outputName,
     icon: recipe.outputIcon,
     stackCount: totalOut,
-    maxStack: 999,
+    maxStack: recipe.outputMaxStack ?? 999,
     category: recipe.outputCategory,
     toolId: recipe.outputToolId,
     uValue: recipe.outputUValue,

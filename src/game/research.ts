@@ -172,3 +172,64 @@ export class ResearchSystem {
     }
   }
 }
+
+export const TIER0_FREE_TOOLS = new Set<string>([
+  'HAND',
+  'WOODEN_PICKAXE',
+  'WOOD_BLOCK',
+  'SHOVEL',
+  'DEMOLISH',
+  'COAL_BLOCK',
+]);
+
+export const GOD_ONLY_TOOLS = new Set<string>([
+  'WATER_BRUSH',
+  'WATER_SOURCE',
+]);
+
+export const TOOL_RESEARCH_REQUIREMENTS: Record<string, Tier1NodeId> = {
+  BURNER: 'wood_combustion',
+  SHAKER: 'wood_combustion',
+  COLLECTOR: 'wood_combustion',
+  CONVEYOR: 'wood_combustion',
+  LAUNCHER: 'wood_combustion',
+  FILTER: 'wood_combustion',
+  SEAL_WALL: 'concrete_batching',
+  INSULATION_BLOCK: 'thermal_insulation',
+  SUPER_INSULATION_BLOCK: 'thermal_insulation',
+  STEEL_BLOCK: 'thermal_insulation',
+  COPPER_BLOCK: 'thermal_insulation',
+  AIRLOCK: 'housing_trade',
+  PURIFICATION_PYLON: 'housing_trade',
+  PUMP: 'pressurized_steam',
+  PIPE: 'pressurized_steam',
+  LIQUID_VENT: 'pressurized_steam',
+  BLOWER: 'pressurized_steam',
+  DUCT: 'pressurized_steam',
+  VALVE: 'pressurized_steam',
+  NOZZLE: 'pressurized_steam',
+  WIND_TURBINE: 'pressurized_steam',
+  ELECTRIC_HEATER: 'pressurized_steam',
+  STEAM_TURBINE: 'pressurized_steam',
+  KINETIC_PRESS: 'pressurized_steam',
+  AIR_CANNON: 'pressurized_steam',
+  LASER_TURRET: 'pressurized_steam',
+  EXPLOSIVE_LAUNCHER: 'pressurized_steam',
+  FLAMETHROWER: 'pressurized_steam',
+};
+
+export function isToolUnlockedByResearch(
+  toolId: string,
+  research: ResearchSystem,
+  godMode = false
+): boolean {
+  if (godMode) return true;
+  if (TIER0_FREE_TOOLS.has(toolId)) return true;
+  if (GOD_ONLY_TOOLS.has(toolId)) return false;
+  const reqNode = TOOL_RESEARCH_REQUIREMENTS[toolId];
+  if (reqNode) {
+    return research.isUnlocked(reqNode);
+  }
+  return false;
+}
+

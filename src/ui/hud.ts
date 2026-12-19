@@ -367,13 +367,13 @@ export class GameHUD {
     slot.innerHTML = item
       ? `
         ${isHotbar ? `<span class="tool-key">${keyLabel}</span>` : ''}
-        <span style="font-size:15px;line-height:1;">${item.icon}</span>
-        <span style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58px;">${item.name}</span>
-        ${item.stackCount > 1 ? `<span style="position:absolute;bottom:2px;right:4px;font-size:9px;color:#fde047;font-weight:700;">${item.stackCount}</span>` : ''}
+        <span class="slot-icon" data-icon-scale="0.8">${item.icon}</span>
+        <span style="font-size:9px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42px;pointer-events:none;">${item.name}</span>
+        ${item.stackCount > 1 ? `<span style="position:absolute;bottom:1px;right:3px;font-size:9px;color:#fde047;font-weight:700;pointer-events:none;text-shadow:0 1px 2px #000;">${item.stackCount}</span>` : ''}
       `
       : `
         ${isHotbar ? `<span class="tool-key">${keyLabel}</span>` : ''}
-        <span style="font-size:11px;opacity:0.35;">—</span>
+        <span style="font-size:10px;opacity:0.35;pointer-events:none;">—</span>
       `;
 
     slot.ondragstart = (e) => {

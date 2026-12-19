@@ -433,6 +433,10 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
+  if (!state.isToolUnlocked(state.activeTool)) {
+    return;
+  }
+
   if (state.activeTool === 'FLAMETHROWER') {
     flamethrower.fireStream(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 3, 210);
     return;
@@ -440,6 +444,31 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
 
   if (state.activeTool === 'EXPLOSIVE_LAUNCHER') {
     state.explosiveLauncher.fire(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 260);
+    return;
+  }
+
+  if (state.activeTool === 'WOOD_BLOCK') {
+    if (engine.inBounds(gx, gy)) {
+      const woodSlot = state.bag.slots.find((s) => s?.itemId === 'wood_block' && s.stackCount > 0);
+      if (state.economy.godMode || woodSlot) {
+        let placed = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const px = gx + dx;
+            const py = gy + dy;
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY) {
+              engine.setCell(px, py, Material.WOOD_LOG);
+              placed++;
+            }
+          }
+        }
+        if (placed > 0 && !state.economy.godMode && woodSlot) {
+          state.bag.consumeItem('wood_block', 1);
+          hud.renderHotbar();
+        }
+        if (placed > 0) sfx.playPlace(false);
+      }
+    }
     return;
   }
 
@@ -468,19 +497,27 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
-  if (state.activeTool === 'SHOVEL') {
+  if (state.activeTool === 'SHOVEL' || state.activeTool === 'HAND' || state.activeTool === 'WOODEN_PICKAXE') {
     if (engine.inBounds(gx, gy)) {
+      const isHand = state.activeTool === 'HAND';
       if (lockedDigMaterial === null) {
         const mat = engine.getCell(gx, gy);
-        if (isDiggable(mat)) {
+        const handAllowed =
+          mat === Material.WOOD_LOG ||
+          mat === Material.LEAF ||
+          mat === Material.DIRT ||
+          mat === Material.SAND ||
+          mat === Material.SAND_GRAVEL;
+        if (isDiggable(mat) && (!isHand || handAllowed)) {
           lockedDigMaterial = mat;
         }
       }
       if (lockedDigMaterial !== null) {
+        const digRadius = isHand ? 2 : state.shovelRadius;
         const scooped = engine.digCircle(
           gx,
           gy,
-          state.shovelRadius,
+          digRadius,
           state.shovelCapacity,
           state.shovelBuffer.length,
           lockedDigMaterial
