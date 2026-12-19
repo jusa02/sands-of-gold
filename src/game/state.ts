@@ -17,6 +17,8 @@ import { EconomyManager, ResourceKey } from './economy';
 import { PowerGrid } from '../simulation/powerSystem';
 import { ResearchSaveState, ResearchSystem } from './research';
 import { HousingManager } from './housing';
+import { BlockHealthGrid } from '../simulation/blockHealth';
+import { ExplosiveLauncherSystem } from '../simulation/explosiveLauncher';
 
 export type ToolId =
   | 'SHOVEL'
@@ -45,6 +47,7 @@ export type ToolId =
   | 'LASER_TURRET'
   | 'WATER_BRUSH'
   | 'FLAMETHROWER'
+  | 'EXPLOSIVE_LAUNCHER'
   | 'COAL_BLOCK'
   | 'INSULATION_BLOCK'
   | 'STEEL_BLOCK'
@@ -232,6 +235,8 @@ export class GameState {
   researchSystem = new ResearchSystem();
   housingManager = new HousingManager();
   powerGrid = new PowerGrid();
+  blockHealth = new BlockHealthGrid(TILES_W, TILES_H);
+  explosiveLauncher = new ExplosiveLauncherSystem();
   floatingTexts: FloatingText[] = [];
   undoStack: UndoAction[] = [];
 

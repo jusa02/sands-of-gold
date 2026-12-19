@@ -13,10 +13,10 @@ export interface InventoryItem {
 }
 
 export const HOTBAR_SIZE = 10;
-export const BAG_ROWS = 4;
+export const BAG_ROWS = 7;
 export const BAG_COLS = 10;
-export const BAG_SIZE = BAG_ROWS * BAG_COLS; // 40 slots
-export const TOTAL_SLOTS = HOTBAR_SIZE + BAG_SIZE; // 50 slots total (compact Terraria-style)
+export const BAG_SIZE = BAG_ROWS * BAG_COLS; // 70 bag slots
+export const TOTAL_SLOTS = HOTBAR_SIZE + BAG_SIZE; // 80 slots total (10x8 Terraria-style)
 
 export function cloneItem(item: InventoryItem): InventoryItem {
   return { ...item };
@@ -250,6 +250,40 @@ export class InventorySystem {
     }
     return true;
   }
+  /** Shift-click quick-move between hotbar (0..9) and main bag (10..79) */
+  quickMoveSlot(idx: number): boolean {
+    if (idx < 0 || idx >= TOTAL_SLOTS) return false;
+    const item = this.slots[idx];
+    if (!item) return false;
+
+    const start = idx < HOTBAR_SIZE ? HOTBAR_SIZE : 0;
+    const end = idx < HOTBAR_SIZE ? TOTAL_SLOTS : HOTBAR_SIZE;
+
+    // 1. Stack into matching target slots
+    for (let i = start; i < end && item.stackCount > 0; i++) {
+      const target = this.slots[i];
+      if (target && target.itemId === item.itemId && target.stackCount < target.maxStack) {
+        const space = target.maxStack - target.stackCount;
+        const move = Math.min(space, item.stackCount);
+        target.stackCount += move;
+        item.stackCount -= move;
+      }
+    }
+    if (item.stackCount <= 0) {
+      this.slots[idx] = null;
+      return true;
+    }
+
+    // 2. Place into first empty target slot
+    for (let i = start; i < end; i++) {
+      if (!this.slots[i]) {
+        this.slots[i] = item;
+        this.slots[idx] = null;
+        return true;
+      }
+    }
+    return false;
+  }
 }
 
 export const HOTBAR_DEFAULT_ITEMS: InventoryItem[] = [
@@ -266,6 +300,7 @@ export const HOTBAR_DEFAULT_ITEMS: InventoryItem[] = [
 ];
 
 export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
+  { itemId: 'explosive_launcher', name: 'Blast Launcher', icon: '💥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'EXPLOSIVE_LAUNCHER' },
   { itemId: 'PURIFICATION_PYLON', name: 'Pylon', icon: '✦', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'PURIFICATION_PYLON' },
   { itemId: 'CONVEYOR', name: 'Conveyor', icon: '→', stackCount: 10, maxStack: 99, category: 'machine', toolId: 'CONVEYOR' },
   { itemId: 'LAUNCHER', name: 'Launcher', icon: '↗', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'LAUNCHER' },
@@ -281,6 +316,7 @@ export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'AIRLOCK', name: 'Airlock', icon: '🚪', stackCount: 4, maxStack: 99, category: 'block', toolId: 'AIRLOCK' },
   { itemId: 'NOZZLE', name: 'Nozzle', icon: '⟐', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'NOZZLE' },
   { itemId: 'DEMOLISH', name: 'Salvage', icon: '✕', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'DEMOLISH' },
+  { itemId: 'dirt', name: 'Dirt', icon: '🟫', stackCount: 24, maxStack: 999, category: 'resource' },
   { itemId: 'wood_log', name: 'Wood Log', icon: '🪵', stackCount: 16, maxStack: 999, category: 'resource' },
   { itemId: 'COAL', name: 'Coal', icon: '◆', stackCount: 30, maxStack: 999, category: 'resource', toolId: 'COAL_BLOCK' },
   { itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 24, maxStack: 999, category: 'resource' },

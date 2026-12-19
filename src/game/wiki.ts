@@ -1,5 +1,7 @@
 import { ALL_REGISTERED_ITEMS, type InventoryItem } from './inventory.ts';
 import { FUEL_PROFILES } from './crafting.ts';
+import { computeBlockMaxHp } from '../simulation/blockHealth.ts';
+import { EXPLOSIVE_AREA_TIERS, EXPLOSIVE_DAMAGE_TIERS } from '../simulation/explosiveLauncher.ts';
 import {
   STEAM_SPECIFIC_HEAT,
   WALL_MATERIALS,
@@ -1204,6 +1206,48 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     getLiveStats: () => [
       { label: 'U-Value', value: `${WALL_MATERIALS.CONCRETE.uValue} W/(m²·K)` },
       { label: 'Thermal Conductivity', value: `${WALL_MATERIALS.CONCRETE.thermalConductivity} W/(m·K)` },
+      { label: 'Block HP', value: `${computeBlockMaxHp('concrete')} HP` },
+    ],
+  },
+
+  dirt: {
+    id: 'dirt',
+    name: 'Dirt',
+    icon: '🟫',
+    category: 'Resources',
+    summary: 'Soft surface soil block with low structural health. Easy to dig or blast.',
+    howToUse: ['Dig with the Shovel or blast with the Explosive Launcher.'],
+    interactions: ['Breaks in 2 hits from a base-level Explosive Launcher (2 HP).'],
+    warnings: [],
+    relatedIds: ['stone', 'concrete', 'explosive_launcher'],
+    keywords: ['dirt', 'soil', 'hp', 'block'],
+    getLiveStats: () => [
+      { label: 'Block HP', value: `${computeBlockMaxHp('dirt')} HP` },
+      { label: 'Stone / Concrete HP', value: `${computeBlockMaxHp('stone')} / ${computeBlockMaxHp('concrete')} HP` },
+    ],
+  },
+
+  explosive_launcher: {
+    id: 'explosive_launcher',
+    name: 'Explosive Bullet Launcher',
+    icon: '💥',
+    category: 'Weapons',
+    summary: 'Upgradable ballistic launcher firing explosive bullets that detonate in a 2×2+ tile area on impact.',
+    howToUse: [
+      'Equip from the 10-slot hotbar and click/hold to fire explosive bullets toward the cursor.',
+      'Upgrade Damage and Blast Area in the Research & Upgrades menu.',
+    ],
+    interactions: [
+      'Deals area damage to every tile in the blast footprint, dropping broken blocks into your inventory.',
+    ],
+    warnings: [
+      'Blasting sealed walls or ceilings immediately triggers pressure equalization.',
+    ],
+    relatedIds: ['dirt', 'stone', 'concrete'],
+    keywords: ['explosive', 'launcher', 'weapon', 'bullet', 'blast', 'upgrade'],
+    getLiveStats: () => [
+      { label: 'Base Damage (Lv 0)', value: `${EXPLOSIVE_DAMAGE_TIERS[0]} HP/hit (max ${EXPLOSIVE_DAMAGE_TIERS[EXPLOSIVE_DAMAGE_TIERS.length - 1]})` },
+      { label: 'Base Blast Area', value: `${EXPLOSIVE_AREA_TIERS[0]}×${EXPLOSIVE_AREA_TIERS[0]} tiles (max ${EXPLOSIVE_AREA_TIERS[EXPLOSIVE_AREA_TIERS.length - 1]}×${EXPLOSIVE_AREA_TIERS[EXPLOSIVE_AREA_TIERS.length - 1]})` },
     ],
   },
 };

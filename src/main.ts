@@ -20,7 +20,8 @@ import {
   TILES_H,
   TILES_W,
 } from './simulation/machines';
-import { MATERIALS, Material, isDiggable, packColor } from './simulation/materials';
+import { MATERIALS, Material, MaterialState, isDiggable, packColor } from './simulation/materials';
+import { getBlockMaxHpForCell } from './simulation/blockHealth';
 import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
@@ -437,6 +438,11 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
+  if (state.activeTool === 'EXPLOSIVE_LAUNCHER') {
+    state.explosiveLauncher.fire(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 260);
+    return;
+  }
+
   if (state.activeTool === 'COAL_BLOCK') {
     if (engine.inBounds(gx, gy)) {
       const coalSlot = state.bag.slots.find((s) => s?.itemId === 'COAL' && s.stackCount > 0);
@@ -706,7 +712,7 @@ window.addEventListener('keydown', (e) => {
     hud.toggleWikiContextual(gx, gy);
     return;
   }
-  if (e.key === 'Tab' || lower === 'i') {
+  if (e.key === 'Tab' || lower === 'i' || lower === 'e') {
     e.preventDefault();
     state.bag.toggleInventory();
     hud.renderInventory();
@@ -943,6 +949,28 @@ function renderScene(): void {
         }
       }
     }
+
+    // Subtle crack overlays on damaged solid blocks
+    for (let ty = tyMin; ty <= tyMax; ty++) {
+      for (let tx = txMin; tx <= txMax; tx++) {
+        const dmgRatio = state.blockHealth.getDamageRatio(tx, ty);
+        if (dmgRatio <= 0) continue;
+        const sx = offsetX + tx * size;
+        const sy = offsetY + ty * size;
+        ctx.strokeStyle = `rgba(15, 23, 42, ${Math.min(0.9, 0.35 + dmgRatio * 0.6).toFixed(2)})`;
+        ctx.lineWidth = Math.max(1, z * 0.22);
+        ctx.beginPath();
+        ctx.moveTo(sx + size * 0.15, sy + size * 0.2);
+        ctx.lineTo(sx + size * 0.55, sy + size * 0.5);
+        ctx.lineTo(sx + size * 0.85, sy + size * 0.82);
+        if (dmgRatio > 0.45) {
+          ctx.moveTo(sx + size * 0.8, sy + size * 0.2);
+          ctx.lineTo(sx + size * 0.25, sy + size * 0.78);
+        }
+        ctx.stroke();
+        drawCalls++;
+      }
+    }
   }
 
   // 3. Batched Uint32Array Pressure / Heat Overlays (zero per-tile fillRect/rgba strings)
@@ -1058,6 +1086,21 @@ function renderScene(): void {
     ctx.fillStyle = d.life > 0.7 ? '#fef08a' : '#f97316';
     ctx.beginPath();
     ctx.arc(dx, dy, Math.max(2, z * 0.7), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Render explosive launcher bullets (viewport-culled)
+  for (const b of state.explosiveLauncher.bullets) {
+    if (!isPointInViewport(b.x, b.y, camVp)) continue;
+    const bx = offsetX + b.x * z;
+    const by = offsetY + b.y * z;
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath();
+    ctx.arc(bx, by, Math.max(2.2, z * 0.65), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(bx, by, Math.max(1.0, z * 0.3), 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -1254,7 +1297,63 @@ function frame(now: number): void {
         const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
         flamethrower.fireStream(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 3, 210);
       }
+      if (leftDown && state.activeTool === 'EXPLOSIVE_LAUNCHER' && !hud.isModalOpen()) {
+        const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
+        state.explosiveLauncher.fire(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 260);
+      }
       engine.step(simX0, simY0, simX1, simY1, state.climate);
+      const explosions = state.explosiveLauncher.step(1 / 60, {
+        tilesW: TILES_W,
+        tilesH: TILES_H,
+        tileSize: TILE_SIZE,
+        isSolidTile: (tx, ty) => {
+          const m = engine.machines[ty * TILES_W + tx];
+          if (m.type !== MachineType.NONE && MACHINE_DEFS[m.type].solidToSand) return true;
+          const cx = tx * TILE_SIZE + 1;
+          const cy = ty * TILE_SIZE + 1;
+          const mat = engine.getCell(cx, cy);
+          const st = MATERIALS[mat].state;
+          return st === MaterialState.STATIC || st === MaterialState.POWDER;
+        },
+        damageTile: (tx, ty, dmg) => {
+          const m = engine.machines[ty * TILES_W + tx];
+          const cx = tx * TILE_SIZE + 1;
+          const cy = ty * TILE_SIZE + 1;
+          const mat = engine.getCell(cx, cy);
+          if (mat === Material.BEDROCK) return { damaged: false, broken: false };
+          if (m.type === MachineType.NONE && MATERIALS[mat].state !== MaterialState.STATIC && MATERIALS[mat].state !== MaterialState.POWDER) {
+            return { damaged: false, broken: false };
+          }
+          const maxHp = getBlockMaxHpForCell(mat, m.type);
+          const res = state.blockHealth.damageTile(tx, ty, dmg, maxHp);
+          if (res.broken) {
+            if (m.type !== MachineType.NONE) {
+              engine.removeMachine(tx, ty);
+            }
+            for (let dy = 0; dy < TILE_SIZE; dy++) {
+              for (let dx = 0; dx < TILE_SIZE; dx++) {
+                const px = tx * TILE_SIZE + dx;
+                const py = ty * TILE_SIZE + dy;
+                if (engine.inBounds(px, py) && engine.getCell(px, py) !== Material.BEDROCK) {
+                  engine.setCell(px, py, Material.EMPTY);
+                }
+              }
+            }
+            state.blockHealth.clearTile(tx, ty);
+            engine.wakeChunkAtPixel(cx, cy);
+            if (mat === Material.DIRT) {
+              state.bag.addItem({ itemId: 'dirt', name: 'Dirt', icon: '🟫', stackCount: 1, maxStack: 999, category: 'resource' });
+            } else if (mat === Material.STONE) {
+              state.bag.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 1, maxStack: 999, category: 'resource' });
+            }
+          }
+          return { damaged: res.damaged, broken: res.broken };
+        },
+      });
+      for (const exp of explosions) {
+        sfx.playDig();
+        state.addFloatingText(exp.tx * TILE_SIZE, exp.ty * TILE_SIZE - 4, `💥 ${exp.areaSize}×${exp.areaSize}`, '#fb7185');
+      }
       const surplusW = Math.max(0, engine.air.gridSupplyW - engine.air.gridDemandW);
       if (surplusW > 0) {
         state.powerGrid.surplusEnergyJ = Math.min(1e9, state.powerGrid.surplusEnergyJ + surplusW * (1 / 60));

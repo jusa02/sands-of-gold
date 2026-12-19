@@ -14,6 +14,7 @@ import {
 } from '../game/wiki';
 import { TIER1_RESEARCH_NODES } from '../game/research';
 import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe } from '../game/crafting';
+import { BAG_COLS, BAG_ROWS } from '../game/inventory';
 
 interface HotbarDef {
   id: ToolId;
@@ -466,7 +467,15 @@ export class GameHUD {
       }
     };
 
-    slot.onclick = () => {
+    slot.onclick = (e) => {
+      if (e.shiftKey && this.state.bag.inventoryOpen) {
+        if (this.state.bag.quickMoveSlot(slotIdx)) {
+          this.renderHotbar();
+          this.renderInventory();
+          this.syncTopBar();
+          return;
+        }
+      }
       if (this.state.bag.inventoryOpen) {
         if (this.state.bag.heldItem || !isHotbar) {
           this.state.bag.leftClickSlot(slotIdx);
@@ -485,7 +494,6 @@ export class GameHUD {
         this.syncTopBar();
       }
     };
-
     slot.oncontextmenu = (e) => {
       e.preventDefault();
       if (!this.state.bag.inventoryOpen) return;
@@ -511,15 +519,15 @@ export class GameHUD {
     header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#cbd5e1;width:100%;';
     const heldText = this.state.bag.heldItem
       ? `Holding: ${this.state.bag.heldItem.icon} ${this.state.bag.heldItem.name} (x${this.state.bag.heldItem.stackCount})`
-      : 'Drag items to 10-slot Hotbar • L-Click: Pick/Swap • R-Click: Split';
-    header.innerHTML = `<span style="font-weight:700;color:#38bdf8;">Compact Inventory (2×10)</span><span>${heldText}</span>`;
+      : 'L-Click: Pick/Swap • R-Click: Split • Shift-Click: Quick-Move';
+    header.innerHTML = `<span style="font-weight:700;color:#38bdf8;">Inventory (10×8)</span><span>${heldText}</span>`;
     this.inventoryBarEl.appendChild(header);
 
-    for (let row = 0; row < 2; row++) {
+    for (let row = 0; row < BAG_ROWS; row++) {
       const rowEl = document.createElement('div');
       rowEl.style.cssText = 'display:flex;gap:4px;';
-      for (let col = 0; col < 10; col++) {
-        const slotIdx = 10 + row * 10 + col;
+      for (let col = 0; col < BAG_COLS; col++) {
+        const slotIdx = 10 + row * BAG_COLS + col;
         rowEl.appendChild(this.createSlotButton(slotIdx, false));
       }
       this.inventoryBarEl.appendChild(rowEl);
@@ -1083,6 +1091,43 @@ export class GameHUD {
               .join('')}
           </div>
 
+          <div style="font-weight:700;color:#fb7185;margin:10px 0 6px;">Explosive Bullet Launcher Upgrades</div>
+          <div class="research-grid" style="margin-bottom:14px;">
+            ${(() => {
+              const el = this.state.explosiveLauncher;
+              const nextDmgCost = el.getNextDamageCost();
+              const nextAreaCost = el.getNextAreaCost();
+              const curDmg = el.getDamage();
+              const curArea = el.getAreaSize();
+              const canDmg = nextDmgCost !== null && (god || this.state.gold >= nextDmgCost);
+              const canArea = nextAreaCost !== null && (god || this.state.gold >= nextAreaCost);
+              return `
+                <div class="research-item">
+                  <div class="research-info">
+                    <h4>💥 Blast Damage (Lv ${el.state.damageLevel}: ${curDmg} HP/hit)</h4>
+                    <p>Increases tile damage per detonation (1 &rarr; 2 &rarr; 3 &rarr; 5 &rarr; 10 HP).</p>
+                  </div>
+                  ${
+                    nextDmgCost === null
+                      ? `<span style="color:#4ade80;font-weight:700;font-size:12px;">MAX</span>`
+                      : `<button class="btn ${canDmg ? 'btn-primary' : ''}" id="btn-upg-blast-dmg" ${canDmg ? '' : 'disabled'}>${god ? 'Free' : `${nextDmgCost} Gold`}</button>`
+                  }
+                </div>
+                <div class="research-item">
+                  <div class="research-info">
+                    <h4>📐 Blast Area (Lv ${el.state.areaLevel}: ${curArea}×${curArea} tiles)</h4>
+                    <p>Expands explosion footprint (2×2 &rarr; 3×3 &rarr; 4×4 &rarr; 5×5).</p>
+                  </div>
+                  ${
+                    nextAreaCost === null
+                      ? `<span style="color:#4ade80;font-weight:700;font-size:12px;">MAX</span>`
+                      : `<button class="btn ${canArea ? 'btn-primary' : ''}" id="btn-upg-blast-area" ${canArea ? '' : 'disabled'}>${god ? 'Free' : `${nextAreaCost} Gold`}</button>`
+                  }
+                </div>
+              `;
+            })()}
+          </div>
+
           <div style="font-weight:700;color:#cbd5e1;margin:10px 0 6px;">Factory Machinery Unlocks (Gold)</div>
           <div class="research-grid">
             ${this.state.research
@@ -1156,6 +1201,24 @@ export class GameHUD {
             this.renderModal();
           }
         });
+      });
+      this.modalContainer.querySelector('#btn-upg-blast-dmg')?.addEventListener('click', () => {
+        const res = this.state.explosiveLauncher.upgradeDamage(god ? 999999 : this.state.gold);
+        if (res.upgraded) {
+          if (!god) this.state.gold = res.newGold;
+          this.sfx.playUnlock();
+          this.syncTopBar();
+          this.renderModal();
+        }
+      });
+      this.modalContainer.querySelector('#btn-upg-blast-area')?.addEventListener('click', () => {
+        const res = this.state.explosiveLauncher.upgradeArea(god ? 999999 : this.state.gold);
+        if (res.upgraded) {
+          if (!god) this.state.gold = res.newGold;
+          this.sfx.playUnlock();
+          this.syncTopBar();
+          this.renderModal();
+        }
       });
       this.modalContainer.querySelectorAll('[data-buy]').forEach((btn) => {
         btn.addEventListener('click', () => {
