@@ -340,6 +340,14 @@ body,
   backdrop-filter: blur(8px);
 }
 
+.terraria-inv-panel.hotbar-bottom-center {
+  position: fixed;
+  bottom: 38px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+}
+
 .terraria-inv-bag {
   display: flex;
   flex-direction: column;

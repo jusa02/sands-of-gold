@@ -103,6 +103,7 @@ export class GameHUD {
   private inspectorSubEl!: HTMLElement;
   private inspectorCostEl!: HTMLElement;
   private hintBoxEl!: HTMLElement;
+  private terrariaPanelEl!: HTMLElement;
   private inventoryBarEl!: HTMLElement;
   private hotbarEl!: HTMLElement;
   private filterBarEl!: HTMLElement;
@@ -266,6 +267,7 @@ export class GameHUD {
     this.inspectorSubEl = inspector.querySelector('#hud-insp-sub')!;
     this.inspectorCostEl = inspector.querySelector('#hud-insp-cost')!;
     this.hintBoxEl = hintBox;
+    this.terrariaPanelEl = terrariaPanel;
     this.inventoryBarEl = inventoryBar;
     this.hotbarEl = hotbar;
     this.filterBarEl = filterBar;
@@ -355,7 +357,6 @@ export class GameHUD {
     const keyLabel = isHotbar ? (slotIdx === 9 ? '0' : String(slotIdx + 1)) : '';
     const slot = document.createElement('button');
     slot.className = `tool-slot${isActive ? ' active' : ''}`;
-    slot.style.minWidth = '62px';
     slot.style.position = 'relative';
     slot.draggable = Boolean(item);
     slot.title = item
@@ -437,6 +438,7 @@ export class GameHUD {
   }
 
   renderInventory(): void {
+    this.terrariaPanelEl.classList.toggle('hotbar-bottom-center', !this.state.bag.inventoryOpen);
     if (!this.state.bag.inventoryOpen) {
       this.inventoryBarEl.style.display = 'none';
       this.inventoryBarEl.innerHTML = '';
