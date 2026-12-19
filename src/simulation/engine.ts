@@ -1,5 +1,6 @@
 import { ClimateSystem } from '../game/climate';
 import { AirFields } from './fields';
+import { SimScheduler } from './scheduler';
 import {
   CostMap,
   GRID_H,
@@ -73,6 +74,10 @@ export class SandEngine {
   air: AirFields;
 
   tick = 0;
+  scheduler = new SimScheduler();
+  lastSimCoreMs = 0;
+  lastSimSecondaryMs = 0;
+  lastActiveCells = 0;
   private rngState = 1337;
   callbacks: SimulationCallbacks = {};
 
@@ -333,6 +338,8 @@ export class SandEngine {
   ): void {
     this.tick++;
     const stamp = (this.tick & 1) + 1;
+    const { runSecondary } = this.scheduler.advanceTick();
+    const tCore0 = performance.now();
 
     // Wake chunks in the visible viewport (+1 chunk margin) and chunks with machines
     const cMinX = Math.max(0, Math.floor(viewMinX / CHUNK_SIZE) - 1);
@@ -346,52 +353,22 @@ export class SandEngine {
       }
     }
 
+    let activeChunks = 0;
     for (let i = 0; i < this.chunkActive.length; i++) {
       if (this.chunkMachineCount[i] > 0) this.chunkNext[i] = 1;
       this.chunkActive[i] = this.chunkNext[i];
+      if (this.chunkActive[i] !== 0) activeChunks++;
       this.chunkNext[i] = 0;
     }
+    this.lastActiveCells = activeChunks * CHUNK_SIZE * CHUNK_SIZE;
 
-    if ((this.tick & 1) === 0) {
-      const txMin = Math.floor(viewMinX / TILE_SIZE) - 10;
-      const tyMin = Math.floor(viewMinY / TILE_SIZE) - 10;
-      const txMax = Math.ceil(viewMaxX / TILE_SIZE) + 10;
-      const tyMax = Math.ceil(viewMaxY / TILE_SIZE) + 10;
-      const fallbackClimate = climate ?? new ClimateSystem();
-      this.air.stepWindow(
-        txMin,
-        tyMin,
-        txMax,
-        tyMax,
-        this.cells,
-        this.machines,
-        GRID_W,
-        fallbackClimate,
-        () => this.callbacks.onPressureLeak?.(),
-        (rtx, rty) => {
-          // Overpressure rupture!
-          const m = this.machines[rty * TILES_W + rtx];
-          if (m.type !== MachineType.NONE) {
-            this.removeMachine(rtx, rty);
-          } else {
-            const rx0 = rtx * TILE_SIZE;
-            const ry0 = rty * TILE_SIZE;
-            for (let dy = 0; dy < TILE_SIZE; dy++) {
-              for (let dx = 0; dx < TILE_SIZE; dx++) {
-                if (this.cells[(ry0 + dy) * GRID_W + (rx0 + dx)] !== Material.BEDROCK) {
-                  this.cells[(ry0 + dy) * GRID_W + (rx0 + dx)] = Material.STEAM;
-                  this.life[(ry0 + dy) * GRID_W + (rx0 + dx)] = 90;
-                }
-              }
-            }
-          }
-          this.wakeChunkAtPixel(rtx * TILE_SIZE, rty * TILE_SIZE);
-          this.callbacks.onPressureLeak?.();
-          this.callbacks.onRupture?.(rtx * TILE_SIZE + 2, rty * TILE_SIZE + 2);
-        }
-      );
-    }
+    const txMin = Math.floor(viewMinX / TILE_SIZE) - 10;
+    const tyMin = Math.floor(viewMinY / TILE_SIZE) - 10;
+    const txMax = Math.ceil(viewMaxX / TILE_SIZE) + 10;
+    const tyMax = Math.ceil(viewMaxY / TILE_SIZE) + 10;
+    const fallbackClimate = climate ?? new ClimateSystem();
 
+    // Core always-on pass: machines, projectiles, water/powder flow, fire/evaporation, power grid
     this.stepMachines();
     this.stepProjectiles();
 
@@ -449,8 +426,62 @@ export class SandEngine {
       }
     }
 
-    // Refresh 4 rows of minimap per tick (full refresh every ~28 ticks = 0.45s)
-    this.refreshMinimapRows(4);
+    // Always-on core fire/power/machine thermo pass
+    this.air.stepWindow(
+      txMin,
+      tyMin,
+      txMax,
+      tyMax,
+      this.cells,
+      this.machines,
+      GRID_W,
+      fallbackClimate,
+      () => this.callbacks.onPressureLeak?.(),
+      (rtx, rty) => {
+        const m = this.machines[rty * TILES_W + rtx];
+        if (m.type !== MachineType.NONE) {
+          this.removeMachine(rtx, rty);
+        } else {
+          const rx0 = rtx * TILE_SIZE;
+          const ry0 = rty * TILE_SIZE;
+          for (let dy = 0; dy < TILE_SIZE; dy++) {
+            for (let dx = 0; dx < TILE_SIZE; dx++) {
+              if (this.cells[(ry0 + dy) * GRID_W + (rx0 + dx)] !== Material.BEDROCK) {
+                this.cells[(ry0 + dy) * GRID_W + (rx0 + dx)] = Material.STEAM;
+                this.life[(ry0 + dy) * GRID_W + (rx0 + dx)] = 90;
+              }
+            }
+          }
+        }
+        this.wakeChunkAtPixel(rtx * TILE_SIZE, rty * TILE_SIZE);
+        this.callbacks.onPressureLeak?.();
+        this.callbacks.onRupture?.(rtx * TILE_SIZE + 2, rty * TILE_SIZE + 2);
+      },
+      false
+    );
+    this.lastSimCoreMs = performance.now() - tCore0;
+
+    // Secondary throttled pass: bulk gas equalization, ambient conduction, minimap refresh
+    if (runSecondary) {
+      const tSec0 = performance.now();
+      this.air.stepWindow(
+        txMin,
+        tyMin,
+        txMax,
+        tyMax,
+        this.cells,
+        this.machines,
+        GRID_W,
+        fallbackClimate,
+        () => this.callbacks.onPressureLeak?.(),
+        undefined,
+        true
+      );
+      this.refreshMinimapRows(4);
+      this.lastSimSecondaryMs = performance.now() - tSec0;
+    } else {
+      this.lastSimSecondaryMs = 0;
+    }
   }
 
   private canDisplace(mover: Material, targetX: number, targetY: number): boolean {

@@ -26,7 +26,8 @@ import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
-import { computeNextHotbarIndex, shouldScrollHotbarForWheelTarget } from './ui/hotbarWheel';
+import { computeNextHotbarIndex, computeZoomedCamera, resolveWheelAction, shouldScrollHotbarForWheelTarget } from './ui/hotbarWheel';
+import { SimScheduler } from './simulation/scheduler';
 import { createCameraViewport, isPointInViewport, VisualAnimationManager } from './ui/visualCulling';
 
 const visualManager = new VisualAnimationManager();
@@ -142,10 +143,16 @@ let perfFps = 60;
 let perfFrameMs = 0;
 let perfSimMs = 0;
 let perfRenderMs = 0;
+let perfRenderTilesMs = 0;
+let perfRenderOverlaysMs = 0;
 let perfVisibleChunks = 0;
 let perfDrawCalls = 0;
 let perfFramesCount = 0;
 let perfLastFpsTime = performance.now();
+
+const HEAT_GLOW_RED = Array.from({ length: 16 }, (_, i) => `rgba(239, 68, 68, ${((i + 1) * 0.03).toFixed(2)})`);
+const HEAT_GLOW_ORANGE = Array.from({ length: 16 }, (_, i) => `rgba(251, 146, 60, ${((i + 1) * 0.03).toFixed(2)})`);
+const CRACK_STROKES = Array.from({ length: 10 }, (_, i) => `rgba(15, 23, 42, ${Math.min(0.9, 0.35 + (i / 10) * 0.6).toFixed(2)})`);
 
 const engine = new SandEngine();
 const state = new GameState();
@@ -683,9 +690,21 @@ window.addEventListener(
       return;
     }
     e.preventDefault();
-    if (e.ctrlKey) {
-      const factor = e.deltaY < 0 ? 1.15 : 0.87;
-      state.camera.zoom = Math.max(2.0, Math.min(12, state.camera.zoom * factor));
+    if (resolveWheelAction(e.shiftKey, e.ctrlKey) === 'zoom') {
+      const nextCam = computeZoomedCamera(
+        state.camera,
+        e.deltaY,
+        e.clientX,
+        e.clientY,
+        window.innerWidth,
+        window.innerHeight,
+        2.0,
+        12.0
+      );
+      state.camera.x = nextCam.x;
+      state.camera.y = nextCam.y;
+      state.camera.zoom = nextCam.zoom;
+      clampCamera();
       return;
     }
     if (e.deltaY !== 0) {
@@ -1021,8 +1040,8 @@ function renderScene(): void {
 
         const tileTempC = engine.air.cellTempGrid[ty * TILES_W + tx];
         if (tileTempC >= 60) {
-          const glow = Math.min(0.45, (tileTempC - 55) / 300);
-          ctx.fillStyle = tileTempC >= 100 ? `rgba(239, 68, 68, ${glow.toFixed(2)})` : `rgba(251, 146, 60, ${glow.toFixed(2)})`;
+          const glowIdx = Math.min(15, Math.max(0, Math.floor((tileTempC - 55) / 20)));
+          ctx.fillStyle = tileTempC >= 100 ? HEAT_GLOW_RED[glowIdx] : HEAT_GLOW_ORANGE[glowIdx];
           ctx.fillRect(sx, sy, size, size);
           drawCalls++;
         }
@@ -1036,7 +1055,7 @@ function renderScene(): void {
         if (dmgRatio <= 0) continue;
         const sx = offsetX + tx * size;
         const sy = offsetY + ty * size;
-        ctx.strokeStyle = `rgba(15, 23, 42, ${Math.min(0.9, 0.35 + dmgRatio * 0.6).toFixed(2)})`;
+        ctx.strokeStyle = CRACK_STROKES[Math.min(9, Math.max(0, Math.floor(dmgRatio * 9)))];
         ctx.lineWidth = Math.max(1, z * 0.22);
         ctx.beginPath();
         ctx.moveTo(sx + size * 0.15, sy + size * 0.2);
@@ -1051,46 +1070,55 @@ function renderScene(): void {
       }
     }
   }
+  perfRenderTilesMs = performance.now() - rStart;
 
-  // 3. Batched Uint32Array Pressure / Heat Overlays (zero per-tile fillRect/rgba strings)
+  // 3. Batched Uint32Array Pressure / Heat Overlays (skipped completely when toggled off, downsampled when zoomed out)
   if (state.overlayMode === 'PRESSURE' || state.overlayMode === 'HEAT') {
-    const ow = Math.max(1, txMax - txMin + 1);
-    const oh = Math.max(1, tyMax - tyMin + 1);
+    const ovStart = performance.now();
+    const ovStep = z < 3.0 ? 2 : 1;
+    const spanX = Math.max(1, txMax - txMin + 1);
+    const spanY = Math.max(1, tyMax - tyMin + 1);
+    const ow = Math.max(1, Math.ceil(spanX / ovStep));
+    const oh = Math.max(1, Math.ceil(spanY / ovStep));
     ensureOverlayBuffer(ow, oh);
     const ov = overlayPixels32!;
     ov.fill(0);
 
     if (state.overlayMode === 'PRESSURE') {
-      for (let ty = tyMin; ty <= tyMax; ty++) {
-        const outRow = (ty - tyMin) * ow;
+      for (let oy = 0; oy < oh; oy++) {
+        const ty = Math.min(tyMax, tyMin + oy * ovStep);
+        const outRow = oy * ow;
         const tileRow = ty * TILES_W;
-        for (let tx = txMin; tx <= txMax; tx++) {
+        for (let ox = 0; ox < ow; ox++) {
+          const tx = Math.min(txMax, txMin + ox * ovStep);
           const p = engine.air.pressureGrid[tileRow + tx];
           if (p >= 2) {
             const a = Math.min(155, Math.round((0.1 + p / 220) * 255));
-            ov[outRow + (tx - txMin)] = p > 120 ? packColor(239, 68, 68, a) : packColor(251, 146, 60, a);
+            ov[outRow + ox] = p > 120 ? packColor(239, 68, 68, a) : packColor(251, 146, 60, a);
           } else if (p <= -2) {
             const a = Math.min(140, Math.round((0.1 + Math.abs(p) / 80) * 255));
-            ov[outRow + (tx - txMin)] = packColor(56, 189, 248, a);
+            ov[outRow + ox] = packColor(56, 189, 248, a);
           }
         }
       }
     } else {
-      for (let ty = tyMin; ty <= tyMax; ty++) {
-        const outRow = (ty - tyMin) * ow;
+      for (let oy = 0; oy < oh; oy++) {
+        const ty = Math.min(tyMax, tyMin + oy * ovStep);
+        const outRow = oy * ow;
         const tileRow = ty * TILES_W;
-        for (let tx = txMin; tx <= txMax; tx++) {
+        for (let ox = 0; ox < ow; ox++) {
+          const tx = Math.min(txMax, txMin + ox * ovStep);
           const ti = tileRow + tx;
           const t = engine.air.sealedMask[ti] ? engine.air.cellTempGrid[ti] : engine.air.airTempGrid[ti];
           if (t <= 10) {
             const a = Math.min(120, Math.round(((12 - t) / 40) * 255));
-            ov[outRow + (tx - txMin)] = packColor(56, 189, 248, a);
+            ov[outRow + ox] = packColor(56, 189, 248, a);
           } else if (t >= 28 && t < 120) {
             const a = Math.min(120, Math.round(((t - 25) / 200) * 255));
-            ov[outRow + (tx - txMin)] = packColor(251, 146, 60, a);
+            ov[outRow + ox] = packColor(251, 146, 60, a);
           } else if (t >= 120) {
             const a = Math.min(165, Math.round((0.25 + (t - 120) / 400) * 255));
-            ov[outRow + (tx - txMin)] = packColor(239, 68, 68, a);
+            ov[outRow + ox] = packColor(239, 68, 68, a);
           }
         }
       }
@@ -1101,8 +1129,8 @@ function renderScene(): void {
       overlayCanvas,
       offsetX + txMin * TILE_SIZE * z,
       offsetY + tyMin * TILE_SIZE * z,
-      ow * TILE_SIZE * z,
-      oh * TILE_SIZE * z
+      ow * ovStep * TILE_SIZE * z,
+      oh * ovStep * TILE_SIZE * z
     );
     drawCalls++;
 
@@ -1129,6 +1157,7 @@ function renderScene(): void {
       ctx.stroke();
       drawCalls++;
     }
+    perfRenderOverlaysMs = performance.now() - ovStart;
   } else if (state.overlayMode === 'WIND') {
     ctx.strokeStyle = 'rgba(167, 243, 208, 0.55)';
     ctx.lineWidth = 1.2;
@@ -1249,37 +1278,42 @@ function renderScene(): void {
 
   if (showPerfHud) {
     ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(14, vh - 118, 255, 48);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.fillRect(14, vh - 128, 495, 58);
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 1;
-    ctx.strokeRect(14, vh - 118, 255, 48);
+    ctx.strokeRect(14, vh - 128, 495, 58);
     ctx.font = '11px monospace';
     ctx.fillStyle = '#e2e8f0';
     ctx.textAlign = 'left';
     ctx.fillText(
-      `FPS:${perfFps}  Frame:${perfFrameMs.toFixed(1)}ms  Sim:${perfSimMs.toFixed(1)}ms  Ren:${perfRenderMs.toFixed(1)}ms`,
+      `FPS:${perfFps}  Frame:${perfFrameMs.toFixed(1)}ms  Sim:${perfSimMs.toFixed(1)}ms  Ren:${perfRenderMs.toFixed(1)}ms  Zoom:${z.toFixed(2)}  LOD:${lodStep}x  Chunks:${perfVisibleChunks}  Draws:${perfDrawCalls}`,
       22,
-      vh - 98
+      vh - 108
     );
     ctx.fillStyle = '#93c5fd';
     ctx.fillText(
-      `Zoom:${z.toFixed(2)}  LOD:${lodStep}x  Chunks:${perfVisibleChunks}  Draws:${perfDrawCalls}`,
+      SimScheduler.formatDebugLine({
+        simCoreMs: engine.lastSimCoreMs,
+        simSecondaryMs: engine.lastSimSecondaryMs,
+        renderTilesMs: perfRenderTilesMs,
+        renderOverlaysMs: perfRenderOverlaysMs,
+        activeCells: engine.lastActiveCells,
+      }),
       22,
-      vh - 80
+      vh - 88
     );
     ctx.restore();
   }
 }
 
-// Fixed-timestep loop (60 ticks/sec)
-const FIXED_DT = 1000 / 60;
+// Decoupled fixed-timestep loop (configured via engine.scheduler.simHz)
 let accumulator = 0;
 let lastTime = performance.now();
 let autoSaveTimer = 0;
 
 const biomeWorld = new BiomeWorld();
-const flamethrower = new FlamethrowerSystem(160, 240);
+const flamethrower = new FlamethrowerSystem(120, 240);
 const laserBeams: { x1: number; y1: number; x2: number; y2: number; color: string; life: number }[] = [];
 
 function stepEnemiesAndDefenses(vx0: number, vy0: number, vwGrid: number, vhGrid: number): void {
@@ -1347,8 +1381,9 @@ function frame(now: number): void {
 
     accumulator += delta * state.settings.simSpeed;
     let substeps = 0;
+    const stepMs = engine.scheduler.getFixedStepMs();
 
-    while (accumulator >= FIXED_DT && substeps < 2) {
+    while (accumulator >= stepMs && substeps < 2) {
       state.climate.step();
       player.step(engine, input);
       if (leftDown && state.activeTool === 'FLAMETHROWER' && !hud.isModalOpen()) {
@@ -1418,7 +1453,7 @@ function frame(now: number): void {
       }
       stepEnemiesAndDefenses(0, 0, GRID_W, GRID_H);
       state.stepFloatingTexts();
-      accumulator -= FIXED_DT;
+      accumulator -= stepMs;
       substeps++;
     }
     if (substeps >= 2) accumulator = 0;

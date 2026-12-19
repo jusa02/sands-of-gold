@@ -169,7 +169,8 @@ export class AirFields {
     gridW: number,
     climate: ClimateSystem,
     onLeak?: (tx: number, ty: number) => void,
-    onRupture?: (tx: number, ty: number) => void
+    onRupture?: (tx: number, ty: number) => void,
+    runSecondary = true
   ): void {
     const x0 = Math.max(1, txMin);
     const x1 = Math.min(TILES_W - 2, txMax);
@@ -324,6 +325,8 @@ export class AirFields {
     } else {
       this.gridVoltageRatio = Math.max(0, Math.min(1, stepSupplyW / stepDemandW));
     }
+
+    if (!runSecondary) return;
 
     // 2. Iterative Pressure Relaxation (6 Jacobi iterations)
     for (let iter = 0; iter < 6; iter++) {

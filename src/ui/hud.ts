@@ -593,7 +593,7 @@ export class GameHUD {
 
     const kb = this.state.keybinds;
     this.legendEl.textContent =
-      `1-0: Hotbar • ${kb.getKey('toggleInventory') || 'Tab'}: Inventory • ${tKey}: Temp • ${pKey}: Pressure • ${kb.getKey('toggleWiki') || 'H'}: Wiki • ${kb.getKey('toggleResearch') || 'U'}: Research • ${kb.getKey('moveLeft')}/${kb.getKey('moveRight')}: Move • ${kb.getKey('jump')}: Jump • Esc: Menu`;
+      `1-0/Scroll: Hotbar • Shift+Scroll: Zoom • ${kb.getKey('toggleInventory') || 'Tab'}: Inventory • ${tKey}: Temp • ${pKey}: Pressure • ${kb.getKey('toggleWiki') || 'H'}: Wiki • ${kb.getKey('toggleResearch') || 'U'}: Research • Esc: Menu`;
   }
 
   resetBiomeBanner(): void {
