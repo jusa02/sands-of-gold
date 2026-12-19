@@ -26,6 +26,7 @@ import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
+import { computeNextHotbarIndex, shouldScrollHotbarForWheelTarget } from './ui/hotbarWheel';
 import { createCameraViewport, isPointInViewport, VisualAnimationManager } from './ui/visualCulling';
 
 const visualManager = new VisualAnimationManager();
@@ -674,12 +675,25 @@ window.addEventListener('mouseup', (e) => {
   if (e.button === 2) rightDown = false;
 });
 
-canvas.addEventListener(
+window.addEventListener(
   'wheel',
   (e) => {
+    if (!state.started) return;
+    if (!shouldScrollHotbarForWheelTarget(e.target as HTMLElement | null, hud.isModalOpen())) {
+      return;
+    }
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.15 : 0.87;
-    state.camera.zoom = Math.max(2.0, Math.min(12, state.camera.zoom * factor));
+    if (e.ctrlKey) {
+      const factor = e.deltaY < 0 ? 1.15 : 0.87;
+      state.camera.zoom = Math.max(2.0, Math.min(12, state.camera.zoom * factor));
+      return;
+    }
+    if (e.deltaY !== 0) {
+      const nextIdx = computeNextHotbarIndex(state.bag.activeHotbarIndex, e.deltaY, 10);
+      state.selectHotbarSlot(nextIdx);
+      hud.renderHotbar();
+      hud.syncTopBar();
+    }
   },
   { passive: false }
 );
@@ -1308,11 +1322,6 @@ function frame(now: number): void {
 
     accumulator += delta * state.settings.simSpeed;
     let substeps = 0;
-    // Fixed, zoom-independent simulation window around the player (320x200 for 60 FPS)
-    const simX0 = Math.max(0, Math.floor(player.x - 160));
-    const simY0 = Math.max(0, Math.floor(player.y - 100));
-    const simX1 = Math.min(GRID_W, simX0 + 320);
-    const simY1 = Math.min(GRID_H, simY0 + 200);
 
     while (accumulator >= FIXED_DT && substeps < 2) {
       state.climate.step();
@@ -1325,7 +1334,7 @@ function frame(now: number): void {
         const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
         state.explosiveLauncher.fire(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 260);
       }
-      engine.step(simX0, simY0, simX1, simY1, state.climate);
+      engine.step(0, 0, GRID_W, GRID_H, state.climate);
       const explosions = state.explosiveLauncher.step(1 / 60, {
         tilesW: TILES_W,
         tilesH: TILES_H,
@@ -1382,7 +1391,7 @@ function frame(now: number): void {
       if (surplusW > 0) {
         state.powerGrid.surplusEnergyJ = Math.min(1e9, state.powerGrid.surplusEnergyJ + surplusW * (1 / 60));
       }
-      stepEnemiesAndDefenses(simX0, simY0, simX1 - simX0, simY1 - simY0);
+      stepEnemiesAndDefenses(0, 0, GRID_W, GRID_H);
       state.stepFloatingTexts();
       accumulator -= FIXED_DT;
       substeps++;

@@ -95,6 +95,8 @@ export class GameHUD {
   private goldEl!: HTMLElement;
   private climateEl!: HTMLElement;
   private gridEl!: HTMLElement;
+  private pressureBtnEl!: HTMLButtonElement;
+  private heatBtnEl!: HTMLButtonElement;
   private biomeBannerEl!: HTMLElement;
   private biomeBanner = new BiomeBannerController(2.0, 0.6);
   private scoopTextEl!: HTMLElement;
@@ -158,6 +160,14 @@ export class GameHUD {
     `;
 
     topBar.appendChild(leftGroup);
+
+    const overlayGroup = document.createElement('div');
+    overlayGroup.className = 'pill-group hud-interactive';
+    overlayGroup.innerHTML = `
+      <button class="btn" id="hud-pressure" title="Toggle Pressure Overlay" aria-pressed="false">Pressure</button>
+      <button class="btn" id="hud-heat" title="Toggle Temperature Overlay" aria-pressed="false">Temp</button>
+    `;
+    topBar.appendChild(overlayGroup);
 
     // Top-left anchored unified Terraria-style 10x8 inventory + row-1 hotbar
     const terrariaAnchor = document.createElement('div');
@@ -259,6 +269,8 @@ export class GameHUD {
     this.minimapCoordsEl = minimapBox.querySelector('#minimap-coords')!;
     this.climateEl = topBar.querySelector('#hud-climate')!;
     this.gridEl = topBar.querySelector('#hud-grid')!;
+    this.pressureBtnEl = topBar.querySelector('#hud-pressure')!;
+    this.heatBtnEl = topBar.querySelector('#hud-heat')!;
     this.goldEl = topBar.querySelector('#hud-gold')!;
     this.biomeBannerEl = biomeBannerEl;
     this.scoopTextEl = topBar.querySelector('#hud-scoop-text')!;
@@ -274,10 +286,12 @@ export class GameHUD {
     this.modalContainer = modalContainer;
     this.titleOverlay = titleOverlay;
 
-    this.hotbarEl.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      this.state.selectHotbarSlot((this.state.bag.activeHotbarIndex + (e.deltaY > 0 ? 1 : -1) + 10) % 10);
-      this.renderHotbar();
+    this.pressureBtnEl.addEventListener('click', () => {
+      this.state.overlayMode = this.state.overlayMode === 'PRESSURE' ? 'NONE' : 'PRESSURE';
+      this.syncTopBar();
+    });
+    this.heatBtnEl.addEventListener('click', () => {
+      this.state.overlayMode = this.state.overlayMode === 'HEAT' ? 'NONE' : 'HEAT';
       this.syncTopBar();
     });
 
@@ -560,6 +574,12 @@ export class GameHUD {
     this.scoopTextEl.textContent = `${count}/${cap}`;
     this.scoopFillEl.style.width = `${Math.min(100, (count / cap) * 100)}%`;
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
+    const pressureActive = this.state.overlayMode === 'PRESSURE';
+    const heatActive = this.state.overlayMode === 'HEAT';
+    this.pressureBtnEl.classList.toggle('btn-accent', pressureActive);
+    this.pressureBtnEl.setAttribute('aria-pressed', String(pressureActive));
+    this.heatBtnEl.classList.toggle('btn-accent', heatActive);
+    this.heatBtnEl.setAttribute('aria-pressed', String(heatActive));
   }
 
   resetBiomeBanner(): void {
@@ -1192,8 +1212,6 @@ export class GameHUD {
             <button class="btn${this.state.bag.inventoryOpen ? ' btn-accent' : ''}" id="esc-bag">Inventory (Tab/E/I)</button>
             <button class="btn" id="esc-research">Research &amp; Craft (U)</button>
             <button class="btn" id="esc-wiki">Wiki (H)</button>
-            <button class="btn${this.state.overlayMode === 'PRESSURE' ? ' btn-accent' : ''}" id="esc-pressure">Pressure</button>
-            <button class="btn${this.state.overlayMode === 'HEAT' ? ' btn-accent' : ''}" id="esc-heat">Temp</button>
             <button class="btn${this.state.paused ? ' btn-accent' : ''}" id="esc-pause">${this.state.paused ? 'Resume Sim' : 'Pause (P)'}</button>
             <button class="btn" id="esc-speed">Speed: ${s.simSpeed}x</button>
             <button class="btn${this.state.showHint ? ' btn-accent' : ''}" id="esc-hint">Starter Blueprint (?)</button>
@@ -1266,16 +1284,6 @@ export class GameHUD {
       this.modalContainer.querySelector('#esc-wiki')!.addEventListener('click', () => {
         const activeItem = this.state.bag.getActiveHotbarItem();
         this.toggleWiki(activeItem?.itemId);
-      });
-      this.modalContainer.querySelector('#esc-pressure')!.addEventListener('click', () => {
-        this.state.overlayMode = this.state.overlayMode === 'PRESSURE' ? 'NONE' : 'PRESSURE';
-        this.syncTopBar();
-        this.renderModal();
-      });
-      this.modalContainer.querySelector('#esc-heat')!.addEventListener('click', () => {
-        this.state.overlayMode = this.state.overlayMode === 'HEAT' ? 'NONE' : 'HEAT';
-        this.syncTopBar();
-        this.renderModal();
       });
       this.modalContainer.querySelector('#esc-pause')!.addEventListener('click', () => {
         this.state.paused = !this.state.paused;
