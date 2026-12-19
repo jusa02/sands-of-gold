@@ -33,7 +33,9 @@ test('1. 10x8 inventory: 80 slots total, stacking, splitting, swapping, shift-cl
   const dirtIdx = inv.slots.findIndex((s, i) => i >= HOTBAR_SIZE && s?.itemId === 'dirt');
   assert.ok(dirtIdx >= HOTBAR_SIZE);
   assert.equal(inv.quickMoveSlot(dirtIdx), true);
-  assert.equal(inv.selectHotbarSlot(8), 8);
+  const movedHotbarIdx = inv.slots.findIndex((s, i) => i < HOTBAR_SIZE && s?.itemId === 'dirt');
+  assert.ok(movedHotbarIdx >= 0 && movedHotbarIdx < HOTBAR_SIZE);
+  assert.equal(inv.selectHotbarSlot(movedHotbarIdx), movedHotbarIdx);
   assert.equal(inv.getActiveHotbarItem()?.itemId, 'dirt');
 });
 

@@ -30,14 +30,9 @@ interface HotbarDef {
 
 const HOTBAR_TOOLS: HotbarDef[] = [
   { id: 'SHOVEL', key: '1', label: 'Shovel', color: '#eab308' },
-  { id: 'SHAKER', key: '2', label: 'Shaker', color: '#d97706', machineType: MachineType.SHAKER, directional: true },
-  { id: 'COLLECTOR', key: '3', label: 'Collector', color: '#facc15', machineType: MachineType.COLLECTOR },
   { id: 'CONVEYOR', key: '4', label: 'Conveyor', color: '#38bdf8', machineType: MachineType.CONVEYOR, directional: true },
-  { id: 'LAUNCHER', key: '5', label: 'Launcher', color: '#fb923c', machineType: MachineType.LAUNCHER, directional: true },
-  { id: 'FILTER', key: '6', label: 'Filter', color: '#60a5fa', machineType: MachineType.FILTER },
   { id: 'PUMP', key: '7', label: 'Pump', color: '#22d3ee', machineType: MachineType.PUMP },
   { id: 'PIPE', key: '8', label: 'Pipe', color: '#0e7490', machineType: MachineType.PIPE },
-  { id: 'LIQUID_VENT', key: '9', label: 'Vent', color: '#38bdf8', machineType: MachineType.LIQUID_VENT },
   { id: 'BURNER', key: '0', label: 'Burner', color: '#f97316', machineType: MachineType.BURNER },
   { id: 'KINETIC_PRESS', key: '-', label: 'Press', color: '#c084fc', machineType: MachineType.KINETIC_PRESS },
   { id: 'WATER_SOURCE', key: '=', label: 'Spring', color: '#3b82f6', machineType: MachineType.WATER_SOURCE },
@@ -47,16 +42,9 @@ const HOTBAR_TOOLS: HotbarDef[] = [
   { id: 'STEEL_BLOCK', key: '', label: 'Steel', color: '#64748b', machineType: MachineType.STEEL_BLOCK },
   { id: 'COPPER_BLOCK', key: '', label: 'Copper', color: '#b45309', machineType: MachineType.COPPER_BLOCK },
   { id: 'BLOWER', key: 'e', label: 'Blower', color: '#fb923c', machineType: MachineType.BLOWER, directional: true },
-  { id: 'DUCT', key: 'f', label: 'Duct', color: '#64748b', machineType: MachineType.DUCT },
-  { id: 'VALVE', key: 'v', label: 'Valve', color: '#2dd4bf', machineType: MachineType.VALVE, directional: true },
-  { id: 'AIRLOCK', key: 'g', label: 'Airlock', color: '#60a5fa', machineType: MachineType.AIRLOCK },
-  { id: 'NOZZLE', key: 'n', label: 'Nozzle', color: '#facc15', machineType: MachineType.NOZZLE, directional: true },
   { id: 'WIND_TURBINE', key: 'y', label: 'Wind', color: '#38bdf8', machineType: MachineType.WIND_TURBINE },
   { id: 'ELECTRIC_HEATER', key: 'h', label: 'Heater', color: '#f87171', machineType: MachineType.ELECTRIC_HEATER },
   { id: 'STEAM_TURBINE', key: 'j', label: 'Turbine', color: '#a78bfa', machineType: MachineType.STEAM_TURBINE },
-  { id: 'PURIFICATION_PYLON', key: 'p', label: 'Pylon', color: '#34d399', machineType: MachineType.PURIFICATION_PYLON },
-  { id: 'AIR_CANNON', key: 'c', label: 'AirGun', color: '#fbbf24', machineType: MachineType.AIR_CANNON },
-  { id: 'LASER_TURRET', key: 'l', label: 'Laser', color: '#f43f5e', machineType: MachineType.LASER_TURRET },
   { id: 'DEMOLISH', key: 'X', label: 'Salvage', color: '#ef4444' },
 ];
 

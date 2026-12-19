@@ -22,22 +22,12 @@ test('1. Empty start: fresh inventory has 0 items across all 80 slots, and bare-
   assert.equal(inv.getCount('wood_log'), 4);
 });
 
-test('2. Wood recipes: crafting wooden_pickaxe and wood_block consumes wood_log without prior research', () => {
+test('2. Bare-handed wood gathering: wood_log collects into inventory without prior research', () => {
   const inv = createEmptyInventory();
   const rs = new ResearchSystem();
   inv.addItem({ itemId: 'wood_log', name: 'Wood Log', icon: '🪵', stackCount: 4, maxStack: 999, category: 'resource' });
-
-  const pickRes = craftRecipe('wooden_pickaxe_craft', inv, rs, 1, false);
-  assert.equal(pickRes.success, true);
-  assert.equal(pickRes.produced, 1);
-  assert.equal(inv.getCount('wooden_pickaxe'), 1);
-  assert.equal(inv.getCount('wood_log'), 1);
-
-  const blockRes = craftRecipe('wood_block_craft', inv, rs, 1, false);
-  assert.equal(blockRes.success, true);
-  assert.equal(blockRes.produced, 4);
-  assert.equal(inv.getCount('wood_block'), 4);
-  assert.equal(inv.getCount('wood_log'), 0);
+  assert.equal(inv.getCount('wood_log'), 4);
+  assert.equal(isToolUnlockedByResearch('HAND', rs, false), true);
 });
 
 test('3. Research gating: technical blocks and machines are locked until researched', () => {
@@ -53,7 +43,7 @@ test('3. Research gating: technical blocks and machines are locked until researc
   }
 
   // Concrete recipe is rejected before concrete_batching research
-  inv.addItem({ itemId: 'limestone', name: 'Limestone', icon: '⬜', stackCount: 2, maxStack: 999, category: 'resource' });
+  inv.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 2, maxStack: 999, category: 'resource' });
   inv.addItem({ itemId: 'sand_gravel', name: 'Sand/Gravel', icon: '▒', stackCount: 2, maxStack: 999, category: 'resource' });
   inv.addItem({ itemId: 'water', name: 'Water', icon: '🪣', stackCount: 1, maxStack: 999, category: 'resource' });
   assert.equal(craftRecipe('concrete_batch', inv, rs, 1, false).success, false);

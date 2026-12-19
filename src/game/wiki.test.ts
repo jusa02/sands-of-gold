@@ -71,11 +71,12 @@ test('3. Live stat binding: updating WALL_MATERIALS.INSULATION.uValue updates Wi
 
 test('4. Contextual jump: resolving Wiki from a hotbar/inventory slot selects that exact item entry', () => {
   const inv = createDefaultInventory();
-  // Slot 3 is Concrete (SEAL_WALL), Slot 8 is Flamer (FLAMETHROWER), Bag slot 26 is Insulation (insulation_block)
-  const concreteEntry = getWikiEntryForItem(inv.slots[3]);
+  const concreteItem = inv.slots.find((s) => s?.itemId === 'SEAL_WALL');
+  const concreteEntry = getWikiEntryForItem(concreteItem);
   assert.equal(concreteEntry?.id, 'SEAL_WALL');
 
-  const flamerEntry = getWikiEntryForItem(inv.slots[8]);
+  const flamerItem = inv.slots.find((s) => s?.itemId === 'FLAMETHROWER');
+  const flamerEntry = getWikiEntryForItem(flamerItem);
   assert.equal(flamerEntry?.id, 'FLAMETHROWER');
 
   const insItem = inv.slots.find((s) => s?.itemId === 'insulation_block');

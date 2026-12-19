@@ -7,6 +7,7 @@ import {
   GRID_H,
   GRID_W,
   MachineType,
+  MachineRotation,
   TILES_H,
   TILES_W,
   createEmptyMachineTile,
@@ -226,6 +227,13 @@ export class GameState {
 
   activeTool: ToolId = 'HAND';
   placeDir: -1 | 1 = 1;
+  placeRotation: MachineRotation = 0;
+
+  rotatePlacement90(): MachineRotation {
+    this.placeRotation = ((this.placeRotation + 1) % 4) as MachineRotation;
+    this.placeDir = this.placeRotation === 2 ? -1 : 1;
+    return this.placeRotation;
+  }
   overlayMode: OverlayMode = 'NONE';
   rectMode = false;
   filterMaterial: Material = Material.GOLD;

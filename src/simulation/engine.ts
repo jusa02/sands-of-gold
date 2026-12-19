@@ -7,10 +7,12 @@ import {
   GRID_W,
   MachineTile,
   MachineType,
+  MachineRotation,
   TILE_SIZE,
   TILES_H,
   TILES_W,
   createEmptyMachineTile,
+  getRotatedMachineDimensions,
   isMachineSolid,
 } from './machines';
 import {
@@ -211,56 +213,94 @@ export class SandEngine {
     ty: number,
     type: MachineType,
     dir: -1 | 1 = 1,
-    paidMaterials: CostMap = {}
+    paidMaterials: CostMap = {},
+    rotation: MachineRotation = 0
   ): boolean {
-    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return false;
-    const tile = this.machines[ty * TILES_W + tx];
-    const wasEmpty = tile.type === MachineType.NONE;
-    tile.type = type;
-    tile.dir = dir;
-    tile.clogged = false;
-    tile.paidMaterials = { ...paidMaterials };
-    tile.activeTick = -100;
+    const { w, h } = getRotatedMachineDimensions(type, rotation);
+    if (tx < 0 || ty < 0 || tx + w > TILES_W || ty + h > TILES_H) return false;
 
-    const x0 = tx * TILE_SIZE;
-    const y0 = ty * TILE_SIZE;
-    if (wasEmpty && type !== MachineType.NONE) {
-      const cx = (x0 / CHUNK_SIZE) | 0;
-      const cy = (y0 / CHUNK_SIZE) | 0;
-      this.chunkMachineCount[cy * CHUNKS_W + cx]++;
-    }
-
-    if (type !== MachineType.NONE && isMachineSolid(type)) {
-      for (let dy = 0; dy < TILE_SIZE; dy++) {
-        for (let dx = 0; dx < TILE_SIZE; dx++) {
-          const i = (y0 + dy) * GRID_W + (x0 + dx);
-          if (this.cells[i] !== Material.BEDROCK) {
-            this.cells[i] = Material.EMPTY;
-            this.life[i] = 0;
+    if (w > 1 || h > 1) {
+      for (let dy = 0; dy < h; dy++) {
+        for (let dx = 0; dx < w; dx++) {
+          if (this.machines[(ty + dy) * TILES_W + (tx + dx)].type !== MachineType.NONE) {
+            return false;
           }
         }
       }
     }
-    this.wakeChunkAtPixel(x0, y0);
-    this.markMachineChunkDirty(tx, ty);
+
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const curTx = tx + dx;
+        const curTy = ty + dy;
+        const tile = this.machines[curTy * TILES_W + curTx];
+        const wasEmpty = tile.type === MachineType.NONE;
+        tile.type = type;
+        tile.dir = dir;
+        tile.rotation = rotation;
+        tile.anchorDx = dx;
+        tile.anchorDy = dy;
+        tile.clogged = false;
+        tile.paidMaterials = dx === 0 && dy === 0 ? { ...paidMaterials } : {};
+        tile.activeTick = -100;
+
+        const x0 = curTx * TILE_SIZE;
+        const y0 = curTy * TILE_SIZE;
+        if (wasEmpty && type !== MachineType.NONE) {
+          const cx = (x0 / CHUNK_SIZE) | 0;
+          const cy = (y0 / CHUNK_SIZE) | 0;
+          this.chunkMachineCount[cy * CHUNKS_W + cx]++;
+        }
+
+        if (type !== MachineType.NONE && isMachineSolid(type)) {
+          for (let pdy = 0; pdy < TILE_SIZE; pdy++) {
+            for (let pdx = 0; pdx < TILE_SIZE; pdx++) {
+              const i = (y0 + pdy) * GRID_W + (x0 + pdx);
+              if (this.cells[i] !== Material.BEDROCK) {
+                this.cells[i] = Material.EMPTY;
+                this.life[i] = 0;
+              }
+            }
+          }
+        }
+        this.wakeChunkAtPixel(x0, y0);
+        this.markMachineChunkDirty(curTx, curTy);
+      }
+    }
     return true;
   }
 
   removeMachine(tx: number, ty: number): { type: MachineType; paidMaterials: CostMap } | null {
     if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return null;
-    const tile = this.machines[ty * TILES_W + tx];
-    if (tile.type === MachineType.NONE) return null;
-    const info = { type: tile.type, paidMaterials: { ...tile.paidMaterials } };
-    this.machines[ty * TILES_W + tx] = createEmptyMachineTile();
-    const x0 = tx * TILE_SIZE;
-    const y0 = ty * TILE_SIZE;
-    const cx = (x0 / CHUNK_SIZE) | 0;
-    const cy = (y0 / CHUNK_SIZE) | 0;
-    if (this.chunkMachineCount[cy * CHUNKS_W + cx] > 0) {
-      this.chunkMachineCount[cy * CHUNKS_W + cx]--;
+    const clicked = this.machines[ty * TILES_W + tx];
+    if (clicked.type === MachineType.NONE) return null;
+
+    const ax = Math.max(0, tx - (clicked.anchorDx ?? 0));
+    const ay = Math.max(0, ty - (clicked.anchorDy ?? 0));
+    const anchor = this.machines[ay * TILES_W + ax];
+    const type = anchor.type !== MachineType.NONE ? anchor.type : clicked.type;
+    const info = { type, paidMaterials: { ...(anchor.type !== MachineType.NONE ? anchor.paidMaterials : clicked.paidMaterials) } };
+    const { w, h } = getRotatedMachineDimensions(type, anchor.rotation ?? clicked.rotation ?? 0);
+
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const curTx = ax + dx;
+        const curTy = ay + dy;
+        if (curTx < 0 || curTx >= TILES_W || curTy < 0 || curTy >= TILES_H) continue;
+        const t = this.machines[curTy * TILES_W + curTx];
+        if (t.type !== type) continue;
+        this.machines[curTy * TILES_W + curTx] = createEmptyMachineTile();
+        const x0 = curTx * TILE_SIZE;
+        const y0 = curTy * TILE_SIZE;
+        const cx = (x0 / CHUNK_SIZE) | 0;
+        const cy = (y0 / CHUNK_SIZE) | 0;
+        if (this.chunkMachineCount[cy * CHUNKS_W + cx] > 0) {
+          this.chunkMachineCount[cy * CHUNKS_W + cx]--;
+        }
+        this.wakeChunkAtPixel(x0, y0);
+        this.markMachineChunkDirty(curTx, curTy);
+      }
     }
-    this.wakeChunkAtPixel(x0, y0);
-    this.markMachineChunkDirty(tx, ty);
     return info;
   }
 

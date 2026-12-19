@@ -19,6 +19,7 @@ import {
   TILE_SIZE,
   TILES_H,
   TILES_W,
+  getRotatedMachineDimensions,
 } from './simulation/machines';
 import { MATERIALS, Material, MaterialState, isDiggable, packColor } from './simulation/materials';
 import { getBlockMaxHpForCell } from './simulation/blockHealth';
@@ -544,11 +545,9 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
             [Material.BURNING_COAL, 'COAL', 'Coal', '◆', 'COAL_BLOCK'],
             [Material.WOOD_LOG, 'wood_log', 'Wood Log', '🪵'],
             [Material.BURNING_WOOD, 'wood_log', 'Wood Log', '🪵'],
-            [Material.LIMESTONE, 'limestone', 'Limestone', '⬜'],
             [Material.SAND_GRAVEL, 'sand_gravel', 'Sand/Gravel', '▒'],
             [Material.IRON_ORE, 'iron_ore', 'Iron Ore', '⛓'],
             [Material.COPPER_ORE, 'copper_ore', 'Copper Ore', '🟠'],
-            [Material.SULFUR, 'sulfur', 'Sulfur', '🟡'],
             [Material.LEAD_ORE, 'lead_ore', 'Lead Ore', '⬛'],
             [Material.QUARTZ_SILICON, 'quartz_silicon', 'Quartz/Silicon', '💎'],
             [Material.STONE, 'stone', 'Stone', '🪨'],
@@ -593,13 +592,23 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
         sfx.playPlace(false);
         return;
       }
-      if (existing.type === mType && existing.dir === state.placeDir) return;
+      if (existing.type === mType && existing.dir === state.placeDir && existing.rotation === state.placeRotation) return;
       if (!state.economy.canAfford(mType)) return;
+      const { w, h } = getRotatedMachineDimensions(mType, state.placeRotation);
+      if (tx + w > TILES_W || ty + h > TILES_H) return;
       if (existing.type !== MachineType.NONE) {
         demolishAtTile(tx, ty);
       }
+      if (w > 1 || h > 1) {
+        for (let dy = 0; dy < h; dy++) {
+          for (let dx = 0; dx < w; dx++) {
+            const occ = engine.getMachineTile(tx + dx, ty + dy);
+            if (occ && occ.type !== MachineType.NONE) return;
+          }
+        }
+      }
       const paid = state.economy.spendForMachine(mType);
-      engine.placeMachine(tx, ty, mType, state.placeDir, paid);
+      if (!engine.placeMachine(tx, ty, mType, state.placeDir, paid, state.placeRotation)) return;
       state.pushUndo({
         tx,
         ty,
@@ -735,15 +744,8 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
   '=': 'WATER_SOURCE',
   q: 'SEAL_WALL',
   e: 'BLOWER',
-  f: 'DUCT',
-  v: 'VALVE',
-  g: 'AIRLOCK',
-  n: 'NOZZLE',
   y: 'WIND_TURBINE',
   j: 'STEAM_TURBINE',
-  p: 'PURIFICATION_PYLON',
-  c: 'AIR_CANNON',
-  l: 'LASER_TURRET',
 };
 
 const HOTBAR_ACTIONS = [
@@ -836,7 +838,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (state.keybinds.matches('rotatePlaceDir', e.key)) {
-    state.placeDir = state.placeDir === 1 ? -1 : 1;
+    state.rotatePlacement90();
     hud.renderHotbar();
     return;
   }
@@ -1028,10 +1030,24 @@ function renderScene(): void {
           ctx.fillStyle = m.airlockClosed ? '#3b82f6' : 'rgba(59, 130, 246, 0.2)';
           ctx.fillRect(sx + z * 0.6, sy + z * 0.6, size - z * 1.2, size - z * 1.2);
           drawCalls++;
-        } else if (m.type === MachineType.VALVE || m.type === MachineType.NOZZLE) {
-          ctx.fillStyle = m.type === MachineType.VALVE ? '#2dd4bf' : '#facc15';
-          ctx.fillRect(sx + (m.dir === 1 ? size - z * 1.2 : z * 0.3), sy + z * 1.0, z * 0.9, size - z * 2.0);
-          drawCalls++;
+        } else if (m.type === MachineType.WIND_TURBINE || m.type === MachineType.STEAM_TURBINE) {
+          if (m.anchorDx === 0 && m.anchorDy === 0) {
+            const { w, h } = getRotatedMachineDimensions(m.type, m.rotation ?? 0);
+            const mw = w * size;
+            const mh = h * size;
+            ctx.strokeStyle = m.type === MachineType.WIND_TURBINE ? '#38bdf8' : '#a78bfa';
+            ctx.lineWidth = Math.max(1.5, z * 0.22);
+            ctx.strokeRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            // Rotation/spin indicator
+            const cx = sx + mw / 2;
+            const cy = sy + mh / 2;
+            const angle = (m.rotation ?? 0) * (Math.PI / 2) + engine.tick * 0.08;
+            ctx.beginPath();
+            ctx.moveTo(cx - Math.cos(angle) * z * 1.3, cy - Math.sin(angle) * z * 1.3);
+            ctx.lineTo(cx + Math.cos(angle) * z * 1.3, cy + Math.sin(angle) * z * 1.3);
+            ctx.stroke();
+            drawCalls += 2;
+          }
         }
 
         if (engine.air.stressGrid[ty * TILES_W + tx] > 60) {

@@ -40,9 +40,14 @@ export const enum MachineType {
 export type FilterMode = 'ALLOW' | 'BLOCK';
 export type CostMap = Record<string, number>;
 
+export type MachineRotation = 0 | 1 | 2 | 3; // 0 = 0°, 1 = 90°, 2 = 180°, 3 = 270°
+
 export interface MachineTile {
   type: MachineType;
   dir: -1 | 1; // 1 = right, -1 = left
+  rotation: MachineRotation;
+  anchorDx: number;
+  anchorDy: number;
   filterMaterial: Material;
   filterMode: FilterMode;
   grounded: boolean;
@@ -59,6 +64,8 @@ export interface MachineDef {
   description: string;
   cost: CostMap;
   solidToSand: boolean;
+  widthTiles?: number;
+  heightTiles?: number;
   uValue?: number | null; // W/(m²·K)
   color: string;
   accent: string;
@@ -253,6 +260,8 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     description: 'Generates electricity from wind speed and air density.',
     cost: { STONE: 5, SAND: 3 },
     solidToSand: false,
+    widthTiles: 2,
+    heightTiles: 1,
     color: '#1e293b',
     accent: '#38bdf8',
   },
@@ -273,6 +282,8 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     description: 'Generates electricity from rising steam and pressure differentials.',
     cost: { STONE: 6, SAND: 4 },
     solidToSand: false,
+    widthTiles: 2,
+    heightTiles: 1,
     color: '#312e81',
     accent: '#a78bfa',
   },
@@ -356,6 +367,9 @@ export function createEmptyMachineTile(): MachineTile {
   return {
     type: MachineType.NONE,
     dir: 1,
+    rotation: 0,
+    anchorDx: 0,
+    anchorDy: 0,
     filterMaterial: Material.GOLD,
     filterMode: 'ALLOW',
     grounded: true,
@@ -364,6 +378,16 @@ export function createEmptyMachineTile(): MachineTile {
     paidMaterials: {},
     activeTick: -100,
   };
+}
+
+export function getRotatedMachineDimensions(
+  type: MachineType,
+  rotation: MachineRotation = 0
+): { w: number; h: number } {
+  const def = MACHINE_DEFS[type];
+  const bw = def?.widthTiles ?? 1;
+  const bh = def?.heightTiles ?? 1;
+  return rotation === 1 || rotation === 3 ? { w: bh, h: bw } : { w: bw, h: bh };
 }
 
 export function isMachineSolid(type: MachineType): boolean {
