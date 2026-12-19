@@ -205,7 +205,7 @@ export class AirFields {
             if (st === MaterialState.STATIC || st === MaterialState.POWDER) solidPixels++;
             else if (mat === Material.WATER) waterPixels++;
             else if (mat === Material.STEAM) steamPixels++;
-            else if (mat === Material.FIRE || mat === Material.BURNING_COAL) firePixels++;
+            else if (mat === Material.FIRE || mat === Material.BURNING_COAL || mat === Material.BURNING_WOOD) firePixels++;
           }
         }
 

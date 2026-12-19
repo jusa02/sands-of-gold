@@ -14,6 +14,9 @@ import {
 import { Material } from '../simulation/materials';
 import { ClimateSystem } from './climate';
 import { EconomyManager, ResourceKey } from './economy';
+import { PowerGrid } from '../simulation/powerSystem';
+import { ResearchSaveState, ResearchSystem } from './research';
+import { HousingManager } from './housing';
 
 export type ToolId =
   | 'SHOVEL'
@@ -105,6 +108,8 @@ export interface SaveDataV1 {
   shovelCapacity: number;
   shovelRadius: number;
   unlockedIds: string[];
+  tier1Research?: ResearchSaveState;
+  gridEnergyJ?: number;
   settings: GameSettings;
   camera: CameraState;
   cellsRle: number[];
@@ -224,6 +229,9 @@ export class GameState {
   bag: InventorySystem = createDefaultInventory();
   waterBrush: WaterBrushConfig = createDefaultWaterBrushConfig();
   research: ResearchItem[] = createInitialResearch();
+  researchSystem = new ResearchSystem();
+  housingManager = new HousingManager();
+  powerGrid = new PowerGrid();
   floatingTexts: FloatingText[] = [];
   undoStack: UndoAction[] = [];
 
@@ -409,6 +417,8 @@ export class GameState {
       shovelCapacity: this.shovelCapacity,
       shovelRadius: this.shovelRadius,
       unlockedIds: this.research.filter((r) => r.unlocked).map((r) => r.id),
+      tier1Research: this.researchSystem.toJSON(),
+      gridEnergyJ: this.powerGrid.getAvailableEnergyJ(),
       settings: { ...this.settings },
       camera: { ...this.camera },
       cellsRle,
@@ -443,7 +453,12 @@ export class GameState {
     for (const r of this.research) {
       if (unlockedSet.has(r.id) || data.godMode) r.unlocked = true;
     }
-    if (data.godMode) this.activateGodMode();
+    this.researchSystem.fromJSON(data.tier1Research);
+    this.powerGrid.surplusEnergyJ = Math.max(0, data.gridEnergyJ ?? 0);
+    if (data.godMode) {
+      this.activateGodMode();
+      this.researchSystem.unlockAll();
+    }
 
     if (data.settings) this.settings = { ...this.settings, ...data.settings };
     if (data.camera) this.camera = { ...this.camera, ...data.camera };

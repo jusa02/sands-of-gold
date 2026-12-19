@@ -599,6 +599,8 @@ export class PowerGrid {
   private producers = new Map<string, number>();
   private consumers = new Map<string, number>();
   battery: BatteryState | null = null;
+  /** Accumulated surplus electrical energy (Joules) available for research/storage when no battery absorbs it */
+  surplusEnergyJ = 0;
 
   setProducer(id: string, watts: number): void {
     this.producers.set(id, Math.max(0, Number.isFinite(watts) ? watts : 0));
@@ -610,6 +612,29 @@ export class PowerGrid {
 
   resetBreaker(): void {
     this.breakerTripped = false;
+  }
+
+  getAvailableEnergyJ(): number {
+    const batJ = this.battery ? Math.max(0, this.battery.storedJ) : 0;
+    const surpJ = Number.isFinite(this.surplusEnergyJ) ? Math.max(0, this.surplusEnergyJ) : 0;
+    return batJ + surpJ;
+  }
+
+  consumeEnergyJ(amountJ: number): boolean {
+    if (!Number.isFinite(amountJ) || amountJ < 0) return false;
+    if (amountJ === 0) return true;
+    if (this.getAvailableEnergyJ() + 1e-9 < amountJ) return false;
+
+    let remaining = amountJ;
+    const fromSurplus = Math.min(this.surplusEnergyJ, remaining);
+    this.surplusEnergyJ = Math.max(0, this.surplusEnergyJ - fromSurplus);
+    remaining -= fromSurplus;
+
+    if (remaining > 0 && this.battery) {
+      const fromBat = Math.min(this.battery.storedJ, remaining);
+      this.battery.storedJ = Math.max(0, this.battery.storedJ - fromBat);
+    }
+    return true;
   }
 
   step(dt: number, tripThreshold = 2.0, events?: PowerFailureEvent[]): number {
@@ -630,29 +655,40 @@ export class PowerGrid {
     if (rawDemand <= 1e-6) {
       this.voltageRatio = 1.0;
       this.overloadRatio = 0;
-      if (this.battery && rawSupply > 0 && dt > 0) {
-        const chargeW = Math.min(rawSupply, this.battery.maxChargeW);
-        const addedJ = chargeW * this.battery.efficiency * dt;
-        this.battery.storedJ = Math.min(this.battery.capacityJ, this.battery.storedJ + addedJ);
+      if (rawSupply > 0 && dt > 0) {
+        let excessW = rawSupply;
+        if (this.battery) {
+          const chargeW = Math.min(rawSupply, this.battery.maxChargeW);
+          const addedJ = chargeW * this.battery.efficiency * dt;
+          const prevJ = this.battery.storedJ;
+          this.battery.storedJ = Math.min(this.battery.capacityJ, this.battery.storedJ + addedJ);
+          const absorbedW = (this.battery.storedJ - prevJ) / Math.max(1e-6, dt * this.battery.efficiency);
+          excessW = Math.max(0, rawSupply - absorbedW);
+        }
+        this.surplusEnergyJ = Math.min(1e9, this.surplusEnergyJ + excessW * dt);
       }
       return 1.0;
     }
 
     let availableW = rawSupply;
 
-    if (this.battery && dt > 0) {
-      if (rawSupply >= rawDemand) {
-        const excessW = rawSupply - rawDemand;
+    if (dt > 0 && rawSupply >= rawDemand) {
+      let excessW = rawSupply - rawDemand;
+      if (this.battery) {
         const chargeW = Math.min(excessW, this.battery.maxChargeW);
         const addedJ = chargeW * this.battery.efficiency * dt;
+        const prevJ = this.battery.storedJ;
         this.battery.storedJ = Math.min(this.battery.capacityJ, this.battery.storedJ + addedJ);
-      } else {
+        const absorbedW = (this.battery.storedJ - prevJ) / Math.max(1e-6, dt * this.battery.efficiency);
+        excessW = Math.max(0, excessW - absorbedW);
+      }
+      this.surplusEnergyJ = Math.min(1e9, this.surplusEnergyJ + excessW * dt);
+    } else if (this.battery && dt > 0) {
         const deficitW = rawDemand - rawSupply;
         const maxPossibleW = this.battery.storedJ / dt;
         const dischargeW = Math.min(deficitW, this.battery.maxDischargeW, maxPossibleW);
-        this.battery.storedJ = Math.max(0, this.battery.storedJ - dischargeW * dt);
-        availableW += dischargeW;
-      }
+      this.battery.storedJ = Math.max(0, this.battery.storedJ - dischargeW * dt);
+      availableW += dischargeW;
     }
 
     this.overloadRatio = rawDemand / Math.max(1e-3, availableW);

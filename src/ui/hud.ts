@@ -12,6 +12,8 @@ import {
   groupWikiEntriesByCategory,
   searchWikiEntries,
 } from '../game/wiki';
+import { TIER1_RESEARCH_NODES } from '../game/research';
+import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe } from '../game/crafting';
 
 interface HotbarDef {
   id: ToolId;
@@ -994,16 +996,98 @@ export class GameHUD {
     }
 
     if (this.researchOpen) {
+      const rs = this.state.researchSystem;
+      const availKJ = (this.state.powerGrid.getAvailableEnergyJ() / 1000).toFixed(1);
+      const nextCostJ = rs.costForPoint();
+      const nextCostKJ = (nextCostJ / 1000).toFixed(1);
+      const canBuyRP = this.state.powerGrid.getAvailableEnergyJ() >= nextCostJ;
+      const god = this.state.economy.godMode;
+
       this.modalContainer.innerHTML = `
-        <div class="modal-card">
+        <div class="modal-card" style="max-height:85vh;overflow-y:auto;">
           <div class="modal-header">
-            <h2>Research &amp; Upgrades <span style="color:#facc15;font-size:14px;margin-left:8px;">(${this.state.economy.godMode ? '∞' : this.state.gold} Gold)</span></h2>
+            <h2>Research, Crafting &amp; Trade <span style="color:#facc15;font-size:14px;margin-left:8px;">(${god ? '∞' : this.state.gold} Gold)</span></h2>
             <button class="btn" id="modal-close">Close</button>
           </div>
+
+          <div style="background:rgba(15,23,42,0.7);border:1px solid #334155;border-radius:8px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:700;color:#38bdf8;">Tier 1 Energy Research (${rs.researchPoints} RP)</div>
+              <div style="font-size:12px;color:#94a3b8;">Grid Energy: <b>${availKJ} kJ</b> &bull; Next RP Cost: <b>${nextCostKJ} kJ</b> (scale ^${rs.researchCostExponent})</div>
+            </div>
+            <button class="btn ${canBuyRP ? 'btn-primary' : ''}" id="btn-buy-rp" ${canBuyRP ? '' : 'disabled'}>Convert Energy &rarr; +1 RP</button>
+          </div>
+
+          <div class="research-grid" style="margin-bottom:14px;">
+            ${TIER1_RESEARCH_NODES.map((n) => {
+              const unlocked = god || rs.isUnlocked(n.id);
+              const canUnlock = !unlocked && rs.canUnlockNode(n.id);
+              return `
+                <div class="research-item ${unlocked ? 'unlocked' : ''}">
+                  <div class="research-info">
+                    <h4>${n.name}</h4>
+                    <p>${n.description}</p>
+                  </div>
+                  ${
+                    unlocked
+                      ? `<span style="color:#4ade80;font-weight:700;font-size:12px;">UNLOCKED</span>`
+                      : `<button class="btn ${canUnlock ? 'btn-primary' : ''}" data-t1-unlock="${n.id}" ${canUnlock ? '' : 'disabled'}>${n.pointCost} RP</button>`
+                  }
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div style="font-weight:700;color:#fbbf24;margin:10px 0 6px;">Concrete Batching &amp; Crafting</div>
+          <div class="research-grid" style="margin-bottom:14px;">
+            ${CRAFTING_RECIPES.map((rec) => {
+              const check = canCraftRecipe(rec.id, this.state.bag, rs, 1, god);
+              const ingLabel = rec.ingredients.map((i) => `${i.amount} ${i.itemId}`).join(' + ');
+              return `
+                <div class="research-item">
+                  <div class="research-info">
+                    <h4>${rec.outputIcon} ${rec.name} (&rarr; ${rec.outputAmount}x ${rec.outputName})</h4>
+                    <p>Cost: ${ingLabel}${check.reason ? ` &bull; <span style="color:#f87171;">${check.reason}</span>` : ''}</p>
+                  </div>
+                  <button class="btn ${check.canCraft ? 'btn-primary' : ''}" data-craft="${rec.id}" ${check.canCraft ? '' : 'disabled'}>Craft</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div style="font-weight:700;color:#34d399;margin:10px 0 6px;">Starter NPC Merchants (Housing &amp; Trade)</div>
+          <div class="research-grid" style="margin-bottom:14px;">
+            ${this.state.housingManager.npcs
+              .map((npc) => {
+                const housed = Boolean(npc.houseId) || god || rs.isUnlocked('housing_trade');
+                return `
+                  <div class="research-item ${npc.houseId ? 'unlocked' : ''}">
+                    <div class="research-info">
+                      <h4>${npc.icon} ${npc.name} (${npc.role})</h4>
+                      <p>${npc.houseId ? `Housed (${npc.houseId})` : housed ? 'Ready to trade' : 'Requires Housing & Trade research'}</p>
+                      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
+                        ${npc.forSale
+                          .slice(0, 3)
+                          .map(
+                            (o) =>
+                              `<button class="btn" style="font-size:11px;padding:3px 6px;" data-npc-buy="${npc.id}:${o.itemId}" ${
+                                housed && (god || this.state.gold >= o.priceGold) ? '' : 'disabled'
+                              }>Buy ${o.name} (${o.priceGold}g)</button>`
+                          )
+                          .join('')}
+                      </div>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+
+          <div style="font-weight:700;color:#cbd5e1;margin:10px 0 6px;">Factory Machinery Unlocks (Gold)</div>
           <div class="research-grid">
             ${this.state.research
               .map((r) => {
-                const canAfford = this.state.economy.godMode || this.state.gold >= r.cost;
+                const canAfford = god || this.state.gold >= r.cost;
                 return `
                 <div class="research-item ${r.unlocked ? 'unlocked' : ''}">
                   <div class="research-info">
@@ -1026,6 +1110,53 @@ export class GameHUD {
       `;
 
       this.modalContainer.querySelector('#modal-close')!.addEventListener('click', () => this.closeModals());
+      this.modalContainer.querySelector('#btn-buy-rp')?.addEventListener('click', () => {
+        if (this.state.researchSystem.buyResearchPoint(this.state.powerGrid)) {
+          this.sfx.playUnlock();
+          this.renderModal();
+        }
+      });
+      this.modalContainer.querySelectorAll('[data-t1-unlock]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = (btn as HTMLElement).dataset.t1Unlock!;
+          if (this.state.researchSystem.unlockNode(id)) {
+            this.sfx.playUnlock();
+            this.renderModal();
+          }
+        });
+      });
+      this.modalContainer.querySelectorAll('[data-craft]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = (btn as HTMLElement).dataset.craft!;
+          const res = craftRecipe(id, this.state.bag, this.state.researchSystem, 1, this.state.economy.godMode);
+          if (res.success) {
+            this.sfx.playUnlock();
+            this.renderInventory();
+            this.renderHotbar();
+            this.renderModal();
+          }
+        });
+      });
+      this.modalContainer.querySelectorAll('[data-npc-buy]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [npcId, itemId] = (btn as HTMLElement).dataset.npcBuy!.split(':');
+          const npc = this.state.housingManager.npcs.find((n) => n.id === npcId);
+          const wasHoused = npc?.houseId;
+          if (npc && !npc.houseId && (this.state.economy.godMode || this.state.researchSystem.isUnlocked('housing_trade'))) {
+            npc.houseId = 'starter_trade';
+          }
+          const res = this.state.housingManager.buyFromMerchant(npcId, itemId, 1, this.state.gold, this.state.bag);
+          if (npc && wasHoused === null && npc.houseId === 'starter_trade') npc.houseId = null;
+          if (res.success) {
+            this.state.gold = res.newGold;
+            this.sfx.playUnlock();
+            this.renderInventory();
+            this.renderHotbar();
+            this.syncTopBar();
+            this.renderModal();
+          }
+        });
+      });
       this.modalContainer.querySelectorAll('[data-buy]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const id = (btn as HTMLElement).dataset.buy!;

@@ -480,21 +480,38 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           lockedDigMaterial
         );
         if (scooped.length > 0) {
-          let coalMined = 0;
+          const minedCounts = new Map<Material, number>();
           for (const m of scooped) {
             state.economy.addScoopedMaterial(m);
-            if (m === Material.COAL || m === Material.BURNING_COAL) coalMined++;
+            minedCounts.set(m, (minedCounts.get(m) ?? 0) + 1);
           }
-          if (coalMined > 0) {
-            state.bag.addItem({
-              itemId: 'COAL',
-              name: 'Coal',
-              icon: '◆',
-              stackCount: Math.max(1, Math.ceil(coalMined / 4)),
-              maxStack: 999,
-              category: 'resource',
-              toolId: 'COAL_BLOCK',
-            });
+          const lootMap: Array<[Material, string, string, string, string?]> = [
+            [Material.COAL, 'COAL', 'Coal', '◆', 'COAL_BLOCK'],
+            [Material.BURNING_COAL, 'COAL', 'Coal', '◆', 'COAL_BLOCK'],
+            [Material.WOOD_LOG, 'wood_log', 'Wood Log', '🪵'],
+            [Material.BURNING_WOOD, 'wood_log', 'Wood Log', '🪵'],
+            [Material.LIMESTONE, 'limestone', 'Limestone', '⬜'],
+            [Material.SAND_GRAVEL, 'sand_gravel', 'Sand/Gravel', '▒'],
+            [Material.IRON_ORE, 'iron_ore', 'Iron Ore', '⛓'],
+            [Material.COPPER_ORE, 'copper_ore', 'Copper Ore', '🟠'],
+            [Material.SULFUR, 'sulfur', 'Sulfur', '🟡'],
+            [Material.LEAD_ORE, 'lead_ore', 'Lead Ore', '⬛'],
+            [Material.QUARTZ_SILICON, 'quartz_silicon', 'Quartz/Silicon', '💎'],
+            [Material.STONE, 'stone', 'Stone', '🪨'],
+          ];
+          for (const [mat, itemId, name, icon, toolId] of lootMap) {
+            const cnt = minedCounts.get(mat) ?? 0;
+            if (cnt > 0) {
+              state.bag.addItem({
+                itemId,
+                name,
+                icon,
+                stackCount: Math.max(1, Math.ceil(cnt / 4)),
+                maxStack: 999,
+                category: 'resource',
+                toolId,
+              });
+            }
           }
           state.shovelBuffer.push(...scooped);
           sfx.playDig();
@@ -1238,6 +1255,10 @@ function frame(now: number): void {
         flamethrower.fireStream(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 3, 210);
       }
       engine.step(simX0, simY0, simX1, simY1, state.climate);
+      const surplusW = Math.max(0, engine.air.gridSupplyW - engine.air.gridDemandW);
+      if (surplusW > 0) {
+        state.powerGrid.surplusEnergyJ = Math.min(1e9, state.powerGrid.surplusEnergyJ + surplusW * (1 / 60));
+      }
       stepEnemiesAndDefenses(simX0, simY0, simX1 - simX0, simY1 - simY0);
       state.stepFloatingTexts();
       accumulator -= FIXED_DT;

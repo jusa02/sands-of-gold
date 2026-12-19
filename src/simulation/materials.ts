@@ -18,6 +18,16 @@ export const enum Material {
   CLOUD = 16,
   COAL = 17,
   BURNING_COAL = 18,
+  WOOD_LOG = 19,
+  LIMESTONE = 20,
+  SAND_GRAVEL = 21,
+  IRON_ORE = 22,
+  COPPER_ORE = 23,
+  SULFUR = 24,
+  LEAD_ORE = 25,
+  QUARTZ_SILICON = 26,
+  BURNING_WOOD = 27,
+  LEAF = 28,
 }
 
 export const enum MaterialState {
@@ -292,6 +302,136 @@ export const MATERIALS: Record<Material, MaterialDef> = {
     noise: 18,
     dispersion: 0,
   },
+  [Material.WOOD_LOG]: {
+    id: Material.WOOD_LOG,
+    name: 'Wood Log',
+    description: 'Tier 0/1 tree timber. Burns quickly with high initial heat for early boilers.',
+    state: MaterialState.STATIC,
+    density: 42,
+    specificHeat: 1.7,
+    conductivity: 0.14,
+    flammable: true,
+    color: [112, 72, 42],
+    noise: 12,
+    dispersion: 0,
+  },
+  [Material.LIMESTONE]: {
+    id: Material.LIMESTONE,
+    name: 'Limestone',
+    description: 'Sedimentary mineral rock used as the binder base for Concrete Batching.',
+    state: MaterialState.STATIC,
+    density: 78,
+    specificHeat: 0.9,
+    conductivity: 0.24,
+    flammable: false,
+    color: [194, 190, 172],
+    noise: 12,
+    dispersion: 0,
+  },
+  [Material.SAND_GRAVEL]: {
+    id: Material.SAND_GRAVEL,
+    name: 'Sand/Gravel',
+    description: 'Coarse mineral aggregate used in Concrete Batching and insulation.',
+    state: MaterialState.POWDER,
+    density: 58,
+    specificHeat: 0.85,
+    conductivity: 0.2,
+    flammable: false,
+    color: [168, 156, 134],
+    noise: 16,
+    dispersion: 0,
+  },
+  [Material.IRON_ORE]: {
+    id: Material.IRON_ORE,
+    name: 'Iron Ore',
+    description: 'Metallic ore for boilers, turbines, steel blocks, and structural machinery.',
+    state: MaterialState.STATIC,
+    density: 88,
+    specificHeat: 0.5,
+    conductivity: 0.55,
+    flammable: false,
+    color: [138, 102, 92],
+    noise: 14,
+    dispersion: 0,
+  },
+  [Material.COPPER_ORE]: {
+    id: Material.COPPER_ORE,
+    name: 'Copper Ore',
+    description: 'High-conductivity ore for wiring, coils, heat exchangers, and copper blocks.',
+    state: MaterialState.STATIC,
+    density: 90,
+    specificHeat: 0.39,
+    conductivity: 0.78,
+    flammable: false,
+    color: [196, 112, 62],
+    noise: 14,
+    dispersion: 0,
+  },
+  [Material.SULFUR]: {
+    id: Material.SULFUR,
+    name: 'Sulfur',
+    description: 'Volatile yellow mineral used in chemical fuel and industrial processing.',
+    state: MaterialState.STATIC,
+    density: 72,
+    specificHeat: 0.71,
+    conductivity: 0.12,
+    flammable: true,
+    color: [216, 198, 56],
+    noise: 14,
+    dispersion: 0,
+  },
+  [Material.LEAD_ORE]: {
+    id: Material.LEAD_ORE,
+    name: 'Lead Ore',
+    description: 'Dense heavy metal for radiation/heat shielding and advanced insulation.',
+    state: MaterialState.STATIC,
+    density: 96,
+    specificHeat: 0.13,
+    conductivity: 0.42,
+    flammable: false,
+    color: [78, 86, 102],
+    noise: 10,
+    dispersion: 0,
+  },
+  [Material.QUARTZ_SILICON]: {
+    id: Material.QUARTZ_SILICON,
+    name: 'Quartz/Silicon',
+    description: 'Crystalline silica used for thermal insulation, glass, and electronics.',
+    state: MaterialState.STATIC,
+    density: 76,
+    specificHeat: 0.74,
+    conductivity: 0.32,
+    flammable: false,
+    color: [222, 228, 240],
+    noise: 12,
+    dispersion: 0,
+  },
+  [Material.BURNING_WOOD]: {
+    id: Material.BURNING_WOOD,
+    name: 'Burning Wood',
+    description: 'Fast-burning timber releasing rapid initial heat.',
+    state: MaterialState.STATIC,
+    density: 42,
+    specificHeat: 1.7,
+    conductivity: 0.25,
+    flammable: true,
+    color: [242, 128, 36],
+    noise: 20,
+    dispersion: 0,
+  },
+  [Material.LEAF]: {
+    id: Material.LEAF,
+    name: 'Tree Foliage',
+    description: 'Canopy leaves on surface trees.',
+    state: MaterialState.STATIC,
+    density: 18,
+    specificHeat: 1.5,
+    conductivity: 0.09,
+    flammable: true,
+    color: [56, 134, 64],
+    noise: 16,
+    dispersion: 0,
+  },
 };
 
 export const MATERIAL_LIST: MaterialDef[] = Object.values(MATERIALS);
@@ -343,11 +483,11 @@ export function pixelColorFor(mat: Material, noiseByte: number, tick = 0): numbe
 }
 
 /**
- * Precomputed [Material (0..18) * 32 + (noise & 0x1f)] ABGR color LUT
+ * Precomputed [Material (0..28) * 32 + (noise & 0x1f)] ABGR color LUT
  * for zero-allocation, branch-free static material rendering.
  */
-export const COLOR_LUT = new Uint32Array(20 * 32);
-for (let m = 0; m <= 18; m++) {
+export const COLOR_LUT = new Uint32Array(32 * 32);
+for (let m = 0; m <= 28; m++) {
   const def = MATERIALS[m as Material];
   if (!def) continue;
   for (let n = 0; n < 32; n++) {
@@ -373,7 +513,17 @@ export function isDiggable(mat: Material): boolean {
     mat === Material.WET_SEED ||
     mat === Material.SNOW ||
     mat === Material.COAL ||
-    mat === Material.BURNING_COAL
+    mat === Material.BURNING_COAL ||
+    mat === Material.WOOD_LOG ||
+    mat === Material.LIMESTONE ||
+    mat === Material.SAND_GRAVEL ||
+    mat === Material.IRON_ORE ||
+    mat === Material.COPPER_ORE ||
+    mat === Material.SULFUR ||
+    mat === Material.LEAD_ORE ||
+    mat === Material.QUARTZ_SILICON ||
+    mat === Material.BURNING_WOOD ||
+    mat === Material.LEAF
   );
 }
 

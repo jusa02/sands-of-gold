@@ -13,10 +13,10 @@ export interface InventoryItem {
 }
 
 export const HOTBAR_SIZE = 10;
-export const BAG_ROWS = 3;
+export const BAG_ROWS = 4;
 export const BAG_COLS = 10;
-export const BAG_SIZE = BAG_ROWS * BAG_COLS; // 30 slots
-export const TOTAL_SLOTS = HOTBAR_SIZE + BAG_SIZE; // 40 slots total (compact Terraria-style)
+export const BAG_SIZE = BAG_ROWS * BAG_COLS; // 40 slots
+export const TOTAL_SLOTS = HOTBAR_SIZE + BAG_SIZE; // 50 slots total (compact Terraria-style)
 
 export function cloneItem(item: InventoryItem): InventoryItem {
   return { ...item };
@@ -224,13 +224,39 @@ export class InventorySystem {
       this.selectHotbarSlot(data.activeHotbarIndex);
     }
   }
+
+  getCount(itemId: string): number {
+    let total = 0;
+    for (let i = 0; i < TOTAL_SLOTS; i++) {
+      const slot = this.slots[i];
+      if (slot && slot.itemId === itemId) total += slot.stackCount;
+    }
+    return total;
+  }
+
+  consumeItem(itemId: string, amount: number): boolean {
+    const req = Math.floor(amount);
+    if (!Number.isFinite(req) || req <= 0) return req === 0;
+    if (this.getCount(itemId) < req) return false;
+    let remaining = req;
+    for (let i = 0; i < TOTAL_SLOTS && remaining > 0; i++) {
+      const slot = this.slots[i];
+      if (slot && slot.itemId === itemId) {
+        const take = Math.min(slot.stackCount, remaining);
+        slot.stackCount -= take;
+        remaining -= take;
+        if (slot.stackCount <= 0) this.slots[i] = null;
+      }
+    }
+    return true;
+  }
 }
 
 export const HOTBAR_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'SHOVEL', name: 'Shovel', icon: '⛏', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'SHOVEL' },
   { itemId: 'SHAKER', name: 'Shaker', icon: '⚙', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'SHAKER' },
   { itemId: 'COLLECTOR', name: 'Collector', icon: '◈', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'COLLECTOR' },
-  { itemId: 'SEAL_WALL', name: 'Concrete', icon: '▓', stackCount: 50, maxStack: 999, category: 'block', toolId: 'SEAL_WALL' },
+  { itemId: 'SEAL_WALL', name: 'Concrete', icon: '▓', stackCount: 20, maxStack: 999, category: 'block', toolId: 'SEAL_WALL', uValue: 2.15 },
   { itemId: 'BLOWER', name: 'Blower', icon: '➤', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'BLOWER' },
   { itemId: 'DUCT', name: 'Duct', icon: '═', stackCount: 20, maxStack: 999, category: 'pipe', toolId: 'DUCT' },
   { itemId: 'VALVE', name: 'Valve', icon: '⋈', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'VALVE' },
@@ -255,7 +281,18 @@ export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'AIRLOCK', name: 'Airlock', icon: '🚪', stackCount: 4, maxStack: 99, category: 'block', toolId: 'AIRLOCK' },
   { itemId: 'NOZZLE', name: 'Nozzle', icon: '⟐', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'NOZZLE' },
   { itemId: 'DEMOLISH', name: 'Salvage', icon: '✕', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'DEMOLISH' },
+  { itemId: 'wood_log', name: 'Wood Log', icon: '🪵', stackCount: 16, maxStack: 999, category: 'resource' },
   { itemId: 'COAL', name: 'Coal', icon: '◆', stackCount: 30, maxStack: 999, category: 'resource', toolId: 'COAL_BLOCK' },
+  { itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 24, maxStack: 999, category: 'resource' },
+  { itemId: 'iron_ore', name: 'Iron Ore', icon: '⛓', stackCount: 12, maxStack: 999, category: 'resource' },
+  { itemId: 'copper_ore', name: 'Copper Ore', icon: '🟠', stackCount: 12, maxStack: 999, category: 'resource' },
+  { itemId: 'limestone', name: 'Limestone', icon: '⬜', stackCount: 16, maxStack: 999, category: 'resource' },
+  { itemId: 'sand_gravel', name: 'Sand/Gravel', icon: '▒', stackCount: 16, maxStack: 999, category: 'resource' },
+  { itemId: 'sulfur', name: 'Sulfur', icon: '🟡', stackCount: 8, maxStack: 999, category: 'resource' },
+  { itemId: 'lead_ore', name: 'Lead Ore', icon: '⬛', stackCount: 8, maxStack: 999, category: 'resource' },
+  { itemId: 'quartz_silicon', name: 'Quartz/Silicon', icon: '💎', stackCount: 8, maxStack: 999, category: 'resource' },
+  { itemId: 'water', name: 'Water', icon: '🪣', stackCount: 8, maxStack: 999, category: 'resource' },
+  { itemId: 'concrete', name: 'Concrete Batch', icon: '🧱', stackCount: 8, maxStack: 999, category: 'block', toolId: 'SEAL_WALL', uValue: 2.15 },
   { itemId: 'insulation_block', name: 'Insulation', icon: '🧱', stackCount: 30, maxStack: 999, category: 'block', toolId: 'INSULATION_BLOCK', uValue: 0.2 },
   { itemId: 'super_insulation_block', name: 'Super Insul', icon: '🛡', stackCount: 30, maxStack: 999, category: 'block', toolId: 'SUPER_INSULATION_BLOCK', uValue: 0.05 },
   { itemId: 'steel_block', name: 'Steel Block', icon: '▣', stackCount: 30, maxStack: 999, category: 'block', toolId: 'STEEL_BLOCK', uValue: 5.56 },
@@ -274,7 +311,7 @@ export function createDefaultInventory(): InventorySystem {
   for (let i = 0; i < HOTBAR_DEFAULT_ITEMS.length; i++) {
     inv.slots[i] = cloneItem(HOTBAR_DEFAULT_ITEMS[i]);
   }
-  for (let i = 0; i < BAG_DEFAULT_ITEMS.length; i++) {
+  for (let i = 0; i < BAG_DEFAULT_ITEMS.length && i < BAG_SIZE; i++) {
     inv.slots[HOTBAR_SIZE + i] = cloneItem(BAG_DEFAULT_ITEMS[i]);
   }
 

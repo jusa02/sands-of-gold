@@ -1,0 +1,174 @@
+import { PowerGrid } from '../simulation/powerSystem.ts';
+
+export const DEFAULT_RESEARCH_COST_EXPONENT = 1.2;
+export const DEFAULT_BASE_ENERGY_COST_J = 10_000; // 10 kJ per initial point
+
+export type Tier1NodeId =
+  | 'wood_combustion'
+  | 'concrete_batching'
+  | 'thermal_insulation'
+  | 'housing_trade'
+  | 'pressurized_steam';
+
+export interface ResearchNodeDef {
+  id: Tier1NodeId;
+  tier: 1;
+  name: string;
+  description: string;
+  pointCost: number;
+  prerequisites: Tier1NodeId[];
+  unlocksLabel: string;
+}
+
+export const TIER1_RESEARCH_NODES: ResearchNodeDef[] = [
+  {
+    id: 'wood_combustion',
+    tier: 1,
+    name: 'Wood Combustion & Basic Boilers',
+    description: 'Unlocks fast-heating wood fuel loops and early firebox/boiler operation.',
+    pointCost: 1,
+    prerequisites: [],
+    unlocksLabel: 'Wood Fuel & Basic Boilers',
+  },
+  {
+    id: 'concrete_batching',
+    tier: 1,
+    name: 'Concrete Batching',
+    description: 'Unlocks crafting Concrete blocks (U = 2.15 W/(m²·K)) from Limestone, Sand/Gravel, and Water.',
+    pointCost: 2,
+    prerequisites: ['wood_combustion'],
+    unlocksLabel: 'Concrete Recipe (U = 2.15)',
+  },
+  {
+    id: 'thermal_insulation',
+    tier: 1,
+    name: 'Thermal Insulation',
+    description: 'Unlocks Insulation Blocks (U = 0.2 W/(m²·K)) for low-loss thermal walls.',
+    pointCost: 2,
+    prerequisites: ['concrete_batching'],
+    unlocksLabel: 'Insulation Block (U = 0.2)',
+  },
+  {
+    id: 'housing_trade',
+    tier: 1,
+    name: 'Housing & Trade',
+    description: 'Unlocks Terraria-style NPC housing deeds and starter merchant villagers.',
+    pointCost: 2,
+    prerequisites: ['wood_combustion'],
+    unlocksLabel: 'NPC Housing & Merchants',
+  },
+  {
+    id: 'pressurized_steam',
+    tier: 1,
+    name: 'Tier 2 Gate: Pressurized Steam',
+    description: 'Prepares transition from early wood boilers to high-capacity coal boilers and steam turbines.',
+    pointCost: 4,
+    prerequisites: ['concrete_batching', 'thermal_insulation'],
+    unlocksLabel: 'Tier 2 Steam & Coal Gate',
+  },
+];
+
+export interface ResearchSaveState {
+  researchPoints: number;
+  totalPointsPurchased: number;
+  unlockedNodeIds: string[];
+}
+
+export class ResearchSystem {
+  researchPoints = 0;
+  totalPointsPurchased = 0;
+  readonly unlockedNodeIds = new Set<string>();
+  baseEnergyCostJ: number;
+  researchCostExponent: number;
+
+  constructor(
+    baseEnergyCostJ = DEFAULT_BASE_ENERGY_COST_J,
+    researchCostExponent = DEFAULT_RESEARCH_COST_EXPONENT
+  ) {
+    this.baseEnergyCostJ = Math.max(100, Number.isFinite(baseEnergyCostJ) ? baseEnergyCostJ : DEFAULT_BASE_ENERGY_COST_J);
+    this.researchCostExponent = Math.max(
+      1.0,
+      Number.isFinite(researchCostExponent) ? researchCostExponent : DEFAULT_RESEARCH_COST_EXPONENT
+    );
+  }
+
+  /**
+   * Marginal energy cost (Joules) for purchasing the (n+1)-th Research Point:
+   * costForPoint(n) = baseEnergyCostJ * (n + 1) ^ researchCostExponent (default 1.2)
+   */
+  costForPoint(n = this.totalPointsPurchased): number {
+    const idx = Math.max(0, Number.isFinite(n) ? Math.floor(n) : 0);
+    const raw = this.baseEnergyCostJ * Math.pow(idx + 1, this.researchCostExponent);
+    return Number.isFinite(raw) ? Math.max(1, Math.round(raw)) : this.baseEnergyCostJ;
+  }
+
+  /**
+   * Converts generated electrical energy from a PowerGrid into 1 Research Point.
+   * Never leaves negative balances on the grid.
+   */
+  buyResearchPoint(grid: PowerGrid): boolean {
+    const costJ = this.costForPoint(this.totalPointsPurchased);
+    if (!grid.consumeEnergyJ(costJ)) return false;
+    this.researchPoints += 1;
+    this.totalPointsPurchased += 1;
+    return true;
+  }
+
+  isUnlocked(nodeId: string): boolean {
+    return this.unlockedNodeIds.has(nodeId);
+  }
+
+  canUnlockNode(nodeId: string): boolean {
+    if (this.unlockedNodeIds.has(nodeId)) return false;
+    const node = TIER1_RESEARCH_NODES.find((n) => n.id === nodeId);
+    if (!node) return false;
+    if (this.researchPoints < node.pointCost) return false;
+    for (const req of node.prerequisites) {
+      if (!this.unlockedNodeIds.has(req)) return false;
+    }
+    return true;
+  }
+
+  unlockNode(nodeId: string): boolean {
+    if (!this.canUnlockNode(nodeId)) return false;
+    const node = TIER1_RESEARCH_NODES.find((n) => n.id === nodeId)!;
+    this.researchPoints = Math.max(0, this.researchPoints - node.pointCost);
+    this.unlockedNodeIds.add(nodeId);
+    return true;
+  }
+
+  unlockAll(): void {
+    for (const n of TIER1_RESEARCH_NODES) {
+      this.unlockedNodeIds.add(n.id);
+    }
+  }
+
+  reset(): void {
+    this.researchPoints = 0;
+    this.totalPointsPurchased = 0;
+    this.unlockedNodeIds.clear();
+  }
+
+  toJSON(): ResearchSaveState {
+    return {
+      researchPoints: this.researchPoints,
+      totalPointsPurchased: this.totalPointsPurchased,
+      unlockedNodeIds: Array.from(this.unlockedNodeIds),
+    };
+  }
+
+  fromJSON(data?: Partial<ResearchSaveState>): void {
+    this.reset();
+    if (!data) return;
+    this.researchPoints = Math.max(0, Number.isFinite(data.researchPoints) ? Math.floor(data.researchPoints!) : 0);
+    this.totalPointsPurchased = Math.max(
+      0,
+      Number.isFinite(data.totalPointsPurchased) ? Math.floor(data.totalPointsPurchased!) : 0
+    );
+    if (Array.isArray(data.unlockedNodeIds)) {
+      for (const id of data.unlockedNodeIds) {
+        this.unlockedNodeIds.add(id);
+      }
+    }
+  }
+}

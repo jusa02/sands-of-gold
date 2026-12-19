@@ -637,7 +637,14 @@ export class SandEngine {
     const i = y * GRID_W + x;
     if (this.updated[i] === stamp) return;
     const mat = this.cells[i] as Material;
-    if (mat !== Material.FIRE && mat !== Material.STEAM && mat !== Material.CLOUD && mat !== Material.BURNING_COAL) return;
+    if (
+      mat !== Material.FIRE &&
+      mat !== Material.STEAM &&
+      mat !== Material.CLOUD &&
+      mat !== Material.BURNING_COAL &&
+      mat !== Material.BURNING_WOOD
+    )
+      return;
 
     if (mat === Material.FIRE) {
       if (this.life[i] <= 1) {
@@ -696,6 +703,13 @@ export class SandEngine {
           this.wakeChunkAtPixel(nx, ny);
           return;
         }
+        if (nMat === Material.WOOD_LOG || nMat === Material.LEAF) {
+          this.cells[ni] = Material.BURNING_WOOD;
+          this.life[ni] = nMat === Material.LEAF ? 60 : 180;
+          this.updated[ni] = stamp;
+          this.wakeChunkAtPixel(nx, ny);
+          return;
+        }
       }
 
       const dx = this.randInt(3) - 1;
@@ -704,8 +718,9 @@ export class SandEngine {
       if (this.inBounds(nx, ny) && !this.isSolidBlocked(nx, ny) && this.cells[ny * GRID_W + nx] === Material.EMPTY) {
         this.swapCells(x, y, nx, ny, stamp);
       }
-    } else if (mat === Material.BURNING_COAL) {
-      // Check water extinguishing or neighbor coal ignition
+    } else if (mat === Material.BURNING_COAL || mat === Material.BURNING_WOOD) {
+      const isWood = mat === Material.BURNING_WOOD;
+      // Check water extinguishing or neighbor fuel ignition
       for (const [ox, oy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
         const nx = x + ox;
         const ny = y + oy;
@@ -713,7 +728,7 @@ export class SandEngine {
         const ni = ny * GRID_W + nx;
         const nMat = this.cells[ni] as Material;
         if (nMat === Material.WATER) {
-          this.cells[i] = Material.COAL;
+          this.cells[i] = isWood ? Material.WOOD_LOG : Material.COAL;
           this.life[i] = 0;
           this.cells[ni] = Material.STEAM;
           this.life[ni] = 120;
@@ -724,12 +739,21 @@ export class SandEngine {
           this.cells[ni] = Material.BURNING_COAL;
           this.life[ni] = 255;
           this.wakeChunkAtPixel(nx, ny);
+        } else if ((nMat === Material.WOOD_LOG || nMat === Material.LEAF) && this.rand() < 0.04) {
+          this.cells[ni] = Material.BURNING_WOOD;
+          this.life[ni] = nMat === Material.LEAF ? 60 : 180;
+          this.wakeChunkAtPixel(nx, ny);
+        } else if (isWood && nMat === Material.EMPTY && oy === -1 && this.rand() < 0.06) {
+          this.cells[ni] = Material.FIRE;
+          this.life[ni] = 22;
+          this.wakeChunkAtPixel(nx, ny);
         }
       }
-      // Slow burn: decrement life every 8th tick (~34s per pixel)
-      if ((this.tick & 7) === 0) {
+      // Wood burns faster (every 2nd tick) than slow-burning coal (every 8th tick)
+      const mask = isWood ? 1 : 7;
+      if ((this.tick & mask) === 0) {
         if (this.life[i] <= 1) {
-          this.cells[i] = this.rand() < 0.35 ? Material.BURNT_RESIDUE : Material.EMPTY;
+          this.cells[i] = this.rand() < (isWood ? 0.15 : 0.35) ? Material.BURNT_RESIDUE : Material.EMPTY;
           this.life[i] = 0;
         } else {
           this.life[i]--;

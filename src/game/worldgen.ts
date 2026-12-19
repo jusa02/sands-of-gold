@@ -159,19 +159,31 @@ export function generateWorld(engine: SandEngine, seed: number): void {
     }
   }
 
-  // 6. Scatter rich Sand pockets, Gold veins, and Coal clumps (10-50 tiles below spawn)
-  for (let k = 0; k < 95; k++) {
+  // 6. Scatter expanded mineral/ore veins, Gold veins, and Coal clumps (10-50 tiles below spawn)
+  const orePalette = [
+    Material.GOLD,
+    Material.LIMESTONE,
+    Material.SAND_GRAVEL,
+    Material.IRON_ORE,
+    Material.COPPER_ORE,
+    Material.SULFUR,
+    Material.LEAD_ORE,
+    Material.QUARTZ_SILICON,
+    Material.DIRT,
+  ];
+  for (let k = 0; k < 180; k++) {
     const cx = 40 + engine.randInt(GRID_W - 80);
-    const cy = SKY_Y + 280 + engine.randInt(GRID_H - SKY_Y - 320);
+    const cy = SKY_Y + 230 + engine.randInt(GRID_H - SKY_Y - 270);
     const r = 4 + engine.randInt(8);
-    const isGold = k < 32;
+    const veinMat = orePalette[k % orePalette.length];
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (dx * dx + dy * dy <= r * r) {
           const x = cx + dx;
           const y = cy + dy;
-          if (engine.getCell(x, y) === Material.STONE) {
-            engine.setCellQuiet(x, y, isGold ? Material.GOLD : Material.DIRT);
+          const cur = engine.getCell(x, y);
+          if (cur === Material.STONE || (cur === Material.DIRT && (veinMat === Material.LIMESTONE || veinMat === Material.SAND_GRAVEL))) {
+            engine.setCellQuiet(x, y, veinMat);
           }
         }
       }
@@ -185,6 +197,37 @@ export function generateWorld(engine: SandEngine, seed: number): void {
     maxDepthTiles: 50,
     clumpCount: 32,
   });
+
+  // 6B. Surface Trees (Tier 0/1 choppable wood fuel)
+  for (let tx = 80; tx < GRID_W - 80; tx += 52 + engine.randInt(38)) {
+    // Keep immediate spawn pad & water lakes clear
+    if ((tx >= 1095 && tx <= 1165) || (tx >= 1180 && tx <= 1295) || (tx >= 360 && tx <= 480) || (tx >= 1840 && tx <= 1970)) {
+      continue;
+    }
+    const sy = surfaceY[tx];
+    if (engine.getCell(tx, sy) === Material.WATER) continue;
+    const trunkH = 14 + engine.randInt(10);
+    for (let h = 1; h <= trunkH; h++) {
+      for (let w = -1; w <= 1; w++) {
+        if (engine.inBounds(tx + w, sy - h)) {
+          engine.setCellQuiet(tx + w, sy - h, Material.WOOD_LOG);
+        }
+      }
+    }
+    const topY = sy - trunkH;
+    const crownR = 8 + engine.randInt(4);
+    for (let dy = -crownR; dy <= 3; dy++) {
+      for (let dx = -crownR; dx <= crownR; dx++) {
+        if (dx * dx + dy * dy <= crownR * crownR) {
+          const lx = tx + dx;
+          const ly = topY + dy;
+          if (engine.inBounds(lx, ly) && engine.getCell(lx, ly) === Material.EMPTY) {
+            engine.setCellQuiet(lx, ly, Material.LEAF);
+          }
+        }
+      }
+    }
+  }
 
   // High-altitude clouds in the 4x taller sky
   for (let c = 0; c < 12; c++) {
