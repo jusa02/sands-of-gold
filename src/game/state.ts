@@ -19,6 +19,7 @@ import { isToolUnlockedByResearch, ResearchSaveState, ResearchSystem } from './r
 import { HousingManager } from './housing';
 import { BlockHealthGrid } from '../simulation/blockHealth';
 import { ExplosiveLauncherSystem } from '../simulation/explosiveLauncher';
+import { KeybindManager } from './keybinds';
 
 export type ToolId =
   | 'HAND'
@@ -240,6 +241,7 @@ export class GameState {
   powerGrid = new PowerGrid();
   blockHealth = new BlockHealthGrid(TILES_W, TILES_H);
   explosiveLauncher = new ExplosiveLauncherSystem();
+  keybinds = new KeybindManager();
   floatingTexts: FloatingText[] = [];
   undoStack: UndoAction[] = [];
 

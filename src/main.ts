@@ -722,12 +722,26 @@ const KEY_TO_TOOL: Record<string, ToolId> = {
   p: 'PURIFICATION_PYLON',
   c: 'AIR_CANNON',
   l: 'LASER_TURRET',
-  x: 'DEMOLISH',
-  X: 'DEMOLISH',
 };
 
+const HOTBAR_ACTIONS = [
+  'hotbar1',
+  'hotbar2',
+  'hotbar3',
+  'hotbar4',
+  'hotbar5',
+  'hotbar6',
+  'hotbar7',
+  'hotbar8',
+  'hotbar9',
+  'hotbar10',
+] as const;
+
 window.addEventListener('keydown', (e) => {
-  if (document.activeElement?.tagName === 'INPUT') return;
+  if (hud.handleRebindKeyDown(e)) return;
+  const activeEl = document.activeElement as HTMLElement | null;
+  if (state.keybinds.shouldIgnoreHotkeys(activeEl?.tagName, activeEl?.isContentEditable)) return;
+
   const lower = e.key.toLowerCase();
   keys.add(lower);
 
@@ -754,7 +768,17 @@ window.addEventListener('keydown', (e) => {
   }
   if (!state.started) return;
 
-  if (lower === 'p') {
+  if (state.keybinds.matches('toggleTempOverlay', e.key)) {
+    state.overlayMode = state.overlayMode === 'HEAT' ? 'NONE' : 'HEAT';
+    hud.syncTopBar();
+    return;
+  }
+  if (state.keybinds.matches('togglePressureOverlay', e.key)) {
+    state.overlayMode = state.overlayMode === 'PRESSURE' ? 'NONE' : 'PRESSURE';
+    hud.syncTopBar();
+    return;
+  }
+  if (state.keybinds.matches('togglePause', e.key)) {
     state.paused = !state.paused;
     hud.syncTopBar();
     return;
@@ -764,35 +788,32 @@ window.addEventListener('keydown', (e) => {
     showPerfHud = !showPerfHud;
     return;
   }
-  if (lower === 'h' || e.key === 'F1') {
+  if (state.keybinds.matches('toggleWiki', e.key) || e.key === 'F1') {
     e.preventDefault();
     const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
     hud.toggleWikiContextual(gx, gy);
     return;
   }
-  if (e.key === 'Tab' || lower === 'i' || lower === 'e') {
+  if (state.keybinds.matches('toggleInventory', e.key) || lower === 'i' || lower === 'e') {
     e.preventDefault();
     state.bag.toggleInventory();
     hud.renderInventory();
     hud.syncTopBar();
     return;
   }
-  if (e.key >= '0' && e.key <= '9') {
-    const idx = e.key === '0' ? 9 : Number(e.key) - 1;
-    state.selectHotbarSlot(idx);
-    hud.renderHotbar();
-    hud.syncTopBar();
-    return;
+  for (let i = 0; i < HOTBAR_ACTIONS.length; i++) {
+    if (state.keybinds.matches(HOTBAR_ACTIONS[i], e.key)) {
+      state.selectHotbarSlot(i);
+      hud.renderHotbar();
+      hud.syncTopBar();
+      return;
+    }
   }
-  if (lower === 'u') {
+  if (state.keybinds.matches('toggleResearch', e.key)) {
     hud.toggleResearch();
     return;
   }
-  if (lower === 't') {
-    hud.cycleOverlay();
-    return;
-  }
-  if (lower === 'r') {
+  if (state.keybinds.matches('rotatePlaceDir', e.key)) {
     state.placeDir = state.placeDir === 1 ? -1 : 1;
     hud.renderHotbar();
     return;
@@ -1309,11 +1330,15 @@ function frame(now: number): void {
 
   const sStart = performance.now();
   if (state.started && !state.paused) {
+    const leftKey = state.keybinds.getKey('moveLeft').toLowerCase();
+    const rightKey = state.keybinds.getKey('moveRight').toLowerCase();
+    const jumpKey = state.keybinds.getKey('jump').toLowerCase();
+    const downKey = state.keybinds.getKey('moveDown').toLowerCase();
     const input = {
-      left: !hud.isModalOpen() && (keys.has('a') || keys.has('arrowleft')),
-      right: !hud.isModalOpen() && (keys.has('d') || keys.has('arrowright')),
-      jump: !hud.isModalOpen() && (keys.has('w') || keys.has('arrowup') || keys.has(' ')),
-      down: !hud.isModalOpen() && (keys.has('s') || keys.has('arrowdown')),
+      left: !hud.isModalOpen() && ((leftKey && keys.has(leftKey)) || keys.has('arrowleft')),
+      right: !hud.isModalOpen() && ((rightKey && keys.has(rightKey)) || keys.has('arrowright')),
+      jump: !hud.isModalOpen() && ((jumpKey && keys.has(jumpKey === 'space' ? ' ' : jumpKey)) || keys.has('arrowup') || keys.has(' ')),
+      down: !hud.isModalOpen() && ((downKey && keys.has(downKey)) || keys.has('arrowdown')),
     };
 
     if (input.left || input.right || input.jump) {

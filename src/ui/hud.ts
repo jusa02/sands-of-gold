@@ -15,6 +15,7 @@ import {
 import { TIER1_RESEARCH_NODES } from '../game/research';
 import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe } from '../game/crafting';
 import { BAG_COLS, BAG_ROWS } from '../game/inventory';
+import { KEYBIND_ACTIONS, KeybindAction, isModifierOnlyKey } from '../game/keybinds';
 import { BiomeBannerController } from './biomeBanner';
 
 interface HotbarDef {
@@ -91,6 +92,8 @@ export class GameHUD {
   private wikiSelectedId = 'SEAL_WALL';
   private wikiCollapsedCategories = new Set<WikiCategory>();
   private hoveredSlotItemId: string | null = null;
+  private controlsStatusMsg = '';
+  private legendEl!: HTMLElement;
 
   private goldEl!: HTMLElement;
   private climateEl!: HTMLElement;
@@ -283,6 +286,7 @@ export class GameHUD {
     this.inventoryBarEl = inventoryBar;
     this.hotbarEl = hotbar;
     this.filterBarEl = filterBar;
+    this.legendEl = legend;
     this.modalContainer = modalContainer;
     this.titleOverlay = titleOverlay;
 
@@ -576,10 +580,20 @@ export class GameHUD {
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
     const pressureActive = this.state.overlayMode === 'PRESSURE';
     const heatActive = this.state.overlayMode === 'HEAT';
+    const pKey = this.state.keybinds.getKey('togglePressureOverlay') || '—';
+    const tKey = this.state.keybinds.getKey('toggleTempOverlay') || '—';
+    this.pressureBtnEl.textContent = `Pressure (${pKey})`;
+    this.pressureBtnEl.title = `Toggle Pressure Overlay (${pKey})`;
     this.pressureBtnEl.classList.toggle('btn-accent', pressureActive);
     this.pressureBtnEl.setAttribute('aria-pressed', String(pressureActive));
+    this.heatBtnEl.textContent = `Temp (${tKey})`;
+    this.heatBtnEl.title = `Toggle Temperature Overlay (${tKey})`;
     this.heatBtnEl.classList.toggle('btn-accent', heatActive);
     this.heatBtnEl.setAttribute('aria-pressed', String(heatActive));
+
+    const kb = this.state.keybinds;
+    this.legendEl.textContent =
+      `1-0: Hotbar • ${kb.getKey('toggleInventory') || 'Tab'}: Inventory • ${tKey}: Temp • ${pKey}: Pressure • ${kb.getKey('toggleWiki') || 'H'}: Wiki • ${kb.getKey('toggleResearch') || 'U'}: Research • ${kb.getKey('moveLeft')}/${kb.getKey('moveRight')}: Move • ${kb.getKey('jump')}: Jump • Esc: Menu`;
   }
 
   resetBiomeBanner(): void {
@@ -788,11 +802,43 @@ export class GameHUD {
   }
 
   closeModals(): void {
+    this.state.keybinds.cancelListening();
+    this.controlsStatusMsg = '';
     this.researchOpen = false;
     this.settingsOpen = false;
     this.wikiOpen = false;
     this.syncTopBar();
     this.renderModal();
+  }
+
+  handleRebindKeyDown(e: KeyboardEvent): boolean {
+    const action = this.state.keybinds.getListeningAction();
+    if (!action) return false;
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (e.key === 'Escape') {
+      this.state.keybinds.cancelListening();
+      this.controlsStatusMsg = 'Rebind cancelled.';
+      this.renderModal();
+      return true;
+    }
+
+    if (isModifierOnlyKey(e.key)) {
+      return true;
+    }
+
+    const { assigned, swappedWith } = this.state.keybinds.setKey(action, e.key);
+    const meta = KEYBIND_ACTIONS.find((m) => m.action === action);
+    if (swappedWith) {
+      const otherMeta = KEYBIND_ACTIONS.find((m) => m.action === swappedWith);
+      this.controlsStatusMsg = `Bound "${meta?.label ?? action}" to [${assigned}] (swapped with "${otherMeta?.label ?? swappedWith}").`;
+    } else {
+      this.controlsStatusMsg = `Bound "${meta?.label ?? action}" to [${assigned}].`;
+    }
+    this.syncTopBar();
+    this.renderModal();
+    return true;
   }
 
   isModalOpen(): boolean {
@@ -1198,6 +1244,13 @@ export class GameHUD {
       const s = this.state.settings;
       const slot = this.state.activeSaveSlot;
       const god = this.state.economy.godMode;
+      const kb = this.state.keybinds;
+      const listening = kb.getListeningAction();
+      const invKey = kb.getKey('toggleInventory') || 'Tab';
+      const resKey = kb.getKey('toggleResearch') || 'U';
+      const wikiKey = kb.getKey('toggleWiki') || 'H';
+      const pauseKey = kb.getKey('togglePause') || 'P';
+
       this.modalContainer.innerHTML = `
         <div class="modal-card" style="max-width:540px;max-height:85vh;overflow-y:auto;">
           <div class="modal-header">
@@ -1209,10 +1262,10 @@ export class GameHUD {
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
             <button class="btn btn-god${god ? ' active' : ''}" id="esc-godmode">${god ? 'Godmode: ON' : 'Godmode'}</button>
             <button class="btn${this.state.activeTool === 'WATER_BRUSH' ? ' btn-accent' : ''}" id="esc-water-brush">Water Brush</button>
-            <button class="btn${this.state.bag.inventoryOpen ? ' btn-accent' : ''}" id="esc-bag">Inventory (Tab/E/I)</button>
-            <button class="btn" id="esc-research">Research &amp; Craft (U)</button>
-            <button class="btn" id="esc-wiki">Wiki (H)</button>
-            <button class="btn${this.state.paused ? ' btn-accent' : ''}" id="esc-pause">${this.state.paused ? 'Resume Sim' : 'Pause (P)'}</button>
+            <button class="btn${this.state.bag.inventoryOpen ? ' btn-accent' : ''}" id="esc-bag">Inventory (${invKey})</button>
+            <button class="btn" id="esc-research">Research &amp; Craft (${resKey})</button>
+            <button class="btn" id="esc-wiki">Wiki (${wikiKey})</button>
+            <button class="btn${this.state.paused ? ' btn-accent' : ''}" id="esc-pause">${this.state.paused ? 'Resume Sim' : `Pause (${pauseKey})`}</button>
             <button class="btn" id="esc-speed">Speed: ${s.simSpeed}x</button>
             <button class="btn${this.state.showHint ? ' btn-accent' : ''}" id="esc-hint">Starter Blueprint (?)</button>
           </div>
@@ -1241,6 +1294,26 @@ export class GameHUD {
           <div class="setting-row">
             <span>Current Seed: <b>${this.state.seed}</b></span>
             <button class="btn" id="set-newseed">Quit to Title</button>
+          </div>
+
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.2);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <span style="font-weight:700;color:#38bdf8;font-size:12px;">Controls (Click to Rebind)</span>
+              <button class="btn" id="btn-reset-controls" style="font-size:11px;padding:3px 8px;">Reset to Defaults</button>
+            </div>
+            <div id="controls-status" style="font-size:11px;color:#fde047;min-height:16px;margin-bottom:6px;">${this.controlsStatusMsg}</div>
+            <div style="display:grid;grid-template-columns:1fr;gap:4px;max-height:185px;overflow-y:auto;padding-right:4px;" class="scrollable-pane">
+              ${KEYBIND_ACTIONS.map((meta) => {
+                const isThis = listening === meta.action;
+                const keyText = isThis ? 'Press any key...' : kb.getKey(meta.action) || 'Unbound';
+                return `
+                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:3px 6px;border-radius:6px;background:rgba(30,41,59,0.5);">
+                    <span>${meta.label} <span style="color:#64748b;font-size:10px;">(${meta.category})</span></span>
+                    <button class="btn${isThis ? ' btn-accent' : ''}" data-rebind-action="${meta.action}" style="min-width:110px;padding:3px 8px;font-size:11px;">${keyText}</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
           </div>
           <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
             <button class="btn btn-primary" id="btn-save-now">Save Slot ${slot}</button>
@@ -1297,6 +1370,22 @@ export class GameHUD {
       });
       this.modalContainer.querySelector('#esc-hint')!.addEventListener('click', () => {
         this.state.showHint = !this.state.showHint;
+        this.syncTopBar();
+        this.renderModal();
+      });
+
+      this.modalContainer.querySelectorAll('[data-rebind-action]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const action = (b as HTMLElement).dataset.rebindAction as KeybindAction;
+          this.state.keybinds.startListening(action);
+          this.controlsStatusMsg = 'Press any key (Esc to cancel)...';
+          this.renderModal();
+        });
+      });
+
+      this.modalContainer.querySelector('#btn-reset-controls')!.addEventListener('click', () => {
+        this.state.keybinds.resetToDefaults();
+        this.controlsStatusMsg = 'Controls reset to defaults.';
         this.syncTopBar();
         this.renderModal();
       });
