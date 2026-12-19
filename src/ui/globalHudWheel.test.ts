@@ -40,16 +40,19 @@ test('2. Scroll-wheel hotbar: wheel events wrap across slots 0-9 and yield to op
   assert.ok(mainSrc.includes('shouldScrollHotbarForWheelTarget('));
 });
 
-test('3. Off-screen simulation: global engine.step + distant boiler/room/vent thermodynamics stay active', () => {
+test('3. Proximity gating restored: main.ts scopes engine.step and defenses to player proximity window', () => {
   const mainSrc = fs.readFileSync(new URL('../main.ts', import.meta.url), 'utf8');
   const engineSrc = fs.readFileSync(new URL('../simulation/engine.ts', import.meta.url), 'utf8');
 
   assert.ok(
-    mainSrc.includes('engine.step(0, 0, GRID_W, GRID_H, state.climate)'),
-    'main.ts must step the entire loaded world (0, 0, GRID_W, GRID_H) instead of a player-proximity window'
+    mainSrc.includes('engine.step(simX0, simY0, simX1, simY1, state.climate)'),
+    'main.ts must pass the player-proximity window (simX0, simY0, simX1, simY1) to engine.step'
   );
-  assert.equal(mainSrc.includes('simX0'), false, 'Player-proximity simX0 window must be removed from main.ts');
-  assert.ok(engineSrc.includes('viewMinX = 0') && engineSrc.includes('viewMaxX = GRID_W'), 'engine.step must support full-world bounds');
+  assert.ok(
+    mainSrc.includes('stepEnemiesAndDefenses(simX0, simY0, simX1 - simX0, simY1 - simY0)'),
+    'main.ts must pass the player-proximity window to stepEnemiesAndDefenses'
+  );
+  assert.ok(engineSrc.includes('viewMinX = 0') && engineSrc.includes('viewMaxX = GRID_W'), 'engine.step must accept window bounds');
 
   // Simulate a distant boiler + steam vessel + vented room independent of player position
   const grid = new PowerGrid();

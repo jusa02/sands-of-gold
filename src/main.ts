@@ -1388,6 +1388,12 @@ function frame(now: number): void {
     const schedStep = engine.scheduler.computeAccumulatorSteps(accumulator, rawDelta, state.settings.simSpeed);
     accumulator = schedStep.nextAccumulatorMs;
 
+    // Fixed, zoom-independent simulation window around the player (320x200)
+    const simX0 = Math.max(0, Math.floor(player.x - 160));
+    const simY0 = Math.max(0, Math.floor(player.y - 100));
+    const simX1 = Math.min(GRID_W, simX0 + 320);
+    const simY1 = Math.min(GRID_H, simY0 + 200);
+
     for (let substep = 0; substep < schedStep.steps; substep++) {
       perfSimTicksCount++;
       state.climate.step();
@@ -1400,7 +1406,7 @@ function frame(now: number): void {
         const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
         state.explosiveLauncher.fire(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 260);
       }
-      engine.step(0, 0, GRID_W, GRID_H, state.climate);
+      engine.step(simX0, simY0, simX1, simY1, state.climate);
       const explosions = state.explosiveLauncher.step(1 / 60, {
         tilesW: TILES_W,
         tilesH: TILES_H,
@@ -1457,7 +1463,7 @@ function frame(now: number): void {
       if (surplusW > 0) {
         state.powerGrid.surplusEnergyJ = Math.min(1e9, state.powerGrid.surplusEnergyJ + surplusW * (1 / 60));
       }
-      stepEnemiesAndDefenses(0, 0, GRID_W, GRID_H);
+      stepEnemiesAndDefenses(simX0, simY0, simX1 - simX0, simY1 - simY0);
       state.stepFloatingTexts();
     }
 
