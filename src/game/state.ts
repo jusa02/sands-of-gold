@@ -19,6 +19,7 @@ import { isToolUnlockedByResearch, ResearchSaveState, ResearchSystem } from './r
 import { HousingManager } from './housing';
 import { BlockHealthGrid } from '../simulation/blockHealth';
 import { ExplosiveLauncherSystem } from '../simulation/explosiveLauncher';
+import { clampSimTickRateHz, DEFAULT_SIM_TICK_RATE_HZ } from '../simulation/scheduler';
 import { KeybindManager } from './keybinds';
 
 export type ToolId =
@@ -89,11 +90,14 @@ export interface UndoAction {
   newType: MachineType;
 }
 
+export const SETTINGS_STORAGE_KEY = 'sands_of_gold_settings_v1';
+
 export interface GameSettings {
   volume: number;
   muted: boolean;
   simSpeed: 1 | 2;
   autoSave: boolean;
+  simTickRateHz: number;
 }
 
 export interface CameraState {
@@ -256,9 +260,55 @@ export class GameState {
     muted: false,
     simSpeed: 1,
     autoSave: true,
+    simTickRateHz: DEFAULT_SIM_TICK_RATE_HZ,
   };
 
   showHint = true;
+
+  constructor() {
+    this.loadSettingsFromStorage();
+  }
+
+  setSimTickRateHz(hz: number): number {
+    this.settings.simTickRateHz = clampSimTickRateHz(hz);
+    this.saveSettingsToStorage();
+    return this.settings.simTickRateHz;
+  }
+
+  resetSettingsToDefaults(): void {
+    this.settings = {
+      volume: 0.45,
+      muted: false,
+      simSpeed: 1,
+      autoSave: true,
+      simTickRateHz: DEFAULT_SIM_TICK_RATE_HZ,
+    };
+    this.saveSettingsToStorage();
+  }
+
+  saveSettingsToStorage(): void {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ simTickRateHz: this.settings.simTickRateHz }));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  loadSettingsFromStorage(): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<GameSettings>;
+      if (typeof parsed.simTickRateHz === 'number') {
+        this.settings.simTickRateHz = clampSimTickRateHz(parsed.simTickRateHz);
+      }
+    } catch {
+      // Ignore malformed storage JSON
+    }
+  }
 
   selectHotbarSlot(index: number): void {
     this.bag.selectHotbarSlot(index);
@@ -449,7 +499,11 @@ export class GameState {
       this.researchSystem.unlockAll();
     }
 
-    if (data.settings) this.settings = { ...this.settings, ...data.settings };
+    if (data.settings) {
+      this.settings = { ...this.settings, ...data.settings };
+      this.settings.simTickRateHz = clampSimTickRateHz(this.settings.simTickRateHz);
+    }
+    engine.scheduler.setTickRateHz(this.settings.simTickRateHz);
     if (data.camera) this.camera = { ...this.camera, ...data.camera };
 
     engine.cells.fill(Material.EMPTY);

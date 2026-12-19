@@ -16,6 +16,7 @@ import { TIER1_RESEARCH_NODES } from '../game/research';
 import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe } from '../game/crafting';
 import { BAG_COLS, BAG_ROWS } from '../game/inventory';
 import { KEYBIND_ACTIONS, KeybindAction, isModifierOnlyKey } from '../game/keybinds';
+import { SIM_TICK_RATE_PRESETS } from '../simulation/scheduler';
 import { BiomeBannerController } from './biomeBanner';
 
 interface HotbarDef {
@@ -1292,6 +1293,13 @@ export class GameHUD {
             <button class="btn" id="set-autosave">${s.autoSave ? 'ON' : 'OFF'}</button>
           </div>
           <div class="setting-row">
+            <span>Simulation Tick Rate (${s.simTickRateHz} Hz)</span>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+              ${SIM_TICK_RATE_PRESETS.map((hz) => `<button class="btn ${s.simTickRateHz === hz ? 'btn-primary' : ''}" data-simhz="${hz}">${hz} Hz</button>`).join('')}
+              <button class="btn" id="btn-reset-simhz" title="Reset Tick Rate to 20 Hz Default">Reset</button>
+            </div>
+          </div>
+          <div class="setting-row">
             <span>Current Seed: <b>${this.state.seed}</b></span>
             <button class="btn" id="set-newseed">Quit to Title</button>
           </div>
@@ -1387,6 +1395,20 @@ export class GameHUD {
         this.state.keybinds.resetToDefaults();
         this.controlsStatusMsg = 'Controls reset to defaults.';
         this.syncTopBar();
+        this.renderModal();
+      });
+
+      this.modalContainer.querySelectorAll('[data-simhz]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const hz = Number((b as HTMLElement).dataset.simhz);
+          const applied = this.state.setSimTickRateHz(hz);
+          this.engine.scheduler.setTickRateHz(applied);
+          this.renderModal();
+        });
+      });
+      this.modalContainer.querySelector('#btn-reset-simhz')!.addEventListener('click', () => {
+        const applied = this.engine.scheduler.resetToDefaultTickRate();
+        this.state.setSimTickRateHz(applied);
         this.renderModal();
       });
 

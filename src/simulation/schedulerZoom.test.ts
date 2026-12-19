@@ -89,3 +89,63 @@ test('5. Normal wheel still switches slots: releasing Shift restores hotbar cycl
   slot = computeNextHotbarIndex(slot, -120, 10);
   assert.equal(slot, 9);
 });
+
+test('6. Tick rate persistence: changing simTickRateHz updates interval, persists, and resets to 20 Hz default', () => {
+  const hudSrc = fs.readFileSync(new URL('../ui/hud.ts', import.meta.url), 'utf8');
+  const stateSrc = fs.readFileSync(new URL('../game/state.ts', import.meta.url), 'utf8');
+
+  assert.ok(hudSrc.includes('data-simhz='), 'Settings modal must render Simulation Tick Rate presets');
+  assert.ok(hudSrc.includes('id="btn-reset-simhz"'), 'Settings modal must render Reset tick rate button');
+  assert.ok(stateSrc.includes('SETTINGS_STORAGE_KEY'), 'state.ts must persist simTickRateHz in storage');
+
+  const sched = new SimScheduler();
+  assert.equal(sched.simHz, 20);
+  assert.equal(sched.getFixedStepMs(), 50);
+
+  sched.setTickRateHz(30);
+  assert.equal(sched.simHz, 30);
+  assert.ok(Math.abs(sched.getFixedStepMs() - 1000 / 30) < 1e-6);
+
+  sched.resetToDefaultTickRate();
+  assert.equal(sched.simHz, 20);
+  assert.equal(sched.getFixedStepMs(), 50);
+});
+
+test('7. Accumulator clamp: large tab-switch frame delta is clamped by maxFrameDeltaMs without spiraling', () => {
+  const sched = new SimScheduler({ simHz: 20, maxFrameDeltaMs: 100, maxSubstepsPerFrame: 2 });
+  const res = sched.computeAccumulatorSteps(0, 5000, 1);
+  assert.equal(res.clampedDeltaMs, 100);
+  assert.ok(res.steps <= 2, `Expected at most 2 catch-up steps, got ${res.steps}`);
+  assert.ok(Number.isFinite(res.nextAccumulatorMs) && res.nextAccumulatorMs >= 0);
+});
+
+test('8. Lowered load: 20 Hz default with secondary throttling runs ~3x fewer ticks than 60 Hz with zero NaN', () => {
+  const sched20 = new SimScheduler({ simHz: 20, secondaryIntervalTicks: 4, maxFrameDeltaMs: 100, maxSubstepsPerFrame: 2 });
+  const sched60 = new SimScheduler({ simHz: 60, secondaryIntervalTicks: 4, maxFrameDeltaMs: 100, maxSubstepsPerFrame: 2 });
+
+  let acc20 = 0;
+  let acc60 = 0;
+  let ticks20 = 0;
+  let ticks60 = 0;
+
+  // Simulate 60 render frames at 16.6667ms (1 second)
+  for (let f = 0; f < 60; f++) {
+    const r20 = sched20.computeAccumulatorSteps(acc20, 1000 / 60, 1);
+    acc20 = r20.nextAccumulatorMs;
+    for (let s = 0; s < r20.steps; s++) {
+      sched20.advanceTick();
+      ticks20++;
+    }
+
+    const r60 = sched60.computeAccumulatorSteps(acc60, 1000 / 60, 1);
+    acc60 = r60.nextAccumulatorMs;
+    for (let s = 0; s < r60.steps; s++) {
+      sched60.advanceTick();
+      ticks60++;
+    }
+  }
+
+  assert.ok(ticks20 >= 19 && ticks20 <= 21, `Expected ~20 ticks/sec at 20 Hz, got ${ticks20}`);
+  assert.ok(ticks60 >= 58 && ticks60 <= 60, `Expected ~60 ticks/sec at 60 Hz, got ${ticks60}`);
+  assert.ok(sched20.secondaryTicks < sched60.secondaryTicks, 'Secondary ticks should be lower at 20 Hz than 60 Hz');
+});

@@ -148,6 +148,8 @@ let perfRenderOverlaysMs = 0;
 let perfVisibleChunks = 0;
 let perfDrawCalls = 0;
 let perfFramesCount = 0;
+let perfSimTicksCount = 0;
+let perfActualSimHz = 20;
 let perfLastFpsTime = performance.now();
 
 const HEAT_GLOW_RED = Array.from({ length: 16 }, (_, i) => `rgba(239, 68, 68, ${((i + 1) * 0.03).toFixed(2)})`);
@@ -156,6 +158,7 @@ const CRACK_STROKES = Array.from({ length: 10 }, (_, i) => `rgba(15, 23, 42, ${M
 
 const engine = new SandEngine();
 const state = new GameState();
+engine.scheduler.setTickRateHz(state.settings.simTickRateHz);
 const sfx = new SoundFX();
 const player = new Player();
 let cameraPeeking = false;
@@ -1299,6 +1302,8 @@ function renderScene(): void {
         renderTilesMs: perfRenderTilesMs,
         renderOverlaysMs: perfRenderOverlaysMs,
         activeCells: engine.lastActiveCells,
+        simTickRateHz: engine.scheduler.simHz,
+        actualSimHz: perfActualSimHz,
       }),
       22,
       vh - 88
@@ -1359,7 +1364,8 @@ function stepEnemiesAndDefenses(vx0: number, vy0: number, vwGrid: number, vhGrid
 
 function frame(now: number): void {
   const fStart = performance.now();
-  const delta = Math.min(100, now - lastTime);
+  const rawDelta = Math.max(0, now - lastTime);
+  const delta = Math.min(engine.scheduler.maxFrameDeltaMs, rawDelta);
   lastTime = now;
 
   const sStart = performance.now();
@@ -1379,11 +1385,11 @@ function frame(now: number): void {
       cameraPeeking = false;
     }
 
-    accumulator += delta * state.settings.simSpeed;
-    let substeps = 0;
-    const stepMs = engine.scheduler.getFixedStepMs();
+    const schedStep = engine.scheduler.computeAccumulatorSteps(accumulator, rawDelta, state.settings.simSpeed);
+    accumulator = schedStep.nextAccumulatorMs;
 
-    while (accumulator >= stepMs && substeps < 2) {
+    for (let substep = 0; substep < schedStep.steps; substep++) {
+      perfSimTicksCount++;
       state.climate.step();
       player.step(engine, input);
       if (leftDown && state.activeTool === 'FLAMETHROWER' && !hud.isModalOpen()) {
@@ -1453,10 +1459,7 @@ function frame(now: number): void {
       }
       stepEnemiesAndDefenses(0, 0, GRID_W, GRID_H);
       state.stepFloatingTexts();
-      accumulator -= stepMs;
-      substeps++;
     }
-    if (substeps >= 2) accumulator = 0;
 
     // Smooth camera follow on player
     if (!cameraPeeking) {
@@ -1493,8 +1496,11 @@ function frame(now: number): void {
   perfFrameMs = performance.now() - fStart;
   perfFramesCount++;
   if (now - perfLastFpsTime >= 500) {
-    perfFps = Math.round((perfFramesCount * 1000) / (now - perfLastFpsTime));
+    const elapsedMs = now - perfLastFpsTime;
+    perfFps = Math.round((perfFramesCount * 1000) / elapsedMs);
+    perfActualSimHz = Math.round((perfSimTicksCount * 1000) / elapsedMs);
     perfFramesCount = 0;
+    perfSimTicksCount = 0;
     perfLastFpsTime = now;
   }
   requestAnimationFrame(frame);
