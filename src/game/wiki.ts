@@ -2,6 +2,7 @@ import { ALL_REGISTERED_ITEMS, type InventoryItem } from './inventory.ts';
 import { FUEL_PROFILES } from './crafting.ts';
 import { computeBlockMaxHp } from '../simulation/blockHealth.ts';
 import { EXPLOSIVE_AREA_TIERS, EXPLOSIVE_DAMAGE_TIERS } from '../simulation/explosiveLauncher.ts';
+import { AIR_STEAM_THRESHOLD_TEMP_C, AIR_STEAM_THRESHOLD_TEMP_K } from '../simulation/gasPhysics.ts';
 import {
   STEAM_SPECIFIC_HEAT,
   WALL_MATERIALS,
@@ -535,6 +536,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     interactions: [
       'Rises buoyantly and carries thermal energy upward.',
       'Only condenses back to Water below 5 °C or upon reaching the top of the map.',
+      `Open air only converts to or sustains Steam at >= ${AIR_STEAM_THRESHOLD_TEMP_C} °C (${AIR_STEAM_THRESHOLD_TEMP_K} K), while liquid Water boils at >= 100 °C on hot solids.`,
     ],
     warnings: [
       'High-pressure Steam in sealed vessels can burst pipes if relief valves are blocked.',
@@ -544,6 +546,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     getLiveStats: () => [
       { label: 'Steam Specific Heat', value: `${STEAM_SPECIFIC_HEAT} J/(kg·K)` },
       { label: 'Latent Heat (Cond.)', value: `${(WATER_LATENT_HEAT_VAPORIZATION / 1000).toFixed(0)} kJ/kg` },
+      { label: 'Air-to-Steam Threshold', value: `>= ${AIR_STEAM_THRESHOLD_TEMP_C} °C (${AIR_STEAM_THRESHOLD_TEMP_K} K)` },
       { label: 'Condense Threshold', value: '< 5 °C or Sky Top' },
       { label: 'Drives', value: 'Steam Turbine' },
     ],

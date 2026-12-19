@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createGasSpace, kelvinToCelsius, stepChimneyPlume2D, stepFireInGasSpace, stepGasConnection } from './gasPhysics.ts';
+import fs from 'node:fs';
+import {
+  AIR_STEAM_THRESHOLD_TEMP_C,
+  AIR_STEAM_THRESHOLD_TEMP_K,
+  canAirConvertToSteam,
+  createGasSpace,
+  KELVIN_OFFSET,
+  kelvinToCelsius,
+  stepChimneyPlume2D,
+  stepFireInGasSpace,
+  stepGasConnection,
+} from './gasPhysics.ts';
 
 test('1. Two sealed spaces (100°C and 20°C, equal moles) yield deltaP ≈ 0.27 bar', () => {
   const hot = createGasSpace(10, 20, 1.0);
@@ -334,5 +345,27 @@ test('12. Chimney sink: exhaust rises in upward plume and cools while far-field 
   assert.ok(highPlume < nearExit, `Plume should cool along vertical column (${highPlume}°C < ${nearExit}°C)`);
   assert.ok(farLeft < ambient + 2, `Far-left outdoor air should stay near ambient (got ${farLeft}°C)`);
   assert.ok(farRight < ambient + 2, `Far-right outdoor air should stay near ambient (got ${farRight}°C)`);
+});
+
+test('10. Below 200 °C no air-steam: air at 100 °C - 199 °C does not convert into steam in open air', () => {
+  assert.equal(AIR_STEAM_THRESHOLD_TEMP_C, 200);
+  assert.equal(AIR_STEAM_THRESHOLD_TEMP_K, 473.15);
+
+  assert.equal(canAirConvertToSteam(100 + KELVIN_OFFSET), false);
+  assert.equal(canAirConvertToSteam(150 + KELVIN_OFFSET), false);
+  assert.equal(canAirConvertToSteam(199 + KELVIN_OFFSET), false);
+  assert.equal(canAirConvertToSteam(199.99 + KELVIN_OFFSET), false);
+  assert.equal(canAirConvertToSteam(Number.NaN), false);
+});
+
+test('11. At/above 200 °C allowed: air >= 200 °C (473.15 K) satisfies air-to-steam gate and Wiki exposes threshold', () => {
+  assert.equal(canAirConvertToSteam(200 + KELVIN_OFFSET), true);
+  assert.equal(canAirConvertToSteam(473.15), true);
+  assert.equal(canAirConvertToSteam(260 + KELVIN_OFFSET), true);
+
+  const fieldsSrc = fs.readFileSync(new URL('./fields.ts', import.meta.url), 'utf8');
+  const wikiSrc = fs.readFileSync(new URL('../game/wiki.ts', import.meta.url), 'utf8');
+  assert.ok(fieldsSrc.includes('canAirConvertToSteam('), 'fields.ts must gate open-air steam on canAirConvertToSteam');
+  assert.ok(wikiSrc.includes('Air-to-Steam Threshold'), 'wiki.ts STEAM entry must expose Air-to-Steam Threshold');
 });
 

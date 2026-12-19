@@ -13,6 +13,12 @@ export const DEFAULT_AIR_COOLING_DAMPING = 1.5;
 export const MAX_PRESSURE_BAR = 50.0;
 export const MAX_PRESSURE_KPA = 5000;
 export const MAX_PRESSURE_PA = 5_000_000;
+export const AIR_STEAM_THRESHOLD_TEMP_C = 200;
+export const AIR_STEAM_THRESHOLD_TEMP_K = AIR_STEAM_THRESHOLD_TEMP_C + KELVIN_OFFSET; // 473.15 K
+
+export function canAirConvertToSteam(airTemperatureK: number): boolean {
+  return Number.isFinite(airTemperatureK) && airTemperatureK >= AIR_STEAM_THRESHOLD_TEMP_K;
+}
 
 export function stepAirCooling(
   tempC: number,

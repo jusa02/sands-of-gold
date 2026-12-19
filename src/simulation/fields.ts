@@ -1,5 +1,7 @@
 import { ClimateSystem } from '../game/climate';
 import {
+  AIR_STEAM_THRESHOLD_TEMP_C,
+  canAirConvertToSteam,
   DEFAULT_AIR_COOLING_DAMPING,
   KELVIN_OFFSET,
   P_BASE_BAR,
@@ -43,11 +45,17 @@ export class AirFields {
   ambientSinkRate = 0.055;
   /** Upward buoyant plume velocity gain for hot air */
   plumeBuoyancyGain = 0.09;
+  /** Minimum open-air temperature (°C) required for air itself to convert/spawn steam (200 °C / 473.15 K) */
+  airSteamThresholdTempC = AIR_STEAM_THRESHOLD_TEMP_C;
   maxActivePressure = 0;
   leakDetected = false;
   gridSupplyW = 0;
   gridDemandW = 0;
   gridVoltageRatio = 1.0;
+
+  canAirFormSteam(tx: number, ty: number): boolean {
+    return canAirConvertToSteam(this.getAirTemp(tx, ty) + KELVIN_OFFSET);
+  }
 
   constructor() {
     const len = TILES_W * TILES_H;
@@ -711,6 +719,13 @@ export class AirFields {
           this.phaseChangePowerGrid[ti] = 0;
           if (centerMat === Material.EMPTY) {
             this.cellTempGrid[ti] = tC;
+            if (canAirConvertToSteam(tC + KELVIN_OFFSET)) {
+              const airExcessC = Math.min(20, (tC - this.airSteamThresholdTempC) * 0.15);
+              if (airExcessC > 0) {
+                this.pressureGrid[ti] = Math.min(5000, this.pressureGrid[ti] + 0.35);
+                this.phaseChangePowerGrid[ti] = airExcessC * 60;
+              }
+            }
           } else {
             const cp = Math.max(0.25, MATERIALS[centerMat].specificHeat);
             const cTemp = this.cellTempGrid[ti];
