@@ -27,6 +27,7 @@ import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
+import { canPlaceInventoryItemInWorld } from './game/dirtWoodRules';
 import { computeNextHotbarIndex, computeZoomedCamera, resolveWheelAction, shouldScrollHotbarForWheelTarget } from './ui/hotbarWheel';
 import { SimScheduler } from './simulation/scheduler';
 import { createCameraViewport, isPointInViewport, VisualAnimationManager } from './ui/visualCulling';
@@ -459,6 +460,40 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
+  if (state.activeTool === 'RAW_WOOD') {
+    const check = canPlaceInventoryItemInWorld('wood_log');
+    if (!check.allowed) {
+      state.addFloatingText(gx, gy - 6, check.reason ?? 'Craft into Wood Block first', '#fbbf24');
+      leftDown = false;
+    }
+    return;
+  }
+
+  if (state.activeTool === 'DIRT_BLOCK') {
+    if (engine.inBounds(gx, gy)) {
+      const dirtSlot = state.bag.slots.find((s) => s?.itemId === 'dirt' && s.stackCount > 0);
+      if (state.economy.godMode || dirtSlot) {
+        let placed = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const px = gx + dx;
+            const py = gy + dy;
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY) {
+              engine.setCell(px, py, Material.DIRT);
+              placed++;
+            }
+          }
+        }
+        if (placed > 0 && !state.economy.godMode && dirtSlot) {
+          state.bag.consumeItem('dirt', 1);
+          hud.renderHotbar();
+        }
+        if (placed > 0) sfx.playPlace(false);
+      }
+    }
+    return;
+  }
+
   if (state.activeTool === 'WOOD_BLOCK') {
     if (engine.inBounds(gx, gy)) {
       const woodSlot = state.bag.slots.find((s) => s?.itemId === 'wood_block' && s.stackCount > 0);
@@ -541,10 +576,11 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
             minedCounts.set(m, (minedCounts.get(m) ?? 0) + 1);
           }
           const lootMap: Array<[Material, string, string, string, string?]> = [
+            [Material.DIRT, 'dirt', 'Dirt', '🟫', 'DIRT_BLOCK'],
             [Material.COAL, 'COAL', 'Coal', '◆', 'COAL_BLOCK'],
             [Material.BURNING_COAL, 'COAL', 'Coal', '◆', 'COAL_BLOCK'],
-            [Material.WOOD_LOG, 'wood_log', 'Wood Log', '🪵'],
-            [Material.BURNING_WOOD, 'wood_log', 'Wood Log', '🪵'],
+            [Material.WOOD_LOG, 'wood_log', 'Wood Log', '🪵', 'RAW_WOOD'],
+            [Material.BURNING_WOOD, 'wood_log', 'Wood Log', '🪵', 'RAW_WOOD'],
             [Material.SAND_GRAVEL, 'sand_gravel', 'Sand/Gravel', '▒'],
             [Material.IRON_ORE, 'iron_ore', 'Iron Ore', '⛓'],
             [Material.COPPER_ORE, 'copper_ore', 'Copper Ore', '🟠'],
@@ -1463,7 +1499,9 @@ function frame(now: number): void {
             state.blockHealth.clearTile(tx, ty);
             engine.wakeChunkAtPixel(cx, cy);
             if (mat === Material.DIRT) {
-              state.bag.addItem({ itemId: 'dirt', name: 'Dirt', icon: '🟫', stackCount: 1, maxStack: 999, category: 'resource' });
+              state.bag.addItem({ itemId: 'dirt', name: 'Dirt', icon: '🟫', stackCount: 1, maxStack: 999, category: 'resource', toolId: 'DIRT_BLOCK' });
+            } else if (mat === Material.WOOD_LOG || mat === Material.BURNING_WOOD) {
+              state.bag.addItem({ itemId: 'wood_log', name: 'Wood Log', icon: '🪵', stackCount: 1, maxStack: 999, category: 'resource', toolId: 'RAW_WOOD' });
             } else if (mat === Material.STONE) {
               state.bag.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 1, maxStack: 999, category: 'resource' });
             }

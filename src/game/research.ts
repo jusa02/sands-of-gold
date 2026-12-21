@@ -177,6 +177,8 @@ export const TIER0_FREE_TOOLS = new Set<string>([
   'HAND',
   'WOODEN_PICKAXE',
   'WOOD_BLOCK',
+  'DIRT_BLOCK',
+  'RAW_WOOD',
   'SHOVEL',
   'DEMOLISH',
   'COAL_BLOCK',

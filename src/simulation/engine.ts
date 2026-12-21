@@ -623,6 +623,35 @@ export class SandEngine {
       }
     }
 
+    if (mat === Material.DIRT) {
+      let waterIdx = -1;
+      if (y > 0 && this.cells[(y - 1) * GRID_W + x] === Material.WATER) waterIdx = (y - 1) * GRID_W + x;
+      else if (y + 1 < GRID_H && this.cells[(y + 1) * GRID_W + x] === Material.WATER) waterIdx = (y + 1) * GRID_W + x;
+      else if (x > 0 && this.cells[y * GRID_W + (x - 1)] === Material.WATER) waterIdx = y * GRID_W + (x - 1);
+      else if (x + 1 < GRID_W && this.cells[y * GRID_W + (x + 1)] === Material.WATER) waterIdx = y * GRID_W + (x + 1);
+
+      if (waterIdx >= 0) {
+        if (this.life[i] < 12) {
+          this.life[i]++;
+          this.wakeChunkAtPixel(x, y);
+        } else {
+          this.cells[i] = Material.SAND;
+          this.life[i] = 0;
+          this.updated[i] = stamp;
+          if (((x * 7 + y * 13) & 3) === 0) {
+            this.cells[waterIdx] = Material.EMPTY;
+            this.life[waterIdx] = 0;
+            this.updated[waterIdx] = stamp;
+          }
+          this.wakeChunkAtPixel(x, y);
+          this.callbacks.onReaction?.('wet');
+          return;
+        }
+      } else if (this.life[i] > 0) {
+        this.life[i]--;
+      }
+    }
+
     const def = MATERIALS[mat];
     if (def.state === MaterialState.STATIC || def.state === MaterialState.GAS) return;
 

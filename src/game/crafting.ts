@@ -48,6 +48,30 @@ export interface CraftingRecipe {
 
 export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
+    id: 'wooden_pickaxe_craft',
+    name: 'Wooden Pickaxe',
+    outputItemId: 'wooden_pickaxe',
+    outputName: 'Wood Pick',
+    outputIcon: '⛏',
+    outputAmount: 1,
+    outputMaxStack: 1,
+    outputCategory: 'tool',
+    outputToolId: 'WOODEN_PICKAXE',
+    ingredients: [{ itemId: 'wood_log', amount: 3 }],
+  },
+  {
+    id: 'wood_block_craft',
+    name: 'Wood Block',
+    outputItemId: 'wood_block',
+    outputName: 'Wood Block',
+    outputIcon: '🪵',
+    outputAmount: 4,
+    outputMaxStack: 999,
+    outputCategory: 'block',
+    outputToolId: 'WOOD_BLOCK',
+    ingredients: [{ itemId: 'wood_log', amount: 1 }],
+  },
+  {
     id: 'concrete_batch',
     name: 'Concrete Batching',
     outputItemId: 'SEAL_WALL',

@@ -27,6 +27,8 @@ export type ToolId =
   | 'HAND'
   | 'WOODEN_PICKAXE'
   | 'WOOD_BLOCK'
+  | 'DIRT_BLOCK'
+  | 'RAW_WOOD'
   | 'SHOVEL'
   | 'CONVEYOR'
   | 'SHAKER'

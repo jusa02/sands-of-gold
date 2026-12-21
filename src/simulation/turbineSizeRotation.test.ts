@@ -20,8 +20,6 @@ test('1. Deleted items are removed from ALL_REGISTERED_ITEMS', () => {
     'limestone',
     'sulfur',
     'concrete',
-    'wooden_pickaxe',
-    'wood_block',
   ];
   const registered = new Set(ALL_REGISTERED_ITEMS.map((i) => i.itemId));
   for (const id of removedIds) {

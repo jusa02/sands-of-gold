@@ -296,6 +296,8 @@ export const HOTBAR_DEFAULT_ITEMS: InventoryItem[] = [
 
 export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'explosive_launcher', name: 'Blast Launcher', icon: '💥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'EXPLOSIVE_LAUNCHER' },
+  { itemId: 'wooden_pickaxe', name: 'Wood Pick', icon: '⛏', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'WOODEN_PICKAXE' },
+  { itemId: 'wood_block', name: 'Wood Block', icon: '🪵', stackCount: 16, maxStack: 999, category: 'block', toolId: 'WOOD_BLOCK' },
   { itemId: 'CONVEYOR', name: 'Conveyor', icon: '→', stackCount: 10, maxStack: 99, category: 'machine', toolId: 'CONVEYOR' },
   { itemId: 'PUMP', name: 'Pump', icon: '⏏', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'PUMP' },
   { itemId: 'PIPE', name: 'Pipe', icon: '║', stackCount: 25, maxStack: 999, category: 'pipe', toolId: 'PIPE' },
@@ -304,8 +306,8 @@ export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'ELECTRIC_HEATER', name: 'Heater', icon: '☀', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'ELECTRIC_HEATER' },
   { itemId: 'STEAM_TURBINE', name: 'Steam Turbine', icon: '✺', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'STEAM_TURBINE' },
   { itemId: 'DEMOLISH', name: 'Salvage', icon: '✕', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'DEMOLISH' },
-  { itemId: 'dirt', name: 'Dirt', icon: '🟫', stackCount: 24, maxStack: 999, category: 'resource' },
-  { itemId: 'wood_log', name: 'Wood Log', icon: '🪵', stackCount: 16, maxStack: 999, category: 'resource' },
+  { itemId: 'dirt', name: 'Dirt', icon: '🟫', stackCount: 24, maxStack: 999, category: 'resource', toolId: 'DIRT_BLOCK' },
+  { itemId: 'wood_log', name: 'Wood Log', icon: '🪵', stackCount: 16, maxStack: 999, category: 'resource', toolId: 'RAW_WOOD' },
   { itemId: 'COAL', name: 'Coal', icon: '◆', stackCount: 30, maxStack: 999, category: 'resource', toolId: 'COAL_BLOCK' },
   { itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 24, maxStack: 999, category: 'resource' },
   { itemId: 'iron_ore', name: 'Iron Ore', icon: '⛓', stackCount: 12, maxStack: 999, category: 'resource' },
