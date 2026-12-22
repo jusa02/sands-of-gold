@@ -35,6 +35,8 @@ export const enum MachineType {
   STEEL_BLOCK = 25,
   COPPER_BLOCK = 26,
   SUPER_INSULATION_BLOCK = 27,
+  HAND_CRANK = 28,
+  WATERWHEEL = 29,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -55,6 +57,10 @@ export interface MachineTile {
   airlockClosed: boolean;
   paidMaterials: CostMap;
   activeTick: number;
+  spinRate?: number;
+  outputW?: number;
+  waterFlux?: number;
+  crankedTick?: number;
 }
 
 export interface MachineDef {
@@ -360,6 +366,28 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     uValue: 0.05,
     color: '#0f766e',
     accent: '#5eead4',
+  },
+  [MachineType.HAND_CRANK]: {
+    type: MachineType.HAND_CRANK,
+    name: 'Hand-Crank Generator',
+    shortName: 'Crank',
+    description: 'Tier 0 manual generator. Hold Left-Click on it to crank out 450 W bursts for early Research Points.',
+    cost: { STONE: 2, DIRT: 2 },
+    solidToSand: false,
+    color: '#b45309',
+    accent: '#fbbf24',
+  },
+  [MachineType.WATERWHEEL]: {
+    type: MachineType.WATERWHEEL,
+    name: 'Waterwheel',
+    shortName: 'Wheel',
+    description: '2×2 hydro-mechanical wheel. Harvests falling water & condensed rain into continuous electricity (up to 2400 W).',
+    cost: { STONE: 4, DIRT: 4 },
+    solidToSand: false,
+    widthTiles: 2,
+    heightTiles: 2,
+    color: '#0e7490',
+    accent: '#38bdf8',
   },
 };
 

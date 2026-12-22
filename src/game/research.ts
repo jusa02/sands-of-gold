@@ -5,6 +5,7 @@ export const DEFAULT_BASE_ENERGY_COST_J = 10_000; // 10 kJ per initial point
 
 export type Tier1NodeId =
   | 'wood_combustion'
+  | 'waterwheel_power'
   | 'concrete_batching'
   | 'thermal_insulation'
   | 'housing_trade'
@@ -29,6 +30,15 @@ export const TIER1_RESEARCH_NODES: ResearchNodeDef[] = [
     pointCost: 1,
     prerequisites: [],
     unlocksLabel: 'Wood Fuel & Basic Boilers',
+  },
+  {
+    id: 'waterwheel_power',
+    tier: 1,
+    name: 'Hydro-Mechanical Waterwheel',
+    description: 'Unlocks Waterwheel to harvest falling water & condensed rain into electricity.',
+    pointCost: 2,
+    prerequisites: ['wood_combustion'],
+    unlocksLabel: 'Waterwheel (up to 2.4 kW)',
   },
   {
     id: 'concrete_batching',
@@ -198,6 +208,7 @@ export class ResearchSystem {
 
 export const TIER0_FREE_TOOLS = new Set<string>([
   'HAND',
+  'HAND_CRANK',
   'FIRE_STRIKER',
   'WOODEN_PICKAXE',
   'WOOD_BLOCK',
@@ -217,6 +228,7 @@ export const GOD_ONLY_TOOLS = new Set<string>([
 export const TOOL_RESEARCH_REQUIREMENTS: Record<string, Tier1NodeId> = {
   BURNER: 'wood_combustion',
   CONVEYOR: 'wood_combustion',
+  WATERWHEEL: 'waterwheel_power',
   SEAL_WALL: 'concrete_batching',
   INSULATION_BLOCK: 'thermal_insulation',
   SUPER_INSULATION_BLOCK: 'thermal_insulation',

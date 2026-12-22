@@ -12,6 +12,7 @@ import {
 } from '../simulation/insulation.ts';
 import { DEFAULT_AIR_COOLING_DAMPING, P_BASE_BAR, T_BASE_K } from '../simulation/gasPhysics.ts';
 import { CALCINATION_TEMP_C, LEAF_IGNITION_TEMP_C, WOOD_IGNITION_TEMP_C } from '../simulation/firstFireConcrete.ts';
+import { HAND_CRANK_DEFAULT_WATTS, WATERWHEEL_MAX_WATTS } from '../simulation/earlyGenerators.ts';
 
 export type WikiCategory =
   | 'Blocks & Insulation'
@@ -599,6 +600,53 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     getLiveStats: () => [
       { label: 'Cut-in / Rated', value: '3 m/s / 12 m/s' },
       { label: 'Grid Role', value: 'Supply (Producer)' },
+    ],
+  },
+
+  hand_crank: {
+    id: 'hand_crank',
+    name: 'Hand-Crank Generator',
+    icon: '🔧',
+    category: 'Power & Storage',
+    summary: 'Tier 0 zero-fuel manual generator. Hold Left-Click with empty hand to spin up short power bursts for early Research Points.',
+    howToUse: [
+      'Craft from 2 Wood Blocks + 2 Stone (no research required).',
+      'Place anywhere and hold Left-Click with your bare hand to generate power.',
+    ],
+    interactions: [
+      'Feeds PowerGrid directly so you can purchase your first Research Points without fuel.',
+      'Spins down quickly back to 0 W when released.',
+    ],
+    warnings: ['Too slow for sustaining high ^1.2-scaled research costs alone—upgrade to Waterwheels and Steam Turbines.'],
+    relatedIds: ['waterwheel', 'WIND_TURBINE', 'STEAM_TURBINE'],
+    keywords: ['hand', 'crank', 'generator', 'tier 0', 'manual', 'power'],
+    getLiveStats: () => [
+      { label: 'Peak Output', value: `${HAND_CRANK_DEFAULT_WATTS} W` },
+      { label: 'Grid Role', value: 'Supply (Manual)' },
+    ],
+  },
+
+  waterwheel: {
+    id: 'waterwheel',
+    name: 'Waterwheel',
+    icon: '☸',
+    category: 'Power & Storage',
+    summary: '2×2 hydro-mechanical wheel unlocked via Tier 1 Research. Converts falling water and condensed rain into continuous grid power.',
+    howToUse: [
+      'Unlock Hydro-Mechanical Waterwheel in the Tier 1 Research Tree.',
+      'Place beneath condensed rain clouds or falling water streams to spin its blades.',
+    ],
+    interactions: [
+      'Completes the closed-loop Fire -> Steam -> Rain -> Waterwheel power cycle.',
+      'Uses angular inertia to smooth out brief gaps in falling droplets.',
+    ],
+    warnings: ['Maximum electrical output is clamped safely to prevent flood power spikes.'],
+    relatedIds: ['hand_crank', 'STEAM_TURBINE', 'WATER_BRUSH'],
+    keywords: ['waterwheel', 'hydro', 'rain', 'water', 'power', 'generator'],
+    getLiveStats: () => [
+      { label: 'Max Output', value: `${WATERWHEEL_MAX_WATTS} W` },
+      { label: 'Footprint', value: '2×2 Tiles' },
+      { label: 'Grid Role', value: 'Supply (Hydro)' },
     ],
   },
 

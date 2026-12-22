@@ -714,6 +714,15 @@ export class GameHUD {
         status = `${machine.filterMode} ${MATERIALS[machine.filterMaterial].name}`;
       } else if (machine.type === MachineType.AIRLOCK) {
         status = `${machine.airlockClosed ? 'SEALED (Closed)' : 'OPEN'} — Click with Airlock tool (G) to toggle.`;
+      } else if (machine.type === MachineType.HAND_CRANK) {
+        const w = Math.round(machine.outputW ?? 0);
+        const pct = Math.round((machine.spinRate ?? 0) * 100);
+        status = `Output: ${w} W • Spin: ${pct}% — Hold Left-Click with Hand to crank.`;
+      } else if (machine.type === MachineType.WATERWHEEL) {
+        const w = Math.round(machine.outputW ?? 0);
+        const pct = Math.round((machine.spinRate ?? 0) * 100);
+        const flux = Math.round(machine.waterFlux ?? 0);
+        status = `Output: ${w} W • Spin: ${pct}% • Water Flux: ${flux} px`;
       }
       this.inspectorTitleEl.textContent = `${def.name} (${pKpa >= 0 ? '+' : ''}${pKpa} kPa)`;
       this.inspectorSubEl.textContent = `${thermoLine} — ${status}`;
@@ -801,6 +810,8 @@ export class GameHUD {
           [MachineType.PIPE]: 'PIPE',
           [MachineType.LIQUID_VENT]: 'LIQUID_VENT',
           [MachineType.BURNER]: 'BURNER',
+          [MachineType.HAND_CRANK]: 'hand_crank',
+          [MachineType.WATERWHEEL]: 'waterwheel',
           [MachineType.WIND_TURBINE]: 'WIND_TURBINE',
           [MachineType.ELECTRIC_HEATER]: 'ELECTRIC_HEATER',
           [MachineType.STEAM_TURBINE]: 'STEAM_TURBINE',
@@ -1073,11 +1084,12 @@ export class GameHUD {
             ${(() => {
               // Position nodes in a directed tree layout (col, row)
               const pos: Record<string, { x: number; y: number }> = {
-                wood_combustion: { x: 20, y: 78 },
-                concrete_batching: { x: 235, y: 20 },
-                housing_trade: { x: 235, y: 136 },
-                thermal_insulation: { x: 450, y: 20 },
-                pressurized_steam: { x: 665, y: 20 },
+                wood_combustion: { x: 20, y: 112 },
+                concrete_batching: { x: 235, y: 12 },
+                waterwheel_power: { x: 235, y: 112 },
+                housing_trade: { x: 235, y: 212 },
+                thermal_insulation: { x: 450, y: 12 },
+                pressurized_steam: { x: 665, y: 12 },
               };
               const nodeW = 185;
               const nodeH = 92;
@@ -1127,7 +1139,7 @@ export class GameHUD {
               }).join('');
               return `
                 <div class="research-tree-canvas">
-                  <svg class="research-tree-svg" viewBox="0 0 870 245" width="870" height="245">
+                  <svg class="research-tree-svg" viewBox="0 0 870 315" width="870" height="315">
                     <defs>
                       <marker id="rt-arrow-on" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
                         <path d="M0,0 L8,4 L0,8 Z" fill="#38bdf8" />

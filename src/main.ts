@@ -333,6 +333,10 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.NOZZLE;
     case 'WIND_TURBINE':
       return MachineType.WIND_TURBINE;
+    case 'HAND_CRANK':
+      return MachineType.HAND_CRANK;
+    case 'WATERWHEEL':
+      return MachineType.WATERWHEEL;
     case 'ELECTRIC_HEATER':
       return MachineType.ELECTRIC_HEATER;
     case 'STEAM_TURBINE':
@@ -598,6 +602,14 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
       }
     }
     return;
+  }
+
+  if (state.activeTool === 'HAND' && engine.inBounds(gx, gy)) {
+    const hoverTile = engine.getMachineAtPixel(gx, gy);
+    if (hoverTile && hoverTile.type === MachineType.HAND_CRANK) {
+      hoverTile.crankedTick = 4;
+      return;
+    }
   }
 
   if (state.activeTool === 'HAND' || state.activeTool === 'WOODEN_PICKAXE') {
@@ -1126,6 +1138,39 @@ function renderScene(): void {
             ctx.lineTo(cx + Math.cos(angle) * z * 1.3, cy + Math.sin(angle) * z * 1.3);
             ctx.stroke();
             drawCalls += 2;
+          }
+        } else if (m.type === MachineType.HAND_CRANK) {
+          const cx = sx + size / 2;
+          const cy = sy + size / 2;
+          const spin = m.spinRate ?? 0;
+          const angle = engine.tick * (0.04 + spin * 0.35);
+          ctx.strokeStyle = spin > 0.01 ? '#fbbf24' : '#d97706';
+          ctx.lineWidth = Math.max(1.5, z * 0.22);
+          ctx.beginPath();
+          ctx.arc(cx, cy, size * 0.35, 0, Math.PI * 2);
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(angle) * size * 0.42, cy + Math.sin(angle) * size * 0.42);
+          ctx.stroke();
+          drawCalls++;
+        } else if (m.type === MachineType.WATERWHEEL) {
+          if (m.anchorDx === 0 && m.anchorDy === 0) {
+            const mw = 2 * size;
+            const mh = 2 * size;
+            const cx = sx + mw / 2;
+            const cy = sy + mh / 2;
+            const spin = m.spinRate ?? 0;
+            const angle = engine.tick * (spin * 0.28);
+            ctx.strokeStyle = spin > 0.02 ? '#38bdf8' : '#0e7490';
+            ctx.lineWidth = Math.max(1.5, z * 0.22);
+            ctx.beginPath();
+            ctx.arc(cx, cy, mw * 0.44, 0, Math.PI * 2);
+            for (let k = 0; k < 4; k++) {
+              const a = angle + (k * Math.PI) / 4;
+              ctx.moveTo(cx - Math.cos(a) * mw * 0.42, cy - Math.sin(a) * mw * 0.42);
+              ctx.lineTo(cx + Math.cos(a) * mw * 0.42, cy + Math.sin(a) * mw * 0.42);
+            }
+            ctx.stroke();
+            drawCalls++;
           }
         }
 

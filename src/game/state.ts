@@ -50,6 +50,8 @@ export type ToolId =
   | 'AIRLOCK'
   | 'NOZZLE'
   | 'WIND_TURBINE'
+  | 'HAND_CRANK'
+  | 'WATERWHEEL'
   | 'ELECTRIC_HEATER'
   | 'STEAM_TURBINE'
   | 'PURIFICATION_PYLON'

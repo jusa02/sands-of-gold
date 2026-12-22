@@ -230,7 +230,9 @@ export class AirFields {
           m.type === MachineType.STEAM_TURBINE ||
           m.type === MachineType.PURIFICATION_PYLON ||
           m.type === MachineType.AIR_CANNON ||
-          m.type === MachineType.LASER_TURRET
+          m.type === MachineType.LASER_TURRET ||
+          m.type === MachineType.HAND_CRANK ||
+          m.type === MachineType.WATERWHEEL
         ) {
           blocked = false; // Hollow/flow-through air machines
         } else if (m.type !== MachineType.NONE && mDef.solidToSand) {
@@ -291,6 +293,48 @@ export class AirFields {
           if (flowBoost > 20) {
             stepSupplyW += Math.min(12000, flowBoost * 0.85);
             this.pressureGrid[ti] *= 0.9; // Extract work from pressure differential
+          }
+        } else if (m.type === MachineType.HAND_CRANK) {
+          const crankHold = Number.isFinite(m.crankedTick) ? Math.max(0, m.crankedTick!) : 0;
+          const activelyCranked = crankHold > 0;
+          m.crankedTick = Math.max(0, crankHold - 1);
+          let spin = Number.isFinite(m.spinRate) ? Math.max(0, m.spinRate!) : 0;
+          spin = activelyCranked ? Math.min(1, spin + 0.12) : Math.max(0, spin - 0.04);
+          if (spin < 1e-4) spin = 0;
+          const outW = 450 * spin;
+          m.spinRate = spin;
+          m.outputW = outW;
+          stepSupplyW += outW;
+        } else if (m.type === MachineType.WATERWHEEL) {
+          if (m.anchorDx === 0 && m.anchorDy === 0) {
+            let flux = 0;
+            // Sample 2x2 wheel footprint + 1 tile intake above for falling rain/water
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = 0; dx <= 1; dx++) {
+                const sx = tx + dx;
+                const sy = ty + dy;
+                if (sx < 0 || sx >= TILES_W || sy < 0 || sy >= TILES_H) continue;
+                const px0 = sx * TILE_SIZE;
+                const py0 = sy * TILE_SIZE;
+                for (let py = py0; py < py0 + TILE_SIZE; py++) {
+                  const rowOff = py * gridW;
+                  for (let px = px0; px < px0 + TILE_SIZE; px++) {
+                    if (cells[rowOff + px] === Material.WATER) flux++;
+                  }
+                }
+              }
+            }
+            const targetSpin = Math.min(1, flux / 12);
+            let spin = Number.isFinite(m.spinRate) ? Math.max(0, m.spinRate!) : 0;
+            const alpha = targetSpin > spin ? 0.14 : 0.05;
+            spin = spin + (targetSpin - spin) * alpha;
+            if (spin < 1e-4 && targetSpin === 0) spin = 0;
+            spin = Math.max(0, Math.min(1, spin));
+            const outW = Math.min(2400, 2400 * spin);
+            m.waterFlux = flux;
+            m.spinRate = spin;
+            m.outputW = outW;
+            stepSupplyW += outW;
           }
         } else if (m.type === MachineType.ELECTRIC_HEATER) {
           stepDemandW += 2000;

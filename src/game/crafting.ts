@@ -155,6 +155,35 @@ export interface CraftingRecipe {
 
 export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
+    id: 'hand_crank_craft',
+    name: 'Hand-Crank Generator',
+    outputItemId: 'hand_crank',
+    outputName: 'Hand Crank',
+    outputIcon: '🔧',
+    outputAmount: 1,
+    outputCategory: 'machine',
+    outputToolId: 'HAND_CRANK',
+    ingredients: [
+      { itemId: 'wood_block', amount: 2 },
+      { itemId: 'stone', amount: 2 },
+    ],
+  },
+  {
+    id: 'waterwheel_craft',
+    name: 'Waterwheel',
+    outputItemId: 'waterwheel',
+    outputName: 'Waterwheel',
+    outputIcon: '☸',
+    outputAmount: 1,
+    outputCategory: 'machine',
+    outputToolId: 'WATERWHEEL',
+    requiredResearchId: 'waterwheel_power',
+    ingredients: [
+      { itemId: 'wood_block', amount: 4 },
+      { itemId: 'iron_ore', amount: 2 },
+    ],
+  },
+  {
     id: 'fire_striker_craft',
     name: 'Fire Striker',
     outputItemId: 'fire_striker',
