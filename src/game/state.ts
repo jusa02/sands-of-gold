@@ -28,7 +28,6 @@ import { EnergyUpgradeSystem, EnergyUpgradesSaveState } from './energyUpgrades';
 export type ToolId =
   | 'HAND'
   | 'FIRE_STRIKER'
-  | 'WOODEN_PICKAXE'
   | 'WOOD_BLOCK'
   | 'STONE_BLOCK'
   | 'DIRT_BLOCK'

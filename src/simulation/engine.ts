@@ -1,5 +1,6 @@
 import { ClimateSystem } from '../game/climate';
 import { AirFields } from './fields';
+import { stepFireWaterExtinguish } from './fireExtinguish';
 import { SimScheduler } from './scheduler';
 import {
   CostMap,
@@ -62,6 +63,7 @@ export class SandEngine {
   cells: Uint8Array;
   temp: Int16Array;
   life: Uint8Array;
+  fireWaterExposure: Float32Array;
   noise: Uint8Array;
   updated: Uint8Array;
   machines: MachineTile[];
@@ -89,6 +91,7 @@ export class SandEngine {
     this.temp = new Int16Array(len);
     this.temp.fill(15);
     this.life = new Uint8Array(len);
+    this.fireWaterExposure = new Float32Array(len);
     this.noise = new Uint8Array(len);
     this.updated = new Uint8Array(len);
     this.air = new AirFields();
@@ -767,11 +770,10 @@ export class SandEngine {
       if (this.life[i] <= 1) {
         this.cells[i] = Material.EMPTY;
         this.life[i] = 0;
+        this.fireWaterExposure[i] = 0;
         this.wakeChunkAtPixel(x, y);
         return;
       }
-      this.life[i]--;
-      this.wakeChunkAtPixel(x, y);
 
       const dirs = [
         [0, -1],
@@ -779,17 +781,53 @@ export class SandEngine {
         [1, 0],
         [0, 1],
       ];
+      let waterIdx = -1;
       for (let d = 0; d < 4; d++) {
         const nx = x + dirs[d][0];
         const ny = y + dirs[d][1];
         if (!this.inBounds(nx, ny)) continue;
         const ni = ny * GRID_W + nx;
         const nMat = this.cells[ni] as Material;
-        if (nMat === Material.WATER || nMat === Material.ICE || nMat === Material.SNOW) {
+        if (nMat === Material.WATER) {
+          waterIdx = ni;
+          break;
+        }
+      }
+
+      const ext = stepFireWaterExtinguish(this.fireWaterExposure[i], waterIdx >= 0, 1 / 60, this.life[i]);
+      this.fireWaterExposure[i] = ext.exposureSec;
+      if (ext.extinguished) {
+        this.cells[i] = Material.EMPTY;
+        this.life[i] = 0;
+        this.fireWaterExposure[i] = 0;
+        this.wakeChunkAtPixel(x, y);
+        return;
+      }
+      if (waterIdx >= 0) {
+        this.life[i] = ext.nextLife;
+        this.temp[i] = Math.round(this.temp[i] + (20 - this.temp[i]) * 0.14);
+        if (this.temp[i] >= 100 && this.rand() < 0.08) {
+          this.cells[waterIdx] = Material.STEAM;
+          this.life[waterIdx] = 140;
+          this.wakeChunkAtPixel(x, y);
+        }
+      } else {
+        this.life[i]--;
+      }
+      this.wakeChunkAtPixel(x, y);
+
+      for (let d = 0; d < 4; d++) {
+        const nx = x + dirs[d][0];
+        const ny = y + dirs[d][1];
+        if (!this.inBounds(nx, ny)) continue;
+        const ni = ny * GRID_W + nx;
+        const nMat = this.cells[ni] as Material;
+        if (nMat === Material.ICE || nMat === Material.SNOW) {
           this.cells[ni] = Material.STEAM;
           this.life[ni] = 140;
           this.cells[i] = Material.EMPTY;
           this.life[i] = 0;
+          this.fireWaterExposure[i] = 0;
           this.wakeChunkAtPixel(nx, ny);
           return;
         }
@@ -837,7 +875,8 @@ export class SandEngine {
       }
     } else if (mat === Material.BURNING_COAL || mat === Material.BURNING_WOOD) {
       const isWood = mat === Material.BURNING_WOOD;
-      // Check water extinguishing or neighbor fuel ignition
+      let waterIdx = -1;
+      // Check water exposure or neighbor fuel ignition
       for (const [ox, oy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
         const nx = x + ox;
         const ny = y + oy;
@@ -845,12 +884,8 @@ export class SandEngine {
         const ni = ny * GRID_W + nx;
         const nMat = this.cells[ni] as Material;
         if (nMat === Material.WATER) {
-          this.cells[i] = isWood ? Material.WOOD_LOG : Material.COAL;
-          this.life[i] = 0;
-          this.cells[ni] = Material.STEAM;
-          this.life[ni] = 120;
-          this.wakeChunkAtPixel(x, y);
-          return;
+          if (waterIdx === -1) waterIdx = ni;
+          continue;
         }
         if (nMat === Material.COAL && this.rand() < 0.015) {
           this.cells[ni] = Material.BURNING_COAL;
@@ -865,6 +900,25 @@ export class SandEngine {
           this.life[ni] = 22;
           this.wakeChunkAtPixel(nx, ny);
         }
+      }
+      const ext = stepFireWaterExtinguish(this.fireWaterExposure[i], waterIdx >= 0, 1 / 60, this.life[i]);
+      this.fireWaterExposure[i] = ext.exposureSec;
+      if (ext.extinguished) {
+        this.cells[i] = isWood ? Material.WOOD_LOG : Material.COAL;
+        this.life[i] = 0;
+        this.fireWaterExposure[i] = 0;
+        this.wakeChunkAtPixel(x, y);
+        return;
+      }
+      if (waterIdx >= 0) {
+        this.life[i] = ext.nextLife;
+        this.temp[i] = Math.round(this.temp[i] + (20 - this.temp[i]) * 0.14);
+        if (this.temp[i] >= 100 && this.rand() < 0.08) {
+          this.cells[waterIdx] = Material.STEAM;
+          this.life[waterIdx] = 120;
+        }
+        this.wakeChunkAtPixel(x, y);
+        return;
       }
       // Wood burns faster (every 2nd tick) than slow-burning coal (every 8th tick)
       const mask = isWood ? 1 : 7;

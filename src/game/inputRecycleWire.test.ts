@@ -79,13 +79,14 @@ test('3. Recycle refund math: Math.floor(req * 0.5) per ingredient, 0 when req i
   assert.equal(inv.getCount('stone'), 0);
   assert.equal(inv.getCount('wood_log'), 0);
 
-  // wooden_pickaxe: 3 wood_log -> Math.floor(3 * 0.5) = 1 wood_log refund
-  const pickRes = recycleItemStack(
-    { itemId: 'wooden_pickaxe', name: 'Wood Pick', icon: '⛏', stackCount: 1, maxStack: 1, category: 'tool' },
+  // stone_block: 2 stone -> Math.floor(2 * 0.5) = 1 stone refund
+  const stoneRes = recycleItemStack(
+    { itemId: 'stone_block', name: 'Stone Block', icon: '🪨', stackCount: 1, maxStack: 999, category: 'block' },
     inv
   );
-  assert.equal(pickRes.recycled, true);
-  assert.equal(inv.getCount('wood_log'), 1);
+  assert.equal(stoneRes.recycled, true);
+  assert.equal(inv.getCount('stone'), 1);
+  inv.consumeItem('stone', 1);
 
   // hand_crank: 2 wood_block + 2 stone -> 1 wood_block + 1 stone refund
   const crankRes = recycleItemStack(

@@ -504,7 +504,12 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
               : lockedDigMaterial === Material.WOOD_LOG
                 ? 'WOOD_LOG'
                 : 'OTHER';
-        const profile = getGatherProfile('HAND', matKind);
+        const profile = getGatherProfile(
+          'HAND',
+          matKind,
+          state.researchSystem.isUnlocked('mining_efficiency'),
+          state.energyUpgrades.getGatherSpeedMultiplier()
+        );
         if (profile.cooldownTicks > 1 && engine.tick % profile.cooldownTicks !== 0) {
           return;
         }
@@ -735,9 +740,8 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     }
   }
 
-  if (state.activeTool === 'HAND' || state.activeTool === 'WOODEN_PICKAXE') {
+  if (state.activeTool === 'HAND') {
     if (engine.inBounds(gx, gy)) {
-      const isHand = state.activeTool === 'HAND';
       if (lockedDigMaterial === null) {
         const mat = engine.getCell(gx, gy);
         const handAllowed =
@@ -753,7 +757,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           mat === Material.WET_SEED ||
           mat === Material.RESIDUE ||
           mat === Material.BURNT_RESIDUE;
-        if (isDiggable(mat) && (!isHand || handAllowed)) {
+        if (isDiggable(mat) && handAllowed) {
           lockedDigMaterial = mat;
         }
       }
@@ -766,7 +770,12 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
               : lockedDigMaterial === Material.WOOD_LOG
                 ? 'WOOD_LOG'
                 : 'OTHER';
-        const profile = getGatherProfile(state.activeTool, matKind);
+        const profile = getGatherProfile(
+          'HAND',
+          matKind,
+          state.researchSystem.isUnlocked('mining_efficiency'),
+          state.energyUpgrades.getGatherSpeedMultiplier()
+        );
         if (profile.cooldownTicks > 1 && engine.tick % profile.cooldownTicks !== 0) {
           return;
         }

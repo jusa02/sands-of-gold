@@ -584,20 +584,21 @@ export class AirFields {
         let vx = (pL - pR) * 0.38;
         let vy = (pU - pD) * 0.38;
 
-        // Thermal buoyancy: hot air under cold air rises!
+        // Thermal buoyancy: hot air under cold air rises in a tight vertical plume!
         const tCur = this.airTempGrid[ti];
         const tAbove = !this.sealedMask[ti - TILES_W] ? this.airTempGrid[ti - TILES_W] : tCur;
         const tBelow = !this.sealedMask[ti + TILES_W] ? this.airTempGrid[ti + TILES_W] : tCur;
         if (tCur > tAbove + 0.5) {
-          vy -= Math.min(4.2, (tCur - tAbove) * this.plumeBuoyancyGain);
+          vy -= Math.min(4.8, (tCur - tAbove) * (this.plumeBuoyancyGain * 1.25));
+          vx *= 0.45;
         } else if (tBelow > tCur + 0.5) {
-          vy += Math.min(1.4, (tBelow - tCur) * 0.025);
+          vy += Math.min(0.6, (tBelow - tCur) * 0.012);
         }
 
         // Upward buoyant plume in open outdoor air: bias strongly upward, damp lateral spread
         if (this.outdoorMask[ti] && tCur > ambient + 4) {
-          vy -= Math.min(3.5, (tCur - ambient) * 0.05);
-          vx *= 0.45;
+          vy -= Math.min(4.2, (tCur - ambient) * 0.075);
+          vx *= 0.32;
         }
 
         const m = machines[ti];
@@ -685,23 +686,31 @@ export class AirFields {
           const tAbove = !this.sealedMask[ti - TILES_W] ? this.airTempGrid[ti - TILES_W] : tAdv;
           const tBelow = !this.sealedMask[ti + TILES_W] ? this.airTempGrid[ti + TILES_W] : tAdv;
           if (!this.sealedMask[ti + TILES_W] && tBelow > tAdv + 0.5) {
-            const riseFrac = Math.min(isOutdoor ? 0.62 : 0.45, (tBelow - tAdv) * (isOutdoor ? 0.024 : 0.015));
+            const riseFrac = Math.min(isOutdoor ? 0.72 : 0.58, (tBelow - tAdv) * (isOutdoor ? 0.032 : 0.022));
             tAdv += (tBelow - tAdv) * riseFrac;
           }
           if (!this.sealedMask[ti - TILES_W] && tAdv > tAbove + 0.5) {
-            const leaveFrac = Math.min(isOutdoor ? 0.62 : 0.45, (tAdv - tAbove) * (isOutdoor ? 0.024 : 0.015));
+            const leaveFrac = Math.min(isOutdoor ? 0.72 : 0.58, (tAdv - tAbove) * (isOutdoor ? 0.032 : 0.022));
             tAdv += (tAbove - tAdv) * leaveFrac;
           }
 
-          // Turbulent mixing with adjacent open air & U-value scaled wall conduction
+          // Steep radial falloff: directional upward plume with minimal lateral/downward bleed
           let tSum = 0;
           let tCount = 0;
           let wallHeat = 0;
           for (const ni of [ti - 1, ti + 1, ti - TILES_W, ti + TILES_W]) {
             if (!this.sealedMask[ni]) {
               const isHoriz = ni === ti - 1 || ni === ti + 1;
-              const w = isOutdoor && isHoriz ? 0.25 : 1.0;
-              tSum += this.airTempGrid[ni] * w;
+              const isDown = ni === ti + TILES_W;
+              const nT = this.airTempGrid[ni];
+              const w = isHoriz
+                ? isOutdoor
+                  ? 0.08
+                  : 0.14
+                : isDown && nT < tAdv
+                  ? 0.04
+                  : 1.0;
+              tSum += nT * w;
               tCount += w;
             } else if (sub === 0) {
               const nm = machines[ni];
@@ -721,7 +730,7 @@ export class AirFields {
             }
           }
           if (tCount > 0) {
-            tAdv += (tSum / tCount - tAdv) * (isOutdoor ? 0.045 : 0.08);
+            tAdv += (tSum / tCount - tAdv) * (isOutdoor ? 0.025 : 0.04);
           }
           tAdv += wallHeat;
 

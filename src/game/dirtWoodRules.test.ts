@@ -77,11 +77,6 @@ test('3. Placement gating: dirt & wood_block are placeable, while wood_log place
   assert.equal(blockRes.success, true);
   assert.equal(inv.getCount('wood_block'), 2);
   assert.equal(inv.getCount('wood_log'), 4);
-
-  const pickRes = craftRecipe('wooden_pickaxe_craft', inv, rs, 1, false);
-  assert.equal(pickRes.success, true);
-  assert.equal(inv.getCount('wooden_pickaxe'), 1);
-  assert.equal(inv.getCount('wood_log'), 1);
 });
 
 test('4. Empty start & unified gathering: 30 empty slots, HAND gathers dirt/wood/stone slowly', () => {
@@ -96,13 +91,13 @@ test('4. Empty start & unified gathering: 30 empty slots, HAND gathers dirt/wood
   assert.ok(handStone.cooldownTicks > 1);
 });
 
-test('5. Wooden pickaxe boost: wooden_pickaxe gathers stone significantly faster with bonus yield', () => {
-  const handStone = getGatherProfile('HAND', 'STONE');
-  const pickStone = getGatherProfile('WOODEN_PICKAXE', 'STONE');
+test('5. Research mining boost: mining_efficiency research gathers stone faster with bonus yield', () => {
+  const handStone = getGatherProfile('HAND', 'STONE', false, 1.0);
+  const resStone = getGatherProfile('HAND', 'STONE', true, 1.0);
 
-  assert.ok(pickStone.radius > handStone.radius);
-  assert.ok(pickStone.cooldownTicks < handStone.cooldownTicks);
-  assert.ok(pickStone.stoneYieldMultiplier > handStone.stoneYieldMultiplier);
+  assert.ok(resStone.radius > handStone.radius);
+  assert.ok(resStone.cooldownTicks < handStone.cooldownTicks);
+  assert.ok(resStone.stoneYieldMultiplier > handStone.stoneYieldMultiplier);
 });
 
 test('6. Equip & place with gravity: slot 0 dirt equips DIRT_BLOCK and dirt falls as POWDER', () => {

@@ -72,28 +72,25 @@ export interface GatherProfile {
 }
 
 export function getGatherProfile(
-  toolId: string,
-  matKind: 'STONE' | 'DIRT' | 'WOOD_LOG' | 'OTHER'
+  _toolId: string,
+  matKind: 'STONE' | 'DIRT' | 'WOOD_LOG' | 'OTHER',
+  miningResearchUnlocked = false,
+  gatherSpeedMult = 1.0
 ): GatherProfile {
-  if (toolId === 'WOODEN_PICKAXE') {
+  const safeMult = Number.isFinite(gatherSpeedMult) && gatherSpeedMult > 0 ? gatherSpeedMult : 1.0;
+  if (miningResearchUnlocked) {
+    const baseCooldown = matKind === 'STONE' ? 2 : 1;
     return {
-      radius: 4,
-      cooldownTicks: 1,
+      radius: matKind === 'STONE' ? 3 : 4,
+      cooldownTicks: Math.max(1, Math.round(baseCooldown / safeMult)),
       stoneYieldMultiplier: matKind === 'STONE' ? 3 : 1,
       canGatherStone: true,
     };
   }
-  if (toolId === 'HAND') {
-    return {
-      radius: matKind === 'STONE' ? 1 : 2,
-      cooldownTicks: matKind === 'STONE' ? 6 : 1,
-      stoneYieldMultiplier: 1,
-      canGatherStone: true,
-    };
-  }
+  const baseCooldown = matKind === 'STONE' ? 6 : 1;
   return {
-    radius: 4,
-    cooldownTicks: 1,
+    radius: matKind === 'STONE' ? 1 : 2,
+    cooldownTicks: Math.max(1, Math.round(baseCooldown / safeMult)),
     stoneYieldMultiplier: 1,
     canGatherStone: true,
   };

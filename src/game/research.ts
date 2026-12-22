@@ -7,6 +7,7 @@ export const DEFAULT_BASE_POWER_THRESHOLD_W = 250; // 250 W for first auto RP, s
 export type Tier1NodeId =
   | 'wood_combustion'
   | 'waterwheel_power'
+  | 'mining_efficiency'
   | 'concrete_batching'
   | 'thermal_insulation'
   | 'housing_trade'
@@ -40,6 +41,15 @@ export const TIER1_RESEARCH_NODES: ResearchNodeDef[] = [
     pointCost: 2,
     prerequisites: ['wood_combustion'],
     unlocksLabel: 'Waterwheel (up to 2.4 kW)',
+  },
+  {
+    id: 'mining_efficiency',
+    tier: 1,
+    name: 'Kinetic Mining & Yield',
+    description: 'Increases bare-handed gathering speed, radius, and stone/ore yield without needing a pickaxe.',
+    pointCost: 2,
+    prerequisites: ['wood_combustion'],
+    unlocksLabel: '+Mining Speed & 3× Stone Yield',
   },
   {
     id: 'concrete_batching',
@@ -243,7 +253,6 @@ export const TIER0_FREE_TOOLS = new Set<string>([
   'HAND_CRANK',
   'COPPER_WIRE',
   'FIRE_STRIKER',
-  'WOODEN_PICKAXE',
   'WOOD_BLOCK',
   'STONE_BLOCK',
   'DIRT_BLOCK',

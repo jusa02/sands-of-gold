@@ -71,7 +71,7 @@ test('3. Terraria-style contextual crafting: getCraftableRecipes filters by held
   // Empty inventory -> no craftable recipes
   assert.equal(getCraftableRecipes(inv, rs, false).length, 0);
 
-  // Add wood_log -> wooden_pickaxe & wood_block become craftable
+  // Add wood_log -> wood_block becomes craftable (wooden_pickaxe removed)
   inv.addItem({
     itemId: 'wood_log',
     name: 'Wood Log',
@@ -82,13 +82,13 @@ test('3. Terraria-style contextual crafting: getCraftableRecipes filters by held
   });
   const craftable = getCraftableRecipes(inv, rs, false);
   const ids = craftable.map((c) => c.recipe.id);
-  assert.ok(ids.includes('wooden_pickaxe_craft'));
+  assert.equal(ids.includes('wooden_pickaxe_craft'), false);
   assert.ok(ids.includes('wood_block_craft'));
 
-  const res = craftRecipe('wooden_pickaxe_craft', inv, rs, 1, false);
+  const res = craftRecipe('wood_block_craft', inv, rs, 1, false);
   assert.equal(res.success, true);
-  assert.equal(inv.getCount('wooden_pickaxe'), 1);
-  assert.equal(inv.getCount('wood_log'), 3);
+  assert.equal(inv.getCount('wood_block'), 2);
+  assert.equal(inv.getCount('wood_log'), 5);
 
   const hudSrc = fs.readFileSync(new URL('../ui/hud.ts', import.meta.url), 'utf8');
   assert.ok(hudSrc.includes('terraria-craft-panel') && hudSrc.includes('getCraftableRecipes'));

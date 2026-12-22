@@ -1117,7 +1117,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     category: 'Heat & Fuels',
     summary: 'Tier 0/1 choppable tree timber (1 kg/unit). Craft into 2 Wood Blocks or burn for fast heat.',
     howToUse: [
-      'Chop surface trees with your bare hands or Wooden Pickaxe to gather Wood Logs.',
+      'Chop surface trees with your bare hands (Mouse 1) to gather Wood Logs.',
       'Craft 1 Wood Log into 2 Wood Blocks, or ignite with Fire for heating.',
     ],
     interactions: [
@@ -1451,33 +1451,16 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     ],
   },
 
-  wooden_pickaxe: {
-    id: 'wooden_pickaxe',
-    name: 'Wooden Pickaxe',
-    icon: '⛏',
-    category: 'Tools',
-    summary: 'Early Tier 0 mining tool crafted from 3 Wood Logs; mines stone and ores faster than bare hands.',
-    howToUse: ['Craft from 3 Wood Logs, equip in your hotbar, and left-click/drag to mine stone, coal, and ores.'],
-    interactions: ['Unlocks faster mining before steel or explosive tools are researched.'],
-    warnings: [],
-    relatedIds: ['wood_log', 'wood_block', 'COAL'],
-    keywords: ['wooden', 'pickaxe', 'mine', 'tool', 'tier 0'],
-    getLiveStats: () => [
-      { label: 'Craft Cost', value: '3 Wood Log' },
-      { label: 'Mining Radius', value: '4 px' },
-    ],
-  },
-
   wood_block: {
     id: 'wood_block',
     name: 'Wood Block',
     icon: '🪵',
     category: 'Blocks & Insulation',
     summary: 'Basic Tier 0 solid building block crafted from 1 Wood Log.',
-    howToUse: ['Craft 4 Wood Blocks from 1 Wood Log and place from your hotbar to build early shelters.'],
+    howToUse: ['Craft 2 Wood Blocks from 1 Wood Log and place from your hotbar to build early shelters.'],
     interactions: ['Flammable; burns if exposed to open fire.'],
     warnings: ['Low fire resistance—upgrade to Concrete Batching for furnaces.'],
-    relatedIds: ['wood_log', 'wooden_pickaxe', 'concrete'],
+    relatedIds: ['wood_log', 'fire_striker', 'concrete'],
     keywords: ['wood', 'block', 'building', 'tier 0'],
     getLiveStats: () => [
       { label: 'Craft Recipe', value: '1 Wood Log -> 4 Wood Block' },
