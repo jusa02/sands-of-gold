@@ -801,7 +801,7 @@ export class SandEngine {
         }
         if (nMat === Material.WOOD_LOG || nMat === Material.LEAF) {
           this.cells[ni] = Material.BURNING_WOOD;
-          this.life[ni] = nMat === Material.LEAF ? 60 : 180;
+          this.life[ni] = nMat === Material.LEAF ? 16 : 180;
           this.updated[ni] = stamp;
           this.wakeChunkAtPixel(nx, ny);
           return;
@@ -837,7 +837,7 @@ export class SandEngine {
           this.wakeChunkAtPixel(nx, ny);
         } else if ((nMat === Material.WOOD_LOG || nMat === Material.LEAF) && this.rand() < 0.04) {
           this.cells[ni] = Material.BURNING_WOOD;
-          this.life[ni] = nMat === Material.LEAF ? 60 : 180;
+          this.life[ni] = nMat === Material.LEAF ? 16 : 180;
           this.wakeChunkAtPixel(nx, ny);
         } else if (isWood && nMat === Material.EMPTY && oy === -1 && this.rand() < 0.06) {
           this.cells[ni] = Material.FIRE;

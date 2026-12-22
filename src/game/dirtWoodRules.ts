@@ -1,3 +1,5 @@
+import { InventorySystem, UNLIMITED_MAX_STACK } from './inventory.ts';
+
 export const DIRT_WATER_SOAK_TICKS = 12;
 
 export function isRawWoodItem(itemId: string | null | undefined): boolean {
@@ -95,3 +97,69 @@ export function getGatherProfile(
     canGatherStone: true,
   };
 }
+
+export interface MaterialLootDef {
+  material: number;
+  itemId: string;
+  name: string;
+  icon: string;
+  toolId?: string;
+}
+
+export const MATERIAL_LOOT_MAP: MaterialLootDef[] = [
+  { material: 1, itemId: 'dirt', name: 'Dirt', icon: '🟫', toolId: 'DIRT_BLOCK' }, // DIRT
+  { material: 2, itemId: 'sand', name: 'Sand', icon: '🟨', toolId: 'SAND_BLOCK' }, // SAND
+  { material: 4, itemId: 'wet_sand', name: 'Wet Sand', icon: '🟧' }, // WET_SAND
+  { material: 17, itemId: 'COAL', name: 'Coal', icon: '◆', toolId: 'COAL_BLOCK' }, // COAL
+  { material: 18, itemId: 'COAL', name: 'Coal', icon: '◆', toolId: 'COAL_BLOCK' }, // BURNING_COAL
+  { material: 19, itemId: 'wood_log', name: 'Wood Log', icon: '🪵', toolId: 'RAW_WOOD' }, // WOOD_LOG
+  { material: 27, itemId: 'wood_log', name: 'Wood Log', icon: '🪵', toolId: 'RAW_WOOD' }, // BURNING_WOOD
+  { material: 28, itemId: 'leaves', name: 'Leaves', icon: '🍃', toolId: 'LEAVES_BLOCK' }, // LEAF
+  { material: 21, itemId: 'sand_gravel', name: 'Sand/Gravel', icon: '▒' }, // SAND_GRAVEL
+  { material: 20, itemId: 'limestone', name: 'Limestone', icon: '🪨' }, // LIMESTONE
+  { material: 22, itemId: 'iron_ore', name: 'Iron Ore', icon: '⛓' }, // IRON_ORE
+  { material: 23, itemId: 'copper_ore', name: 'Copper Ore', icon: '🟠' }, // COPPER_ORE
+  { material: 24, itemId: 'sulfur', name: 'Sulfur', icon: '🟡' }, // SULFUR
+  { material: 25, itemId: 'lead_ore', name: 'Lead Ore', icon: '⬛' }, // LEAD_ORE
+  { material: 26, itemId: 'quartz_silicon', name: 'Quartz/Silicon', icon: '💎' }, // QUARTZ_SILICON
+  { material: 8, itemId: 'stone', name: 'Stone', icon: '🪨' }, // STONE
+  { material: 7, itemId: 'gold_ore', name: 'Gold Dust', icon: '🪙' }, // GOLD
+  { material: 15, itemId: 'snow', name: 'Snow', icon: '❄' }, // SNOW
+  { material: 12, itemId: 'seed', name: 'Seed', icon: '🌱' }, // SEED
+  { material: 13, itemId: 'seed', name: 'Seed', icon: '🌱' }, // WET_SEED
+  { material: 5, itemId: 'residue', name: 'Residue', icon: '🟫' }, // RESIDUE
+  { material: 6, itemId: 'residue', name: 'Residue', icon: '🟫' }, // BURNT_RESIDUE
+];
+
+export function collectMinedMaterialsIntoBag(
+  scooped: number[],
+  bag: InventorySystem,
+  stoneYieldMultiplier = 1
+): number {
+  if (!scooped || scooped.length === 0) return 0;
+  const counts = new Map<number, number>();
+  for (const m of scooped) {
+    counts.set(m, (counts.get(m) ?? 0) + 1);
+  }
+  let totalAdded = 0;
+  const safeMult = Number.isFinite(stoneYieldMultiplier) ? Math.max(1, Math.floor(stoneYieldMultiplier)) : 1;
+  for (const def of MATERIAL_LOOT_MAP) {
+    const cnt = counts.get(def.material) ?? 0;
+    if (cnt <= 0) continue;
+    const mult = def.material === 8 ? safeMult : 1; // STONE = 8
+    const amount = Math.max(1, Math.ceil(cnt / 4)) * mult;
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    bag.addItem({
+      itemId: def.itemId,
+      name: def.name,
+      icon: def.icon,
+      stackCount: amount,
+      maxStack: UNLIMITED_MAX_STACK,
+      category: 'resource',
+      toolId: def.toolId,
+    });
+    totalAdded += amount;
+  }
+  return totalAdded;
+}
+

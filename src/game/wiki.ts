@@ -1025,24 +1025,65 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     name: 'Wood Log',
     icon: '🪵',
     category: 'Heat & Fuels',
-    summary: 'Tier 0/1 choppable tree timber. Burns quickly with high initial heat to boil water before coal scales up.',
+    summary: 'Tier 0/1 choppable tree timber (1 kg/unit). Craft into 2 Wood Blocks or burn for fast heat.',
     howToUse: [
-      'Chop surface trees with the Shovel tool to gather Wood Logs.',
-      'Ignite with Fire or feed into early boilers for fast initial heating.',
+      'Chop surface trees with your bare hands or Wooden Pickaxe to gather Wood Logs.',
+      'Craft 1 Wood Log into 2 Wood Blocks, or ignite with Fire for heating.',
     ],
     interactions: [
       'Heats water faster than Coal initially, but has lower energy density and shorter burn time.',
     ],
     warnings: [
-      'Depletes quickly compared to Coal; transition to Coal after unlocking Pressurized Steam.',
+      'Raw Wood Logs cannot be placed directly; craft into Wood Blocks first.',
     ],
-    relatedIds: ['COAL', 'BURNER', 'FIRE'],
+    relatedIds: ['leaves', 'COAL', 'BURNER', 'FIRE'],
     keywords: ['wood', 'tree', 'fuel', 'tier 0', 'boiler'],
     getLiveStats: () => [
+      { label: 'Unit Mass', value: `${FUEL_PROFILES.wood_log.massKg} kg` },
       { label: 'Burn Heat Rate', value: `${(FUEL_PROFILES.wood_log.burnHeatW / 1000).toFixed(1)} kW` },
       { label: 'Burn Duration', value: `${FUEL_PROFILES.wood_log.burnDurationS} s` },
       { label: 'Energy Density', value: `${(FUEL_PROFILES.wood_log.energyDensityJ / 1000).toFixed(0)} kJ` },
     ],
+  },
+
+  leaves: {
+    id: 'leaves',
+    name: 'Leaves',
+    icon: '🍃',
+    category: 'Heat & Fuels',
+    summary: 'Light, fast-burning tree foliage dropped when chopping canopies. Ignites rapidly for a quick burst of heat.',
+    howToUse: [
+      'Gather tree canopies with your bare hands or tools to collect Leaves.',
+      'Burn in fires or boilers for a quick, high-surface-area heat burst.',
+    ],
+    interactions: [
+      'Burns much faster than Wood Logs (~0.13x duration) with higher instantaneous heat output.',
+    ],
+    warnings: ['Depletes very quickly compared to Wood or Coal.'],
+    relatedIds: ['wood_log', 'COAL', 'FIRE'],
+    keywords: ['leaves', 'leaf', 'foliage', 'tree', 'fuel'],
+    getLiveStats: () => [
+      { label: 'Unit Mass', value: `${FUEL_PROFILES.leaves.massKg} kg` },
+      { label: 'Burn Heat Rate', value: `${(FUEL_PROFILES.leaves.burnHeatW / 1000).toFixed(1)} kW` },
+      { label: 'Burn Duration', value: `${FUEL_PROFILES.leaves.burnDurationS} s` },
+    ],
+  },
+
+  sand: {
+    id: 'sand',
+    name: 'Sand',
+    icon: '🟨',
+    category: 'Resources',
+    summary: 'Loose granular mineral sand. Obeys gravity when placed in mid-air and mixes with water into Wet Sand.',
+    howToUse: [
+      'Dig sand from the world with Left-Click.',
+      'Place back into the world as falling sand grains.',
+    ],
+    interactions: ['Dirt soaked in water converts into Sand.'],
+    warnings: [],
+    relatedIds: ['sand_gravel', 'SEAL_WALL'],
+    keywords: ['sand', 'dirt', 'falling', 'granular'],
+    getLiveStats: () => [{ label: 'State', value: 'Falling Powder' }],
   },
 
   stone: {

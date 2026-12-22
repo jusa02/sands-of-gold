@@ -75,7 +75,7 @@ test('3. Placement gating: dirt & wood_block are placeable, while wood_log place
 
   const blockRes = craftRecipe('wood_block_craft', inv, rs, 1, false);
   assert.equal(blockRes.success, true);
-  assert.equal(inv.getCount('wood_block'), 4);
+  assert.equal(inv.getCount('wood_block'), 2);
   assert.equal(inv.getCount('wood_log'), 4);
 
   const pickRes = craftRecipe('wooden_pickaxe_craft', inv, rs, 1, false);

@@ -27,7 +27,7 @@ import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
-import { canPlaceInventoryItemInWorld, getGatherProfile } from './game/dirtWoodRules';
+import { canPlaceInventoryItemInWorld, collectMinedMaterialsIntoBag, getGatherProfile } from './game/dirtWoodRules';
 import { computeNextHotbarIndex, computeZoomedCamera, resolveWheelAction, shouldScrollHotbarForWheelTarget } from './ui/hotbarWheel';
 import { SimScheduler } from './simulation/scheduler';
 import { createCameraViewport, isPointInViewport, VisualAnimationManager } from './ui/visualCulling';
@@ -488,6 +488,56 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
+  if (state.activeTool === 'SAND_BLOCK') {
+    if (engine.inBounds(gx, gy)) {
+      const sandSlot = state.bag.slots.find((s) => s?.itemId === 'sand' && s.stackCount > 0);
+      if (state.economy.godMode || sandSlot) {
+        let placed = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const px = gx + dx;
+            const py = gy + dy;
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY) {
+              engine.setCell(px, py, Material.SAND);
+              placed++;
+            }
+          }
+        }
+        if (placed > 0 && !state.economy.godMode && sandSlot) {
+          state.bag.consumeItem('sand', 1);
+          hud.renderHotbar();
+        }
+        if (placed > 0) sfx.playPlace(false);
+      }
+    }
+    return;
+  }
+
+  if (state.activeTool === 'LEAVES_BLOCK') {
+    if (engine.inBounds(gx, gy)) {
+      const leafSlot = state.bag.slots.find((s) => s?.itemId === 'leaves' && s.stackCount > 0);
+      if (state.economy.godMode || leafSlot) {
+        let placed = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const px = gx + dx;
+            const py = gy + dy;
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY) {
+              engine.setCell(px, py, Material.LEAF);
+              placed++;
+            }
+          }
+        }
+        if (placed > 0 && !state.economy.godMode && leafSlot) {
+          state.bag.consumeItem('leaves', 1);
+          hud.renderHotbar();
+        }
+        if (placed > 0) sfx.playPlace(false);
+      }
+    }
+    return;
+  }
+
   if (state.activeTool === 'WOOD_BLOCK') {
     if (engine.inBounds(gx, gy)) {
       const woodSlot = state.bag.slots.find((s) => s?.itemId === 'wood_block' && s.stackCount > 0);
@@ -548,8 +598,14 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           mat === Material.LEAF ||
           mat === Material.DIRT ||
           mat === Material.SAND ||
+          mat === Material.WET_SAND ||
           mat === Material.SAND_GRAVEL ||
-          mat === Material.STONE;
+          mat === Material.STONE ||
+          mat === Material.SNOW ||
+          mat === Material.SEED ||
+          mat === Material.WET_SEED ||
+          mat === Material.RESIDUE ||
+          mat === Material.BURNT_RESIDUE;
         if (isDiggable(mat) && (!isHand || handAllowed)) {
           lockedDigMaterial = mat;
         }
@@ -575,39 +631,10 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           lockedDigMaterial
         );
         if (scooped.length > 0) {
-          const minedCounts = new Map<Material, number>();
           for (const m of scooped) {
             state.economy.addScoopedMaterial(m);
-            minedCounts.set(m, (minedCounts.get(m) ?? 0) + 1);
           }
-          const lootMap: Array<[Material, string, string, string, string?]> = [
-            [Material.DIRT, 'dirt', 'Dirt', '🟫', 'DIRT_BLOCK'],
-            [Material.COAL, 'COAL', 'Coal', '◆', 'COAL_BLOCK'],
-            [Material.BURNING_COAL, 'COAL', 'Coal', '◆', 'COAL_BLOCK'],
-            [Material.WOOD_LOG, 'wood_log', 'Wood Log', '🪵', 'RAW_WOOD'],
-            [Material.BURNING_WOOD, 'wood_log', 'Wood Log', '🪵', 'RAW_WOOD'],
-            [Material.SAND_GRAVEL, 'sand_gravel', 'Sand/Gravel', '▒'],
-            [Material.IRON_ORE, 'iron_ore', 'Iron Ore', '⛓'],
-            [Material.COPPER_ORE, 'copper_ore', 'Copper Ore', '🟠'],
-            [Material.LEAD_ORE, 'lead_ore', 'Lead Ore', '⬛'],
-            [Material.QUARTZ_SILICON, 'quartz_silicon', 'Quartz/Silicon', '💎'],
-            [Material.STONE, 'stone', 'Stone', '🪨'],
-          ];
-          for (const [mat, itemId, name, icon, toolId] of lootMap) {
-            const cnt = minedCounts.get(mat) ?? 0;
-            if (cnt > 0) {
-              const mult = mat === Material.STONE ? profile.stoneYieldMultiplier : 1;
-              state.bag.addItem({
-                itemId,
-                name,
-                icon,
-                stackCount: Math.max(1, Math.ceil(cnt / 4)) * mult,
-                maxStack: Number.MAX_SAFE_INTEGER,
-                category: 'resource',
-                toolId,
-              });
-            }
-          }
+          collectMinedMaterialsIntoBag(scooped, state.bag, profile.stoneYieldMultiplier);
           sfx.playDig();
           hud.renderHotbar();
         }

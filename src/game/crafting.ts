@@ -1,30 +1,137 @@
 import { InventorySystem } from './inventory.ts';
 import { ResearchSystem } from './research.ts';
 
+export const WOOD_BURN_SECONDS_PER_KG = 45;
+
 export interface FuelProfile {
   itemId: string;
   name: string;
+  massKg: number;
+  burnSecondsPerKg: number;
   burnHeatW: number;
   burnDurationS: number;
+  burnRateKgPerS: number;
+  energyDensityJKg: number;
   energyDensityJ: number;
 }
 
-export const FUEL_PROFILES: Record<'wood_log' | 'COAL', FuelProfile> = {
+export type FuelItemId = 'wood_log' | 'wood_block' | 'leaves' | 'COAL';
+
+export const FUEL_PROFILES: Record<FuelItemId, FuelProfile> = {
   wood_log: {
     itemId: 'wood_log',
     name: 'Wood Log',
-    burnHeatW: 16_000, // Heats water/boilers faster initially
-    burnDurationS: 18, // Shorter burn time
-    energyDensityJ: 288_000,
+    massKg: 1.0,
+    burnSecondsPerKg: WOOD_BURN_SECONDS_PER_KG,
+    burnHeatW: 16_000,
+    burnDurationS: 1.0 * WOOD_BURN_SECONDS_PER_KG, // 45s per 1 kg dry wood
+    burnRateKgPerS: 1.0 / WOOD_BURN_SECONDS_PER_KG,
+    energyDensityJKg: 16_000_000,
+    energyDensityJ: 16_000_000,
+  },
+  wood_block: {
+    itemId: 'wood_block',
+    name: 'Wood Block',
+    massKg: 1.0,
+    burnSecondsPerKg: WOOD_BURN_SECONDS_PER_KG,
+    burnHeatW: 15_000,
+    burnDurationS: 1.0 * WOOD_BURN_SECONDS_PER_KG, // 45s per 1 kg wood block
+    burnRateKgPerS: 1.0 / WOOD_BURN_SECONDS_PER_KG,
+    energyDensityJKg: 16_000_000,
+    energyDensityJ: 16_000_000,
+  },
+  leaves: {
+    itemId: 'leaves',
+    name: 'Leaves',
+    massKg: 0.25,
+    burnSecondsPerKg: 24, // High surface area -> rapid consumption
+    burnHeatW: 22_000, // Quick burst of heat
+    burnDurationS: 0.25 * 24, // 6s (~0.133x of 1 kg wood)
+    burnRateKgPerS: 0.25 / 6,
+    energyDensityJKg: 12_000_000,
+    energyDensityJ: 3_000_000,
   },
   COAL: {
     itemId: 'COAL',
     name: 'Coal',
-    burnHeatW: 11_000, // Steady sustained heat
-    burnDurationS: 60, // Slower-burning, higher capacity
-    energyDensityJ: 660_000,
+    massKg: 1.5,
+    burnSecondsPerKg: 90,
+    burnHeatW: 12_000, // Steady sustained heat
+    burnDurationS: 1.5 * 90, // 135s per 1.5 kg coal
+    burnRateKgPerS: 1.5 / 135,
+    energyDensityJKg: 24_000_000,
+    energyDensityJ: 36_000_000,
   },
 };
+
+export interface FuelBurnInstance {
+  fuelId: FuelItemId;
+  massKg: number;
+  initialMassKg: number;
+  burnRateKgPerS: number;
+  burnHeatW: number;
+  elapsedS: number;
+  depleted: boolean;
+}
+
+export function createFuelBurnInstance(
+  fuelId: FuelItemId,
+  units = 1,
+  draftMultiplier = 1.0
+): FuelBurnInstance {
+  const profile = FUEL_PROFILES[fuelId];
+  const safeUnits = Number.isFinite(units) ? Math.max(0, units) : 0;
+  const safeDraft = Number.isFinite(draftMultiplier) ? Math.max(0.1, Math.min(4.0, draftMultiplier)) : 1.0;
+  const totalMass = safeUnits * profile.massKg;
+  return {
+    fuelId,
+    massKg: totalMass,
+    initialMassKg: totalMass,
+    burnRateKgPerS: profile.burnRateKgPerS * safeDraft,
+    burnHeatW: profile.burnHeatW * safeDraft,
+    elapsedS: 0,
+    depleted: totalMass <= 1e-9,
+  };
+}
+
+export function stepFuelBurnInstance(
+  state: FuelBurnInstance,
+  dt: number,
+  waterPresent = false
+): { burnedKg: number; heatW: number; remainingMassKg: number; remainingDurationS: number; depleted: boolean } {
+  const safeDt = Number.isFinite(dt) ? Math.max(0, Math.min(1.0, dt)) : 0;
+  if (waterPresent || state.depleted || state.massKg <= 1e-9 || safeDt <= 0) {
+    if (state.massKg <= 1e-9) {
+      state.massKg = 0;
+      state.depleted = true;
+    }
+    return {
+      burnedKg: 0,
+      heatW: 0,
+      remainingMassKg: state.massKg,
+      remainingDurationS: state.burnRateKgPerS > 0 ? state.massKg / state.burnRateKgPerS : 0,
+      depleted: state.depleted,
+    };
+  }
+
+  const maxBurn = state.burnRateKgPerS * safeDt;
+  const burnedKg = Math.min(state.massKg, maxBurn);
+  const actualFrac = maxBurn > 0 ? burnedKg / maxBurn : 0;
+  state.massKg = Math.max(0, state.massKg - burnedKg);
+  state.elapsedS += safeDt * actualFrac;
+  if (state.massKg <= 1e-9) {
+    state.massKg = 0;
+    state.depleted = true;
+  }
+
+  return {
+    burnedKg,
+    heatW: state.burnHeatW * actualFrac,
+    remainingMassKg: state.massKg,
+    remainingDurationS: state.burnRateKgPerS > 0 ? state.massKg / state.burnRateKgPerS : 0,
+    depleted: state.depleted,
+  };
+}
 
 export interface CraftingIngredient {
   itemId: string;
@@ -65,7 +172,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputItemId: 'wood_block',
     outputName: 'Wood Block',
     outputIcon: '🪵',
-    outputAmount: 4,
+    outputAmount: 2,
     outputMaxStack: 999,
     outputCategory: 'block',
     outputToolId: 'WOOD_BLOCK',

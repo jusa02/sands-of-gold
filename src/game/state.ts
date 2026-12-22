@@ -28,6 +28,8 @@ export type ToolId =
   | 'WOODEN_PICKAXE'
   | 'WOOD_BLOCK'
   | 'DIRT_BLOCK'
+  | 'SAND_BLOCK'
+  | 'LEAVES_BLOCK'
   | 'RAW_WOOD'
   | 'CONVEYOR'
   | 'SHAKER'
