@@ -1,4 +1,6 @@
 export const WATER_BOIL_BASE_TEMP_C = 100;
+export const ICE_MELT_TEMP_C = 0.1;
+export const ICE_MELT_TEMP_K = 273.25;
 
 /**
  * Returns pressure-adjusted boiling point of liquid water (°C),
@@ -25,4 +27,30 @@ export function canWaterBoilInContact(
   if (!Number.isFinite(waterTempC) || !Number.isFinite(contactMaterialTempC)) return false;
   const boilC = getPressureAdjustedBoilTempC(pressureKpa);
   return contactMaterialTempC >= boilC && waterTempC >= boilC - 5;
+}
+
+/**
+ * Resolves phase change for an ICE cell at `iceTempC`:
+ * - `<= 0.1 °C`: remains ICE
+ * - `> 0.1 °C`: melts into WATER, or immediately boils to STEAM if in contact with
+ *   a hot material at/above boiling point; otherwise clamps resulting WATER below boiling ceiling.
+ */
+export function resolveIcePhaseChange(
+  iceTempC: number,
+  hasHotMaterialContact = false,
+  contactMaterialTempC = iceTempC,
+  pressureKpa = 0
+): { nextState: 'ICE' | 'WATER' | 'STEAM'; nextTempC: number } {
+  const safeT = Number.isFinite(iceTempC) ? Math.max(-272.15, Math.min(600, iceTempC)) : 0;
+  if (safeT <= ICE_MELT_TEMP_C) {
+    return { nextState: 'ICE', nextTempC: safeT };
+  }
+  const boilC = getPressureAdjustedBoilTempC(pressureKpa);
+  if (canWaterBoilInContact(safeT, hasHotMaterialContact, Math.max(safeT, contactMaterialTempC), pressureKpa)) {
+    return { nextState: 'STEAM', nextTempC: Math.max(boilC + 5, Math.min(600, safeT)) };
+  }
+  return {
+    nextState: 'WATER',
+    nextTempC: Math.min(safeT, boilC - 1),
+  };
 }

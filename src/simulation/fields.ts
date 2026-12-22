@@ -11,6 +11,7 @@ import {
 } from './gasPhysics';
 import { MACHINE_DEFS, MachineTile, MachineType, TILE_SIZE, TILES_H, TILES_W } from './machines';
 import { Material, MaterialState, MATERIALS } from './materials';
+import { ICE_MELT_TEMP_C } from './waterBoiling';
 
 export { DEFAULT_AIR_COOLING_DAMPING };
 export const DEFAULT_BURN_HEAT_MULTIPLIER = 0.5;
@@ -188,7 +189,8 @@ export class AirFields {
     onLeak?: (tx: number, ty: number) => void,
     onRupture?: (tx: number, ty: number) => void,
     runSecondary = true,
-    dt = 1 / 20
+    dt = 1 / 20,
+    onWakeTile?: (tx: number, ty: number) => void
   ): void {
     const x0 = Math.max(1, txMin);
     const x1 = Math.min(TILES_W - 2, txMax);
@@ -582,6 +584,9 @@ export class AirFields {
           const maxDT = Math.max(-15, Math.min(15, (sumFlux * 0.12) / cp));
           cT = Math.max(-45, Math.min(600, cT + maxDT));
           this.airTempNext[ti] = cT;
+          if (cT > ICE_MELT_TEMP_C && cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] === Material.ICE) {
+            onWakeTile?.(tx, ty);
+          }
           continue;
         }
 
@@ -843,6 +848,9 @@ export class AirFields {
             const delta = (tC - cTemp) * Math.min(0.85, transferRate);
             this.cellTempGrid[ti] = Math.max(-45, Math.min(600, cTemp + delta));
             tC -= delta * cp * 0.04;
+            if (centerMat === Material.ICE && (this.cellTempGrid[ti] > ICE_MELT_TEMP_C || tC > ICE_MELT_TEMP_C)) {
+              onWakeTile?.(tx, ty);
+            }
 
             const pBar = Math.max(0.2, P_BASE_BAR + pC / 100);
             const boilC = 100 + Math.log(pBar) * 28.5;

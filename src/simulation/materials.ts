@@ -240,7 +240,7 @@ export const MATERIALS: Record<Material, MaterialDef> = {
   [Material.ICE]: {
     id: Material.ICE,
     name: 'Ice',
-    description: 'Frozen water (<0°C). Melts back into Water when warmed.',
+    description: 'Frozen water (<=0.1°C). Melts into Water above 0.1°C (273.25 K).',
     state: MaterialState.STATIC,
     density: 255,
     specificHeat: 2.1,

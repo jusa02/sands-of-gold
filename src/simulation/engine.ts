@@ -1,7 +1,7 @@
 import { ClimateSystem } from '../game/climate';
 import { AirFields } from './fields';
 import { stepFireWaterExtinguish } from './fireExtinguish';
-import { canWaterBoilInContact } from './waterBoiling';
+import { canWaterBoilInContact, ICE_MELT_TEMP_C, resolveIcePhaseChange } from './waterBoiling';
 import { canPassDiagonalCorner } from './cornerSeal';
 import { SimScheduler } from './scheduler';
 import {
@@ -528,7 +528,8 @@ export class SandEngine {
         () => this.callbacks.onPressureLeak?.(),
         undefined,
         true,
-        1 / Math.max(10, this.scheduler.simHz)
+        1 / Math.max(10, this.scheduler.simHz),
+        (wtx, wty) => this.wakeChunkAtPixel(wtx * TILE_SIZE, wty * TILE_SIZE)
       );
       this.refreshMinimapRows(4);
       this.lastSimSecondaryMs = performance.now() - tSec0;
@@ -661,13 +662,63 @@ export class SandEngine {
         }
       }
     }
-    if ((mat === Material.ICE || mat === Material.SNOW) && ambient > 1 && this.rand() < 0.03) {
+    if (mat === Material.SNOW && ambient > 1 && this.rand() < 0.03) {
       this.cells[i] = Material.WATER;
       this.updated[i] = stamp;
       this.wakeChunkAtPixel(x, y);
       return;
     }
     if (mat === Material.ICE) {
+      const tx = (x / TILE_SIZE) | 0;
+      const ty = (y / TILE_SIZE) | 0;
+      const effectiveIceTempC = Math.max(pTemp, tileTemp, this.air.getAirTemp(tx, ty));
+      if (effectiveIceTempC > ICE_MELT_TEMP_C) {
+        let hasHotContact = false;
+        let maxContactTempC = effectiveIceTempC;
+        for (const [ox, oy] of [
+          [0, 1],
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+        ]) {
+          const nx = x + ox;
+          const ny = y + oy;
+          if (!this.inBounds(nx, ny)) continue;
+          const ni = ny * GRID_W + nx;
+          const nMat = this.cells[ni] as Material;
+          const isThermalContact =
+            this.isSolidBlocked(nx, ny) ||
+            (nMat !== Material.EMPTY &&
+              nMat !== Material.WATER &&
+              nMat !== Material.STEAM &&
+              nMat !== Material.CLOUD &&
+              nMat !== Material.SNOW &&
+              nMat !== Material.ICE);
+          if (isThermalContact) {
+            hasHotContact = true;
+            const nTileTemp = this.air.getCellTemp((nx / TILE_SIZE) | 0, (ny / TILE_SIZE) | 0);
+            const cTemp = Math.max(this.temp[ni], nTileTemp);
+            if (cTemp > maxContactTempC) maxContactTempC = cTemp;
+          }
+        }
+        const phase = resolveIcePhaseChange(
+          effectiveIceTempC,
+          hasHotContact,
+          maxContactTempC,
+          this.air.getPressure(tx, ty)
+        );
+        if (phase.nextState === 'STEAM') {
+          this.cells[i] = Material.STEAM;
+          this.life[i] = 160;
+          this.temp[i] = Math.round(phase.nextTempC);
+        } else {
+          this.cells[i] = Material.WATER;
+          this.temp[i] = Math.round(phase.nextTempC);
+        }
+        this.updated[i] = stamp;
+        this.wakeChunkAtPixel(x, y);
+        return;
+      }
       if (y + 1 < GRID_H && !this.isSolidBlocked(x, y + 1)) {
         const belowMat = this.cells[(y + 1) * GRID_W + x] as Material;
         const belowState = MATERIALS[belowMat].state;
