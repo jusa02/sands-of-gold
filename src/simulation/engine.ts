@@ -619,6 +619,17 @@ export class SandEngine {
       this.wakeChunkAtPixel(x, y);
       return;
     }
+    if (mat === Material.ICE) {
+      if (y + 1 < GRID_H && !this.isSolidBlocked(x, y + 1)) {
+        const belowMat = this.cells[(y + 1) * GRID_W + x] as Material;
+        const belowState = MATERIALS[belowMat].state;
+        if (belowMat === Material.EMPTY || belowState === MaterialState.GAS) {
+          this.swapCells(x, y, x, y + 1, stamp);
+          return;
+        }
+      }
+      return;
+    }
     if ((mat === Material.SNOW || mat === Material.WATER) && y < 800 && climate && Math.abs(climate.wind) > 0.25) {
       if (this.rand() < Math.abs(climate.wind) * (mat === Material.SNOW ? 0.45 : 0.15)) {
         const wx = x + (climate.wind >= 0 ? 1 : -1);

@@ -397,7 +397,7 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     shortName: 'ResSink',
     description: 'Indestructible 6×6 starter power-sink station. Connect generators via Copper Wire to earn Research Points.',
     cost: { STONE: 4 },
-    solidToSand: false,
+    solidToSand: true,
     widthTiles: 6,
     heightTiles: 6,
     color: '#1e3a8a',

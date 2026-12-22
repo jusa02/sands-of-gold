@@ -13,6 +13,7 @@ import { MACHINE_DEFS, MachineTile, MachineType, TILE_SIZE, TILES_H, TILES_W } f
 import { Material, MaterialState, MATERIALS } from './materials';
 
 export { DEFAULT_AIR_COOLING_DAMPING };
+export const DEFAULT_BURN_HEAT_MULTIPLIER = 0.8;
 
 export class AirFields {
   /** Relative air pressure in kPa (-50 to +5000, 0 = 1.0 bar ambient) */
@@ -41,6 +42,8 @@ export class AirFields {
 
   physicsMode: PhysicsMode = 'arcade';
   airCoolingDamping = DEFAULT_AIR_COOLING_DAMPING;
+  /** Multiplier applied to fire/combustion heat and exhaust output (0.8 = 80%) */
+  burnHeatMultiplier = DEFAULT_BURN_HEAT_MULTIPLIER;
   /** Ambient heat-sink relaxation rate for sky-exposed outdoor air (distinct from indoor airCoolingDamping) */
   ambientSinkRate = 0.055;
   /** Upward buoyant plume velocity gain for hot air */
@@ -239,7 +242,7 @@ export class AirFields {
           blocked = false; // Hollow/flow-through air machines
         } else if (m.type !== MachineType.NONE && mDef.solidToSand) {
           blocked = true;
-        } else if (solidPixels >= 10 || waterPixels >= 12) {
+        } else if (solidPixels >= 8 || waterPixels >= 12) {
           blocked = true; // Dense walls or liquid plugs seal air
         }
 
@@ -250,12 +253,13 @@ export class AirFields {
           const prevT = this.airTempGrid[ti];
           const maxFireAirTemp = 260;
           const tempHeadroom = Math.max(0, (maxFireAirTemp - prevT) / maxFireAirTemp);
-          const dT = Math.min(8, firePixels * 1.4 * tempHeadroom);
+          const safeMult = Number.isFinite(this.burnHeatMultiplier) ? Math.max(0, this.burnHeatMultiplier) : DEFAULT_BURN_HEAT_MULTIPLIER;
+          const dT = Math.min(8, firePixels * 1.4 * tempHeadroom) * safeMult;
           const nextT = Math.min(maxFireAirTemp, prevT + dT);
           this.airTempGrid[ti] = nextT;
           this.cellTempGrid[ti] = Math.min(300, this.cellTempGrid[ti] + dT * 0.4);
           const expansionKPa = (100 * dT) / T_BASE_K;
-          const exhaustKPa = firePixels * 0.16;
+          const exhaustKPa = firePixels * 0.16 * safeMult;
           this.pressureGrid[ti] = Math.min(5000, this.pressureGrid[ti] + expansionKPa + exhaustKPa);
         }
 
@@ -348,11 +352,6 @@ export class AirFields {
           }
         }
 
-        // Sky / open outdoor boundary gently equalizes to 0 kPa & ambient temp
-        if (ty < 35 && !blocked && m.type === MachineType.NONE) {
-          this.pressureGrid[ti] *= 0.72;
-          this.airTempGrid[ti] += (ambient - this.airTempGrid[ti]) * Math.min(0.35, this.ambientSinkRate * 2.2);
-        }
       }
     }
 
@@ -361,11 +360,28 @@ export class AirFields {
       let exposed = true;
       for (let ty = 0; ty <= y1 + 1; ty++) {
         const ti = ty * TILES_W + tx;
-        if (this.sealedMask[ti]) {
+        let isSealed = this.sealedMask[ti] === 1;
+        if (!isSealed && ty < y0 - 1) {
+          const m = machines[ti];
+          if (m.type !== MachineType.NONE && MACHINE_DEFS[m.type].solidToSand) {
+            isSealed = true;
+          } else {
+            const cMat = cells[(ty * TILE_SIZE + 1) * gridW + (tx * TILE_SIZE + 1)] as Material;
+            const cSt = MATERIALS[cMat].state;
+            if (cSt === MaterialState.STATIC || cSt === MaterialState.POWDER) isSealed = true;
+          }
+          if (isSealed) this.sealedMask[ti] = 1;
+        }
+        if (isSealed) {
           exposed = false;
           this.outdoorMask[ti] = 0;
         } else {
           this.outdoorMask[ti] = exposed ? 1 : 0;
+          // Sky / open outdoor boundary gently equalizes to 0 kPa & ambient temp
+          if (ty < 35 && exposed && machines[ti].type === MachineType.NONE) {
+            this.pressureGrid[ti] *= 0.72;
+            this.airTempGrid[ti] += (ambient - this.airTempGrid[ti]) * Math.min(0.35, this.ambientSinkRate * 2.2);
+          }
         }
       }
     }

@@ -17,13 +17,15 @@ export interface FuelProfile {
 
 export type FuelItemId = 'wood_log' | 'wood_block' | 'leaves' | 'COAL';
 
+export const BURN_HEAT_MULTIPLIER = 0.8;
+
 export const FUEL_PROFILES: Record<FuelItemId, FuelProfile> = {
   wood_log: {
     itemId: 'wood_log',
     name: 'Wood Log',
     massKg: 1.0,
     burnSecondsPerKg: WOOD_BURN_SECONDS_PER_KG,
-    burnHeatW: 16_000,
+    burnHeatW: Math.round(16_000 * BURN_HEAT_MULTIPLIER),
     burnDurationS: 1.0 * WOOD_BURN_SECONDS_PER_KG, // 45s per 1 kg dry wood
     burnRateKgPerS: 1.0 / WOOD_BURN_SECONDS_PER_KG,
     energyDensityJKg: 16_000_000,
@@ -34,7 +36,7 @@ export const FUEL_PROFILES: Record<FuelItemId, FuelProfile> = {
     name: 'Wood Block',
     massKg: 1.0,
     burnSecondsPerKg: WOOD_BURN_SECONDS_PER_KG,
-    burnHeatW: 15_000,
+    burnHeatW: Math.round(15_000 * BURN_HEAT_MULTIPLIER),
     burnDurationS: 1.0 * WOOD_BURN_SECONDS_PER_KG, // 45s per 1 kg wood block
     burnRateKgPerS: 1.0 / WOOD_BURN_SECONDS_PER_KG,
     energyDensityJKg: 16_000_000,
@@ -45,7 +47,7 @@ export const FUEL_PROFILES: Record<FuelItemId, FuelProfile> = {
     name: 'Leaves',
     massKg: 0.25,
     burnSecondsPerKg: 24, // High surface area -> rapid consumption
-    burnHeatW: 22_000, // Quick burst of heat
+    burnHeatW: Math.round(22_000 * BURN_HEAT_MULTIPLIER), // Quick burst of heat
     burnDurationS: 0.25 * 24, // 6s (~0.133x of 1 kg wood)
     burnRateKgPerS: 0.25 / 6,
     energyDensityJKg: 12_000_000,
@@ -56,7 +58,7 @@ export const FUEL_PROFILES: Record<FuelItemId, FuelProfile> = {
     name: 'Coal',
     massKg: 1.5,
     burnSecondsPerKg: 90,
-    burnHeatW: 12_000, // Steady sustained heat
+    burnHeatW: Math.round(12_000 * BURN_HEAT_MULTIPLIER), // Steady sustained heat
     burnDurationS: 1.5 * 90, // 135s per 1.5 kg coal
     burnRateKgPerS: 1.5 / 135,
     energyDensityJKg: 24_000_000,
