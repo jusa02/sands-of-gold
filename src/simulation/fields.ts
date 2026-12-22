@@ -232,7 +232,9 @@ export class AirFields {
           m.type === MachineType.AIR_CANNON ||
           m.type === MachineType.LASER_TURRET ||
           m.type === MachineType.HAND_CRANK ||
-          m.type === MachineType.WATERWHEEL
+          m.type === MachineType.WATERWHEEL ||
+          m.type === MachineType.RESEARCH_SINK ||
+          m.type === MachineType.COPPER_WIRE
         ) {
           blocked = false; // Hollow/flow-through air machines
         } else if (m.type !== MachineType.NONE && mDef.solidToSand) {

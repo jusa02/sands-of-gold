@@ -1,4 +1,4 @@
-import { InventorySystem } from './inventory.ts';
+import { ALL_REGISTERED_ITEMS, type InventoryItem, InventorySystem, UNLIMITED_MAX_STACK } from './inventory.ts';
 import { ResearchSystem } from './research.ts';
 
 export const WOOD_BURN_SECONDS_PER_KG = 45;
@@ -182,6 +182,17 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
       { itemId: 'wood_block', amount: 4 },
       { itemId: 'iron_ore', amount: 2 },
     ],
+  },
+  {
+    id: 'copper_wire_craft',
+    name: 'Copper Wire',
+    outputItemId: 'copper_wire',
+    outputName: 'Copper Wire',
+    outputIcon: '〰',
+    outputAmount: 4,
+    outputCategory: 'pipe',
+    outputToolId: 'COPPER_WIRE',
+    ingredients: [{ itemId: 'copper_ore', amount: 1 }],
   },
   {
     id: 'fire_striker_craft',
@@ -375,3 +386,44 @@ export function getCraftableRecipes(
   }
   return out;
 }
+
+/**
+ * Recycles/trashes an item stack, refunding Math.floor(req * 0.5) of its raw crafting
+ * ingredients (so an ingredient requirement of 1 refunds 0). Raw/uncrafted items
+ * are discarded cleanly for 0 refund.
+ */
+export function recycleItemStack(
+  item: InventoryItem | null | undefined,
+  bag: InventorySystem
+): { recycled: boolean; refunded: Array<{ itemId: string; amount: number }> } {
+  if (!item || !Number.isFinite(item.stackCount) || item.stackCount <= 0) {
+    return { recycled: false, refunded: [] };
+  }
+  const recipe = CRAFTING_RECIPES.find((r) => r.outputItemId === item.itemId);
+  if (!recipe || recipe.outputAmount <= 0) {
+    return { recycled: true, refunded: [] };
+  }
+
+  const batches = item.stackCount / recipe.outputAmount;
+  const refunded: Array<{ itemId: string; amount: number }> = [];
+  for (const ing of recipe.ingredients) {
+    if (!Number.isFinite(ing.amount) || ing.amount <= 0) continue;
+    const refundAmount = Math.floor(ing.amount * batches * 0.5);
+    if (refundAmount > 0) {
+      const meta = ALL_REGISTERED_ITEMS.find((x) => x.itemId === ing.itemId);
+      bag.addItem({
+        itemId: ing.itemId,
+        name: meta?.name ?? ing.itemId,
+        icon: meta?.icon ?? '▪',
+        stackCount: refundAmount,
+        maxStack: UNLIMITED_MAX_STACK,
+        category: meta?.category ?? 'resource',
+        toolId: meta?.toolId,
+        uValue: meta?.uValue,
+      });
+      refunded.push({ itemId: ing.itemId, amount: refundAmount });
+    }
+  }
+  return { recycled: true, refunded };
+}
+

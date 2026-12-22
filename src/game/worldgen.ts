@@ -75,14 +75,12 @@ export function generateWorld(engine: SandEngine, seed: number): void {
     const h2 = noiseB(x * 0.028) * 22;
     let sy = Math.round(SKY_Y + 155 + h1 + h2);
 
-    if (x >= 1090 && x <= 1175) {
-      const dist = Math.abs(x - 1135) / 45;
-      const blend = Math.max(0, 1 - dist * dist);
-      sy = Math.round(sy * (1 - blend) + (SKY_Y + 185) * blend);
+    if (x >= 1070 && x <= 1180) {
+      sy = SKY_Y + 185;
     }
 
-    if (x >= 970 && x <= 1090) {
-      const dist = Math.abs(x - 1030) / 60;
+    if (x >= 970 && x <= 1069) {
+      const dist = Math.abs(x - 1020) / 50;
       const hill = Math.max(0, 1 - dist * dist) * 38;
       sy = Math.round(sy - hill);
     }
@@ -248,6 +246,11 @@ export function generateWorld(engine: SandEngine, seed: number): void {
       engine.setCellQuiet(x, y, Material.BEDROCK);
     }
   }
+
+  // Starter Research Energy Sink placed on the flat starting clearing
+  const sinkTx = Math.floor(1148 / TILE_SIZE);
+  const sinkTy = Math.floor((SKY_Y + 185) / TILE_SIZE) - 2;
+  engine.placeMachine(sinkTx, sinkTy, 30 /* MachineType.RESEARCH_SINK */, 1, {}, 0);
 
   // Unified single-biome atmosphere (15°C ambient baseline, 1.0 bar)
   engine.air.reset(15);

@@ -342,6 +342,8 @@ export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'BURNER', name: 'Burner', icon: '♨', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'BURNER' },
   { itemId: 'hand_crank', name: 'Hand Crank', icon: '🔧', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'HAND_CRANK' },
   { itemId: 'waterwheel', name: 'Waterwheel', icon: '☸', stackCount: 2, maxStack: 99, category: 'machine', toolId: 'WATERWHEEL' },
+  { itemId: 'copper_wire', name: 'Copper Wire', icon: '〰', stackCount: 16, maxStack: 999, category: 'pipe', toolId: 'COPPER_WIRE' },
+  { itemId: 'research_sink', name: 'Research Sink', icon: '🔬', stackCount: 1, maxStack: 99, category: 'machine', toolId: 'RESEARCH_SINK' },
   { itemId: 'WIND_TURBINE', name: 'Wind Turbine', icon: '❋', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'WIND_TURBINE' },
   { itemId: 'ELECTRIC_HEATER', name: 'Heater', icon: '☀', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'ELECTRIC_HEATER' },
   { itemId: 'STEAM_TURBINE', name: 'Steam Turbine', icon: '✺', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'STEAM_TURBINE' },

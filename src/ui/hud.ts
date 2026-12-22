@@ -13,7 +13,7 @@ import {
   searchWikiEntries,
 } from '../game/wiki';
 import { TIER1_RESEARCH_NODES } from '../game/research';
-import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe, getCraftableRecipes } from '../game/crafting';
+import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe, getCraftableRecipes, recycleItemStack } from '../game/crafting';
 import { BAG_COLS, BAG_ROWS, formatStackCount } from '../game/inventory';
 import { KEYBIND_ACTIONS, KeybindAction, isModifierOnlyKey } from '../game/keybinds';
 import { SIM_TICK_RATE_PRESETS } from '../simulation/scheduler';
@@ -464,11 +464,40 @@ export class GameHUD {
     }
 
     const header = document.createElement('div');
-    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#94a3b8;width:100%;padding-top:2px;';
+    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#94a3b8;width:100%;padding-top:4px;gap:8px;';
     const heldText = this.state.bag.heldItem
       ? `Holding: ${this.state.bag.heldItem.icon} ${this.state.bag.heldItem.name} (x${formatStackCount(this.state.bag.heldItem.stackCount)})`
       : 'L-Click: Pick/Swap • R-Click: Split • Shift-Click: Quick-Move';
-    header.innerHTML = `<span style="font-weight:700;color:#38bdf8;">Inventory (10×3)</span><span>${heldText}</span>`;
+    header.innerHTML = `<span style="font-weight:700;color:#38bdf8;">Inventory (10×3)</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${heldText}</span>`;
+
+    const trashBtn = document.createElement('button');
+    trashBtn.id = 'btn-inv-trash-recycle';
+    trashBtn.className = 'btn';
+    trashBtn.style.cssText = 'padding:3px 8px;font-size:10px;border-color:rgba(248,113,113,0.45);color:#fca5a5;flex-shrink:0;';
+    trashBtn.textContent = '🗑 Recycle (50%)';
+    trashBtn.title = 'Click with held item or drop a slot here to recycle (~50% material refund; cost 1 -> 0)';
+    trashBtn.onclick = () => {
+      if (!this.state.bag.heldItem) return;
+      recycleItemStack(this.state.bag.heldItem, this.state.bag);
+      this.state.bag.heldItem = null;
+      this.sfx.playDig();
+      this.renderHotbar();
+    };
+    trashBtn.ondragover = (e) => e.preventDefault();
+    trashBtn.ondrop = (e) => {
+      e.preventDefault();
+      const raw = e.dataTransfer?.getData('text/plain');
+      const fromIdx = raw !== undefined ? Number(raw) : NaN;
+      if (Number.isInteger(fromIdx) && fromIdx >= 0 && fromIdx < this.state.bag.slots.length) {
+        const src = this.state.bag.slots[fromIdx];
+        if (!src) return;
+        this.state.bag.slots[fromIdx] = null;
+        recycleItemStack(src, this.state.bag);
+        this.sfx.playDig();
+        this.renderHotbar();
+      }
+    };
+    header.appendChild(trashBtn);
     this.inventoryBarEl.appendChild(header);
 
     this.renderCraftingPanel();
@@ -812,6 +841,8 @@ export class GameHUD {
           [MachineType.BURNER]: 'BURNER',
           [MachineType.HAND_CRANK]: 'hand_crank',
           [MachineType.WATERWHEEL]: 'waterwheel',
+          [MachineType.COPPER_WIRE]: 'copper_wire',
+          [MachineType.RESEARCH_SINK]: 'research_sink',
           [MachineType.WIND_TURBINE]: 'WIND_TURBINE',
           [MachineType.ELECTRIC_HEATER]: 'ELECTRIC_HEATER',
           [MachineType.STEAM_TURBINE]: 'STEAM_TURBINE',
@@ -1062,6 +1093,8 @@ export class GameHUD {
       const availKJ = (this.state.powerGrid.getAvailableEnergyJ() / 1000).toFixed(1);
       const nextCostJ = rs.costForPoint();
       const nextCostKJ = (nextCostJ / 1000).toFixed(1);
+      const curWatts = Math.round(this.engine.air.gridSupplyW);
+      const nextThresholdW = rs.powerThresholdForPoint();
       const canBuyRP = this.state.powerGrid.getAvailableEnergyJ() >= nextCostJ;
       const god = this.state.economy.godMode;
 
@@ -1075,7 +1108,7 @@ export class GameHUD {
           <div style="background:rgba(15,23,42,0.7);border:1px solid #334155;border-radius:8px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
             <div>
               <div style="font-weight:700;color:#38bdf8;">Tier 1 Energy Research (${rs.researchPoints} RP)</div>
-              <div style="font-size:12px;color:#94a3b8;">Grid Energy: <b>${availKJ} kJ</b> &bull; Next RP Cost: <b>${nextCostKJ} kJ</b> (scale ^${rs.researchCostExponent})</div>
+              <div style="font-size:12px;color:#94a3b8;">Auto RP Power: <b>${curWatts} W</b> / <b>${nextThresholdW} W</b> (scale ^${rs.researchCostExponent}) &bull; Grid Energy: <b>${availKJ} kJ</b> (Next: ${nextCostKJ} kJ)</div>
             </div>
             <button class="btn ${canBuyRP ? 'btn-primary' : ''}" id="btn-buy-rp" ${canBuyRP ? '' : 'disabled'}>Convert Energy &rarr; +1 RP</button>
           </div>

@@ -2,6 +2,7 @@ import { PowerGrid } from '../simulation/powerSystem.ts';
 
 export const DEFAULT_RESEARCH_COST_EXPONENT = 1.2;
 export const DEFAULT_BASE_ENERGY_COST_J = 10_000; // 10 kJ per initial point
+export const DEFAULT_BASE_POWER_THRESHOLD_W = 250; // 250 W for first auto RP, scaled ^1.2
 
 export type Tier1NodeId =
   | 'wood_combustion'
@@ -89,13 +90,19 @@ export class ResearchSystem {
   totalPointsPurchased = 0;
   readonly unlockedNodeIds = new Set<string>();
   baseEnergyCostJ: number;
+  basePowerThresholdW: number;
   researchCostExponent: number;
 
   constructor(
     baseEnergyCostJ = DEFAULT_BASE_ENERGY_COST_J,
-    researchCostExponent = DEFAULT_RESEARCH_COST_EXPONENT
+    researchCostExponent = DEFAULT_RESEARCH_COST_EXPONENT,
+    basePowerThresholdW = DEFAULT_BASE_POWER_THRESHOLD_W
   ) {
     this.baseEnergyCostJ = Math.max(100, Number.isFinite(baseEnergyCostJ) ? baseEnergyCostJ : DEFAULT_BASE_ENERGY_COST_J);
+    this.basePowerThresholdW = Math.max(
+      10,
+      Number.isFinite(basePowerThresholdW) ? basePowerThresholdW : DEFAULT_BASE_POWER_THRESHOLD_W
+    );
     this.researchCostExponent = Math.max(
       1.0,
       Number.isFinite(researchCostExponent) ? researchCostExponent : DEFAULT_RESEARCH_COST_EXPONENT
@@ -110,6 +117,31 @@ export class ResearchSystem {
     const idx = Math.max(0, Number.isFinite(n) ? Math.floor(n) : 0);
     const raw = this.baseEnergyCostJ * Math.pow(idx + 1, this.researchCostExponent);
     return Number.isFinite(raw) ? Math.max(1, Math.round(raw)) : this.baseEnergyCostJ;
+  }
+
+  /**
+   * Power output threshold (Watts) required to automatically award the (n+1)-th Research Point:
+   * powerThresholdForPoint(n) = basePowerThresholdW * (n + 1) ^ researchCostExponent (default 1.2)
+   */
+  powerThresholdForPoint(n = this.totalPointsPurchased): number {
+    const idx = Math.max(0, Number.isFinite(n) ? Math.floor(n) : 0);
+    const raw = this.basePowerThresholdW * Math.pow(idx + 1, this.researchCostExponent);
+    return Number.isFinite(raw) ? Math.max(1, Math.round(raw)) : this.basePowerThresholdW;
+  }
+
+  /**
+   * Automatically awards at most 1 Research Point per step when totalGeneratedWatts
+   * reaches the ^1.2-scaled threshold for the next point.
+   */
+  stepAutoResearchFromPower(totalGeneratedWatts: number): { awarded: number; nextThresholdW: number } {
+    const watts = Number.isFinite(totalGeneratedWatts) ? Math.max(0, totalGeneratedWatts) : 0;
+    const threshold = this.powerThresholdForPoint(this.totalPointsPurchased);
+    if (watts >= threshold) {
+      this.researchPoints += 1;
+      this.totalPointsPurchased += 1;
+      return { awarded: 1, nextThresholdW: this.powerThresholdForPoint(this.totalPointsPurchased) };
+    }
+    return { awarded: 0, nextThresholdW: threshold };
   }
 
   /**
@@ -209,6 +241,7 @@ export class ResearchSystem {
 export const TIER0_FREE_TOOLS = new Set<string>([
   'HAND',
   'HAND_CRANK',
+  'COPPER_WIRE',
   'FIRE_STRIKER',
   'WOODEN_PICKAXE',
   'WOOD_BLOCK',

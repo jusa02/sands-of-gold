@@ -337,6 +337,10 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.HAND_CRANK;
     case 'WATERWHEEL':
       return MachineType.WATERWHEEL;
+    case 'COPPER_WIRE':
+      return MachineType.COPPER_WIRE;
+    case 'RESEARCH_SINK':
+      return MachineType.RESEARCH_SINK;
     case 'ELECTRIC_HEATER':
       return MachineType.ELECTRIC_HEATER;
     case 'STEAM_TURBINE':
@@ -439,12 +443,54 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
-  if (isRight) {
+  const isPlaceableItem =
+    state.activeTool === 'DIRT_BLOCK' ||
+    state.activeTool === 'SAND_BLOCK' ||
+    state.activeTool === 'LEAVES_BLOCK' ||
+    state.activeTool === 'SAPLING' ||
+    state.activeTool === 'WOOD_BLOCK' ||
+    state.activeTool === 'COAL_BLOCK';
+
+  if (isRight && !isPlaceableItem) {
     demolishAtTile(Math.floor(gx / TILE_SIZE), Math.floor(gy / TILE_SIZE));
     return;
   }
 
   if (!state.isToolUnlocked(state.activeTool)) {
+    return;
+  }
+
+  // Mouse 1 gathers when holding a placeable item (Mouse 2 places it)
+  if (!isRight && isPlaceableItem) {
+    if (engine.inBounds(gx, gy)) {
+      if (lockedDigMaterial === null) {
+        const mat = engine.getCell(gx, gy);
+        if (isDiggable(mat)) {
+          lockedDigMaterial = mat;
+        }
+      }
+      if (lockedDigMaterial !== null) {
+        const matKind =
+          lockedDigMaterial === Material.STONE
+            ? 'STONE'
+            : lockedDigMaterial === Material.DIRT
+              ? 'DIRT'
+              : lockedDigMaterial === Material.WOOD_LOG
+                ? 'WOOD_LOG'
+                : 'OTHER';
+        const profile = getGatherProfile('HAND', matKind);
+        if (profile.cooldownTicks > 1 && engine.tick % profile.cooldownTicks !== 0) {
+          return;
+        }
+        const scooped = engine.digCircle(gx, gy, profile.radius, lockedDigMaterial);
+        if (scooped.length > 0) {
+          for (const m of scooped) state.economy.addScoopedMaterial(m);
+          collectMinedMaterialsIntoBag(scooped, state.bag, profile.stoneYieldMultiplier);
+          sfx.playDig();
+          hud.renderHotbar();
+        }
+      }
+    }
     return;
   }
 
@@ -1196,6 +1242,29 @@ function renderScene(): void {
             ctx.stroke();
             drawCalls++;
           }
+        } else if (m.type === MachineType.COPPER_WIRE) {
+          const cx = sx + size / 2;
+          const cy = sy + size / 2;
+          ctx.strokeStyle = engine.air.gridSupplyW > 0 ? '#fbbf24' : '#b45309';
+          ctx.lineWidth = Math.max(1.5, z * 0.28);
+          ctx.beginPath();
+          ctx.moveTo(sx, cy);
+          ctx.lineTo(sx + size, cy);
+          ctx.moveTo(cx, sy);
+          ctx.lineTo(cx, sy + size);
+          ctx.stroke();
+          drawCalls++;
+        } else if (m.type === MachineType.RESEARCH_SINK) {
+          if (m.anchorDx === 0 && m.anchorDy === 0) {
+            const mw = 2 * size;
+            const mh = 2 * size;
+            ctx.fillStyle = engine.air.gridSupplyW > 0 ? 'rgba(59, 130, 246, 0.32)' : 'rgba(30, 58, 138, 0.35)';
+            ctx.fillRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            ctx.strokeStyle = engine.air.gridSupplyW > 0 ? '#60a5fa' : '#3b82f6';
+            ctx.lineWidth = Math.max(1.5, z * 0.22);
+            ctx.strokeRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            drawCalls += 2;
+          }
         }
 
         if (engine.air.stressGrid[ty * TILES_W + tx] > 60) {
@@ -1382,22 +1451,6 @@ function renderScene(): void {
   // Render playable character
   player.render(ctx, offsetX, offsetY, z, engine.tick);
 
-  // Cursor preview
-  if (state.started && !hud.isModalOpen()) {
-    const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
-    if (engine.inBounds(gx, gy)) {
-      {
-        const tx = Math.floor(gx / TILE_SIZE);
-        const ty = Math.floor(gy / TILE_SIZE);
-        const mType = toolToMachine(state.activeTool);
-        const canBuild = mType === MachineType.NONE || state.economy.canAfford(mType);
-        ctx.strokeStyle = state.activeTool === 'DEMOLISH' || !canBuild ? '#ef4444' : '#38bdf8';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(offsetX + tx * TILE_SIZE * z, offsetY + ty * TILE_SIZE * z, TILE_SIZE * z, TILE_SIZE * z);
-      }
-    }
-  }
-
   // Floating +1 / salvage texts (viewport-culled)
   ctx.font = `bold ${Math.max(11, Math.round(z * 2.8))}px sans-serif`;
   ctx.textAlign = 'center';
@@ -1556,15 +1609,20 @@ function frame(now: number): void {
       perfSimTicksCount++;
       state.climate.step();
       player.step(engine, input);
-      if (leftDown && state.activeTool === 'FLAMETHROWER' && !hud.isModalOpen()) {
+      if (state.started && !hud.isModalOpen()) {
         const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
-        flamethrower.fireStream(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 3, 210);
-      }
-      if (leftDown && state.activeTool === 'EXPLOSIVE_LAUNCHER' && !hud.isModalOpen()) {
-        const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
-        state.explosiveLauncher.fire(player.x + player.w / 2, player.y + player.h / 2, gx, gy, 260);
+        if (leftDown) {
+          applyActiveToolAt(gx, gy, false);
+        } else if (rightDown) {
+          applyActiveToolAt(gx, gy, true);
+        }
       }
       engine.step(simX0, simY0, simX1, simY1, state.climate);
+      const autoRp = state.researchSystem.stepAutoResearchFromPower(engine.air.gridSupplyW);
+      if (autoRp.awarded > 0) {
+        sfx.playUnlock();
+        state.addFloatingText(player.x + player.w / 2, player.y - 8, '🔬 +1 Research Point!', '#38bdf8');
+      }
       const explosions = state.explosiveLauncher.step(1 / 60, {
         tilesW: TILES_W,
         tilesH: TILES_H,

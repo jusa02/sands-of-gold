@@ -37,6 +37,8 @@ export const enum MachineType {
   SUPER_INSULATION_BLOCK = 27,
   HAND_CRANK = 28,
   WATERWHEEL = 29,
+  RESEARCH_SINK = 30,
+  COPPER_WIRE = 31,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -388,6 +390,28 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     heightTiles: 2,
     color: '#0e7490',
     accent: '#38bdf8',
+  },
+  [MachineType.RESEARCH_SINK]: {
+    type: MachineType.RESEARCH_SINK,
+    name: 'Research Energy Sink',
+    shortName: 'ResSink',
+    description: 'Starter power-sink station. Connect generators via Copper Wire to route electricity into Research Points.',
+    cost: { STONE: 4 },
+    solidToSand: false,
+    widthTiles: 2,
+    heightTiles: 2,
+    color: '#1e3a8a',
+    accent: '#60a5fa',
+  },
+  [MachineType.COPPER_WIRE]: {
+    type: MachineType.COPPER_WIRE,
+    name: 'Copper Wire',
+    shortName: 'Wire',
+    description: 'Conductive copper wiring. Connects generators to the Research Energy Sink and electrical consumers.',
+    cost: { STONE: 1 },
+    solidToSand: false,
+    color: '#b45309',
+    accent: '#f59e0b',
   },
 };
 

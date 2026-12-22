@@ -657,6 +657,40 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     ],
   },
 
+  copper_wire: {
+    id: 'copper_wire',
+    name: 'Copper Wire',
+    icon: '〰',
+    category: 'Fluids & Pipes',
+    summary: 'Conductive wiring crafted from Copper Ore (1 Copper Ore -> 4 Copper Wire). Connects generators to the Research Energy Sink.',
+    howToUse: [
+      'Craft 1 Copper Ore into 4 Copper Wire.',
+      'Place wire tiles from your Hand-Crank or Waterwheel to the Research Energy Sink on the starting clearing.',
+    ],
+    interactions: ['Routes electrical power across connected machines and sinks.'],
+    warnings: [],
+    relatedIds: ['research_sink', 'hand_crank', 'waterwheel'],
+    keywords: ['copper', 'wire', 'cable', 'electricity', 'power'],
+    getLiveStats: () => [{ label: 'Craft Ratio', value: '1 Copper Ore -> 4 Wire' }],
+  },
+
+  research_sink: {
+    id: 'research_sink',
+    name: 'Research Energy Sink',
+    icon: '🔬',
+    category: 'Power & Storage',
+    summary: 'Starter power-sink station delivered on the flat clearing. Route power into it to automatically earn ^1.2-scaled Research Points.',
+    howToUse: [
+      'Connect generators to the Research Energy Sink using Copper Wire.',
+      'Reach each ^1.2 power threshold to automatically earn Research Points.',
+    ],
+    interactions: ['Tracks overall grid wattage and awards Research Points automatically at thresholds.'],
+    warnings: [],
+    relatedIds: ['copper_wire', 'hand_crank', 'waterwheel'],
+    keywords: ['research', 'sink', 'power', 'threshold', 'auto'],
+    getLiveStats: () => [{ label: 'Footprint', value: '2×2 Tiles' }],
+  },
+
   ELECTRIC_HEATER: {
     id: 'ELECTRIC_HEATER',
     name: 'Electric Heater',
