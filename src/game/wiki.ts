@@ -1215,6 +1215,26 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     getLiveStats: () => [{ label: 'Max Stack', value: `${findItemMeta('stone')?.maxStack ?? 999}` }],
   },
 
+  stone_block: {
+    id: 'stone_block',
+    name: 'Stone Block',
+    icon: '🧱',
+    category: 'Blocks & Insulation',
+    summary: 'Crafted solid building block (2 Stone -> 1 Stone Block). Place with Mouse 2 for sturdy walls and foundations.',
+    howToUse: [
+      'Craft from 2 Stone in the contextual crafting panel.',
+      'Equip and Right-Click (Mouse 2) to place solid Stone tiles.',
+    ],
+    interactions: ['Acts as durable structural rock with 5 HP per tile.'],
+    warnings: [],
+    relatedIds: ['stone', 'SEAL_WALL'],
+    keywords: ['stone', 'block', 'wall', 'build'],
+    getLiveStats: () => [
+      { label: 'Craft Ratio', value: '2 Stone -> 1 Stone Block' },
+      { label: 'Block HP', value: `${computeBlockMaxHp('stone')} HP` },
+    ],
+  },
+
   iron_ore: {
     id: 'iron_ore',
     name: 'Iron Ore',

@@ -395,11 +395,11 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     type: MachineType.RESEARCH_SINK,
     name: 'Research Energy Sink',
     shortName: 'ResSink',
-    description: 'Starter power-sink station. Connect generators via Copper Wire to route electricity into Research Points.',
+    description: 'Indestructible 6×6 starter power-sink station. Connect generators via Copper Wire to earn Research Points.',
     cost: { STONE: 4 },
     solidToSand: false,
-    widthTiles: 2,
-    heightTiles: 2,
+    widthTiles: 6,
+    heightTiles: 6,
     color: '#1e3a8a',
     accent: '#60a5fa',
   },
@@ -414,6 +414,24 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     accent: '#f59e0b',
   },
 };
+
+export function isPowerConnectableMachine(type: MachineType): boolean {
+  return (
+    type === MachineType.COPPER_WIRE ||
+    type === MachineType.RESEARCH_SINK ||
+    type === MachineType.HAND_CRANK ||
+    type === MachineType.WATERWHEEL ||
+    type === MachineType.WIND_TURBINE ||
+    type === MachineType.STEAM_TURBINE ||
+    type === MachineType.ELECTRIC_HEATER ||
+    type === MachineType.BLOWER ||
+    type === MachineType.PUMP ||
+    type === MachineType.BURNER ||
+    type === MachineType.PURIFICATION_PYLON ||
+    type === MachineType.AIR_CANNON ||
+    type === MachineType.LASER_TURRET
+  );
+}
 
 export function createEmptyMachineTile(): MachineTile {
   return {

@@ -20,6 +20,7 @@ import {
   TILES_H,
   TILES_W,
   getRotatedMachineDimensions,
+  isPowerConnectableMachine,
 } from './simulation/machines';
 import { MATERIALS, Material, MaterialState, isDiggable, packColor } from './simulation/materials';
 import { getBlockMaxHpForCell } from './simulation/blockHealth';
@@ -131,6 +132,9 @@ function rebuildMachineChunk(engineRef: SandEngine, mcx: number, mcy: number): v
         cctx.strokeStyle = def.accent;
         cctx.lineWidth = 1;
         cctx.strokeRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+      } else if (m.type === MachineType.COPPER_WIRE) {
+        cctx.fillStyle = def.accent;
+        cctx.fillRect(px + 1, py + 1, 2, 2);
       } else {
         cctx.fillStyle = def.color;
         cctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
@@ -377,6 +381,11 @@ let lastDragGridX = 0;
 let lockedDigMaterial: Material | null = null;
 
 function demolishAtTile(tx: number, ty: number): void {
+  const existing = engine.getMachineTile(tx, ty);
+  if (existing && existing.type === MachineType.RESEARCH_SINK) {
+    state.addFloatingText(tx * TILE_SIZE + 2, ty * TILE_SIZE, 'Research Hub is indestructible', '#60a5fa');
+    return;
+  }
   const removed = engine.removeMachine(tx, ty);
   if (!removed) return;
   const refunded = state.economy.refund90(removed.paidMaterials);
@@ -465,6 +474,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     state.activeTool === 'LEAVES_BLOCK' ||
     state.activeTool === 'SAPLING' ||
     state.activeTool === 'WOOD_BLOCK' ||
+    state.activeTool === 'STONE_BLOCK' ||
     state.activeTool === 'COAL_BLOCK';
 
   if (isRight && !isPlaceableItem) {
@@ -549,7 +559,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
             const py = gy + dy;
-            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY) {
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.DIRT);
               state.blockHealth.clearTile(Math.floor(px / TILE_SIZE), Math.floor(py / TILE_SIZE));
               placed++;
@@ -575,7 +585,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
             const py = gy + dy;
-            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY) {
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.SAND);
               placed++;
             }
@@ -600,7 +610,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
             const py = gy + dy;
-            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY) {
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.LEAF);
               placed++;
             }
@@ -617,7 +627,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
   }
 
   if (state.activeTool === 'SAPLING') {
-    if (engine.inBounds(gx, gy)) {
+    if (engine.inBounds(gx, gy) && engine.getMachineAtPixel(gx, gy)?.type !== MachineType.RESEARCH_SINK) {
       const sapSlot = state.bag.slots.find((s) => s?.itemId === 'sapling' && s.stackCount > 0);
       if (state.economy.godMode || sapSlot) {
         const check = state.treeFarm.canPlantAt(engine.cells, GRID_W, GRID_H, gx, gy);
@@ -649,7 +659,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
             const py = gy + dy;
-            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY) {
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.WOOD_LOG);
               placed++;
             }
@@ -657,6 +667,32 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
         }
         if (placed > 0 && !state.economy.godMode && woodSlot) {
           state.bag.consumeItem('wood_block', 1);
+          hud.renderHotbar();
+        }
+        if (placed > 0) sfx.playPlace(false);
+      }
+    }
+    return;
+  }
+
+  if (state.activeTool === 'STONE_BLOCK') {
+    if (engine.inBounds(gx, gy)) {
+      const stoneSlot = state.bag.slots.find((s) => s?.itemId === 'stone_block' && s.stackCount > 0);
+      if (state.economy.godMode || stoneSlot) {
+        let placed = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const px = gx + dx;
+            const py = gy + dy;
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
+              engine.setCell(px, py, Material.STONE);
+              state.blockHealth.clearTile(Math.floor(px / TILE_SIZE), Math.floor(py / TILE_SIZE));
+              placed++;
+            }
+          }
+        }
+        if (placed > 0 && !state.economy.godMode && stoneSlot) {
+          state.bag.consumeItem('stone_block', 1);
           hud.renderHotbar();
         }
         if (placed > 0) sfx.playPlace(false);
@@ -674,7 +710,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
             const py = gy + dy;
-            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY) {
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.COAL);
               placed++;
             }
@@ -1261,19 +1297,28 @@ function renderScene(): void {
         } else if (m.type === MachineType.COPPER_WIRE) {
           const cx = sx + size / 2;
           const cy = sy + size / 2;
-          ctx.strokeStyle = engine.air.gridSupplyW > 0 ? '#fbbf24' : '#b45309';
-          ctx.lineWidth = Math.max(1.5, z * 0.28);
+          const powered = engine.air.gridSupplyW > 0;
+          ctx.strokeStyle = powered ? '#fbbf24' : '#b45309';
+          ctx.fillStyle = powered ? '#fde68a' : '#d97706';
+          ctx.lineWidth = Math.max(2.2, Math.min(3.5, z * 0.55));
+          ctx.lineCap = 'round';
+          const hasL = tx > 0 && isPowerConnectableMachine(engine.getMachineTile(tx - 1, ty)?.type ?? MachineType.NONE);
+          const hasR = tx + 1 < TILES_W && isPowerConnectableMachine(engine.getMachineTile(tx + 1, ty)?.type ?? MachineType.NONE);
+          const hasU = ty > 0 && isPowerConnectableMachine(engine.getMachineTile(tx, ty - 1)?.type ?? MachineType.NONE);
+          const hasD = ty + 1 < TILES_H && isPowerConnectableMachine(engine.getMachineTile(tx, ty + 1)?.type ?? MachineType.NONE);
           ctx.beginPath();
-          ctx.moveTo(sx, cy);
-          ctx.lineTo(sx + size, cy);
-          ctx.moveTo(cx, sy);
-          ctx.lineTo(cx, sy + size);
+          if (hasL) { ctx.moveTo(cx, cy); ctx.lineTo(sx, cy); }
+          if (hasR) { ctx.moveTo(cx, cy); ctx.lineTo(sx + size, cy); }
+          if (hasU) { ctx.moveTo(cx, cy); ctx.lineTo(cx, sy); }
+          if (hasD) { ctx.moveTo(cx, cy); ctx.lineTo(cx, sy + size); }
           ctx.stroke();
-          drawCalls++;
+          const dotR = Math.max(1.5, ctx.lineWidth * 0.6);
+          ctx.fillRect(cx - dotR, cy - dotR, dotR * 2, dotR * 2);
+          drawCalls += 2;
         } else if (m.type === MachineType.RESEARCH_SINK) {
           if (m.anchorDx === 0 && m.anchorDy === 0) {
-            const mw = 2 * size;
-            const mh = 2 * size;
+            const mw = 6 * size;
+            const mh = 6 * size;
             ctx.fillStyle = engine.air.gridSupplyW > 0 ? 'rgba(59, 130, 246, 0.32)' : 'rgba(30, 58, 138, 0.35)';
             ctx.fillRect(sx + 1, sy + 1, mw - 2, mh - 2);
             ctx.strokeStyle = engine.air.gridSupplyW > 0 ? '#60a5fa' : '#3b82f6';
@@ -1661,6 +1706,7 @@ function frame(now: number): void {
         },
         damageTile: (tx, ty, dmg) => {
           const m = engine.machines[ty * TILES_W + tx];
+          if (m.type === MachineType.RESEARCH_SINK) return { damaged: false, broken: false };
           const cx = tx * TILE_SIZE + 1;
           const cy = ty * TILE_SIZE + 1;
           const mat = engine.getCell(cx, cy);

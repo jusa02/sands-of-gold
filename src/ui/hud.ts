@@ -754,6 +754,11 @@ export class GameHUD {
         const pct = Math.round((machine.spinRate ?? 0) * 100);
         const flux = Math.round(machine.waterFlux ?? 0);
         status = `Output: ${w} W • Spin: ${pct}% • Water Flux: ${flux} px`;
+      } else if (machine.type === MachineType.RESEARCH_SINK) {
+        const inW = Math.round(this.engine.air.gridSupplyW);
+        const nextW = this.state.researchSystem.powerThresholdForPoint();
+        const bufKJ = (this.state.powerGrid.getAvailableEnergyJ() / 1000).toFixed(1);
+        status = `Incoming: ${inW} W / Next RP: ${nextW} W • Buffer: ${bufKJ} kJ (Indestructible)`;
       }
       this.inspectorTitleEl.textContent = `${def.name} (${pKpa >= 0 ? '+' : ''}${pKpa} kPa)`;
       this.inspectorSubEl.textContent = `${thermoLine} — ${status}`;

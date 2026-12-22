@@ -247,9 +247,9 @@ export function generateWorld(engine: SandEngine, seed: number): void {
     }
   }
 
-  // Starter Research Energy Sink placed on the flat starting clearing
+  // Starter 6x6 Research Energy Sink placed flush on the flat starting clearing
   const sinkTx = Math.floor(1148 / TILE_SIZE);
-  const sinkTy = Math.floor((SKY_Y + 185) / TILE_SIZE) - 2;
+  const sinkTy = Math.floor((SKY_Y + 185) / TILE_SIZE) - 6;
   engine.placeMachine(sinkTx, sinkTy, 30 /* MachineType.RESEARCH_SINK */, 1, {}, 0);
 
   // Unified single-biome atmosphere (15°C ambient baseline, 1.0 bar)

@@ -228,6 +228,12 @@ export class SandEngine {
         }
       }
     }
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const occ = this.machines[(ty + dy) * TILES_W + (tx + dx)];
+        if (occ && occ.type === MachineType.RESEARCH_SINK) return false;
+      }
+    }
 
     for (let dy = 0; dy < h; dy++) {
       for (let dx = 0; dx < w; dx++) {
@@ -279,6 +285,7 @@ export class SandEngine {
     const ay = Math.max(0, ty - (clicked.anchorDy ?? 0));
     const anchor = this.machines[ay * TILES_W + ax];
     const type = anchor.type !== MachineType.NONE ? anchor.type : clicked.type;
+    if (type === MachineType.RESEARCH_SINK) return null;
     const info = { type, paidMaterials: { ...(anchor.type !== MachineType.NONE ? anchor.paidMaterials : clicked.paidMaterials) } };
     const { w, h } = getRotatedMachineDimensions(type, anchor.rotation ?? clicked.rotation ?? 0);
 
@@ -323,6 +330,9 @@ export class SandEngine {
         const dx = x - cx;
         const dy = y - cy;
         if (dx * dx + dy * dy > r2) continue;
+        const tx = Math.floor(x / TILE_SIZE);
+        const ty = Math.floor(y / TILE_SIZE);
+        if (this.machines[ty * TILES_W + tx]?.type === MachineType.RESEARCH_SINK) continue;
         const i = y * GRID_W + x;
         const mat = this.cells[i] as Material;
         if (onlyMat !== null && mat !== onlyMat) continue;

@@ -234,6 +234,18 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ingredients: [{ itemId: 'wood_log', amount: 1 }],
   },
   {
+    id: 'stone_block_craft',
+    name: 'Stone Block',
+    outputItemId: 'stone_block',
+    outputName: 'Stone Block',
+    outputIcon: '🪨',
+    outputAmount: 1,
+    outputMaxStack: 999,
+    outputCategory: 'block',
+    outputToolId: 'STONE_BLOCK',
+    ingredients: [{ itemId: 'stone', amount: 2 }],
+  },
+  {
     id: 'concrete_batch',
     name: 'Concrete Batching',
     outputItemId: 'SEAL_WALL',
