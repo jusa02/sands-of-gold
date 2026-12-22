@@ -30,7 +30,7 @@ import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
 import { canPlaceInventoryItemInWorld, collectMinedMaterialsIntoBag, getGatherProfile } from './game/dirtWoodRules';
 import { tryStrikeFireAtCell } from './simulation/firstFireConcrete';
-import { isWithinReachTiles } from './game/energyUpgrades';
+import { getReachCircleRadiusScreenPx, isWithinReachTiles } from './game/energyUpgrades';
 import { computeNextHotbarIndex, computeZoomedCamera, resolveWheelAction, shouldScrollHotbarForWheelTarget } from './ui/hotbarWheel';
 import { SimScheduler } from './simulation/scheduler';
 import { createCameraViewport, isPointInViewport, VisualAnimationManager } from './ui/visualCulling';
@@ -630,21 +630,22 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     if (engine.inBounds(gx, gy) && engine.getMachineAtPixel(gx, gy)?.type !== MachineType.RESEARCH_SINK) {
       const sapSlot = state.bag.slots.find((s) => s?.itemId === 'sapling' && s.stackCount > 0);
       if (state.economy.godMode || sapSlot) {
-        const check = state.treeFarm.canPlantAt(engine.cells, GRID_W, GRID_H, gx, gy);
-        if (!check.allowed) {
-          state.addFloatingText(gx, gy - 6, check.reason ?? 'Plant saplings on Dirt', '#f87171');
-          leftDown = false;
+        const res = state.treeFarm.dropOrPlantSapling(engine.cells, GRID_W, GRID_H, gx, gy, TILE_SIZE);
+        if (!res.planted && !res.droppedLoose) {
+          state.addFloatingText(gx, gy - 6, res.reason ?? 'Plant saplings on Dirt', '#f87171');
+          rightDown = false;
           return;
         }
-        if (state.treeFarm.plantSapling(engine.cells, GRID_W, GRID_H, gx, gy)) {
-          engine.wakeChunkAtPixel(gx, gy);
-          if (!state.economy.godMode && sapSlot) {
-            state.bag.consumeItem('sapling', 1);
-            hud.renderHotbar();
-          }
-          leftDown = false;
-          sfx.playPlace(false);
+        engine.wakeChunkAtPixel(res.x, res.y);
+        if (!state.economy.godMode && sapSlot) {
+          state.bag.consumeItem('sapling', 1);
+          hud.renderHotbar();
         }
+        if (res.droppedLoose) {
+          state.addFloatingText(res.x, res.y - 6, '1 sapling per tile', '#fbbf24');
+        }
+        rightDown = false;
+        sfx.playPlace(false);
       }
     }
     return;
@@ -1509,8 +1510,43 @@ function renderScene(): void {
     ctx.fill();
   }
 
+  // Render planted saplings seated 1 tile into soil (viewport-culled)
+  for (const s of state.treeFarm.saplings.values()) {
+    if (!isPointInViewport(s.x, s.y, camVp)) continue;
+    const sx = offsetX + (s.x + 0.5) * z;
+    const sy = offsetY + (s.y + 0.5) * z;
+    const stemH = Math.max(4, z * (2.5 + s.growthProgress * 2.5));
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = Math.max(1.2, z * 0.45);
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx, sy - stemH);
+    ctx.stroke();
+    ctx.fillStyle = '#4ade80';
+    ctx.beginPath();
+    ctx.arc(sx, sy - stemH, Math.max(1.8, z * 0.75), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // Render playable character
   player.render(ctx, offsetX, offsetY, z, engine.tick);
+
+  // Render circular grab/reach range indicator around player in world space
+  if (state.started && !hud.isModalOpen() && !state.economy.godMode) {
+    const reachRadiusPx = getReachCircleRadiusScreenPx(state.playerReachTiles, TILE_SIZE, z);
+    if (Number.isFinite(reachRadiusPx) && reachRadiusPx > 0) {
+      const pcx = offsetX + (player.x + player.w / 2) * z;
+      const pcy = offsetY + (player.y + player.h / 2) * z;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(pcx, pcy, reachRadiusPx, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
 
   // Floating +1 / salvage texts (viewport-culled)
   ctx.font = `bold ${Math.max(11, Math.round(z * 2.8))}px sans-serif`;

@@ -17,6 +17,8 @@ export interface PlantedSapling {
   x: number;
   y: number;
   growthProgress: number; // 0.0 .. 1.0
+  tileX?: number;
+  tileY?: number;
 }
 
 export class TreeFarmManager {
@@ -30,6 +32,18 @@ export class TreeFarmManager {
     this.saplings.clear();
   }
 
+  hasSaplingInTile(x: number, y: number, tileSize = 4): boolean {
+    const safeTile = Number.isFinite(tileSize) && tileSize > 0 ? tileSize : 4;
+    const tx = Math.floor(x / safeTile);
+    const ty = Math.floor(y / safeTile);
+    for (const s of this.saplings.values()) {
+      const stx = s.tileX ?? Math.floor(s.x / safeTile);
+      const sty = s.tileY ?? Math.floor(s.y / safeTile);
+      if (stx === tx && sty === ty) return true;
+    }
+    return false;
+  }
+
   /**
    * Saplings can only be planted in an open air cell directly above a solid DIRT tile.
    */
@@ -38,7 +52,8 @@ export class TreeFarmManager {
     width: number,
     height: number,
     x: number,
-    y: number
+    y: number,
+    tileSize = 4
   ): { allowed: boolean; reason?: string } {
     if (x < 0 || x >= width || y < 0 || y + 1 >= height) {
       return { allowed: false, reason: 'Out of bounds' };
@@ -51,6 +66,9 @@ export class TreeFarmManager {
     if (below !== MAT_DIRT) {
       return { allowed: false, reason: 'Plant saplings on Dirt' };
     }
+    if (this.hasSaplingInTile(x, y + 1, tileSize)) {
+      return { allowed: false, reason: 'Tile already has a sapling' };
+    }
     return { allowed: true };
   }
 
@@ -59,13 +77,81 @@ export class TreeFarmManager {
     width: number,
     height: number,
     x: number,
-    y: number
+    y: number,
+    tileSize = 4
   ): boolean {
-    const check = this.canPlantAt(cells, width, height, x, y);
+    const check = this.canPlantAt(cells, width, height, x, y, tileSize);
     if (!check.allowed) return false;
     cells[y * width + x] = MAT_SEED;
-    this.saplings.set(this.key(x, y), { x, y, growthProgress: 0 });
+    this.saplings.set(this.key(x, y), {
+      x,
+      y,
+      growthProgress: 0,
+      tileX: Math.floor(x / tileSize),
+      tileY: Math.floor((y + 1) / tileSize),
+    });
     return true;
+  }
+
+  /**
+   * Drops/places a sapling at (x, y). If in air, settles down onto the surface below.
+   * When settling onto DIRT, seats the sapling 1 cell/tile into the dirt surface (anchored to that dirt tile).
+   * Enforces at most 1 planted sapling per tile; extra saplings stay above ground as a loose seed pixel.
+   */
+  dropOrPlantSapling(
+    cells: Uint8Array,
+    width: number,
+    height: number,
+    x: number,
+    y: number,
+    tileSize = 4
+  ): { planted: boolean; droppedLoose: boolean; x: number; y: number; reason?: string } {
+    if (x < 0 || x >= width || y < 0 || y >= height) {
+      return { planted: false, droppedLoose: false, x, y, reason: 'Out of bounds' };
+    }
+
+    let dropY = y;
+    let surfaceY = y + 1;
+
+    if (cells[y * width + x] === MAT_EMPTY) {
+      while (dropY + 1 < height && cells[(dropY + 1) * width + x] === MAT_EMPTY) {
+        dropY++;
+      }
+      surfaceY = dropY + 1;
+    } else if (cells[y * width + x] === MAT_DIRT && y > 0 && cells[(y - 1) * width + x] === MAT_EMPTY) {
+      dropY = y - 1;
+      surfaceY = y;
+    } else {
+      return { planted: false, droppedLoose: false, x, y, reason: 'Cell must be empty air' };
+    }
+
+    if (surfaceY >= height || cells[surfaceY * width + x] !== MAT_DIRT) {
+      return { planted: false, droppedLoose: false, x, y: dropY, reason: 'Plant saplings on Dirt' };
+    }
+
+    // 1 sapling per tile cap: keep extra saplings above ground as loose item
+    if (this.hasSaplingInTile(x, surfaceY, tileSize)) {
+      if (dropY >= 0 && dropY < height && cells[dropY * width + x] === MAT_EMPTY) {
+        cells[dropY * width + x] = MAT_SEED;
+        return { planted: false, droppedLoose: true, x, y: dropY, reason: 'Tile already has a sapling' };
+      }
+      return { planted: false, droppedLoose: false, x, y: dropY, reason: 'Tile already has a sapling' };
+    }
+
+    // Seat 1 tile/cell down into the dirt surface when dirt continues below
+    const canEmbedIntoSoil = surfaceY + 1 < height && cells[(surfaceY + 1) * width + x] === MAT_DIRT;
+    const seatedY = canEmbedIntoSoil ? surfaceY : dropY;
+
+    cells[seatedY * width + x] = MAT_SEED;
+    this.saplings.set(this.key(x, seatedY), {
+      x,
+      y: seatedY,
+      growthProgress: 0,
+      tileX: Math.floor(x / tileSize),
+      tileY: Math.floor(surfaceY / tileSize),
+    });
+
+    return { planted: true, droppedLoose: false, x, y: seatedY };
   }
 
   hasOverheadClearance(

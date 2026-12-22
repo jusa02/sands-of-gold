@@ -1,7 +1,18 @@
 import { PowerGrid } from '../simulation/powerSystem.ts';
 
-export const BASE_REACH_TILES = 5.0;
+export const BASE_REACH_TILES = 10.0;
 export const DEFAULT_TILE_SIZE_PX = 4;
+
+export function getReachCircleRadiusScreenPx(
+  reachTiles: number,
+  tileSize = DEFAULT_TILE_SIZE_PX,
+  zoom = 1
+): number {
+  const safeReach = Number.isFinite(reachTiles) ? Math.max(0, reachTiles) : BASE_REACH_TILES;
+  const safeTile = Number.isFinite(tileSize) && tileSize > 0 ? tileSize : DEFAULT_TILE_SIZE_PX;
+  const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  return safeReach * safeTile * safeZoom;
+}
 
 export function getDistanceTiles(
   playerCenterX: number,
@@ -49,7 +60,7 @@ export interface EnergyUpgradeDef {
   formatStat: (level: number) => string;
 }
 
-export const REACH_TIERS = [5, 7, 9, 12];
+export const REACH_TIERS = [10, 14, 18, 24];
 export const FLIGHT_DURATION_TIERS_S = [1.5, 3.0, 5.0, 8.0, 12.0];
 
 export const ENERGY_UPGRADE_DEFS: EnergyUpgradeDef[] = [

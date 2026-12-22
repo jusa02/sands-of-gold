@@ -8,19 +8,19 @@ import {
 } from './energyUpgrades.ts';
 import { ResearchSystem } from './research.ts';
 
-test('1. 5-tile reach enforcement: tiles within 5 tiles succeed, beyond 5 tiles rejected (unless God Mode)', () => {
+test('1. 10-tile reach enforcement: tiles within 10 tiles succeed, beyond 10 tiles rejected (unless God Mode)', () => {
   const exo = new EnergyUpgradeSystem();
   assert.equal(exo.getReachTiles(), BASE_REACH_TILES);
-  assert.equal(BASE_REACH_TILES, 5);
+  assert.equal(BASE_REACH_TILES, 10);
 
   const px = 100;
   const py = 100;
-  // 4 tiles away (16 px) -> within 5-tile reach
-  assert.equal(isWithinReachTiles(px, py, px + 16, py, exo.getReachTiles(), false), true);
-  // 6 tiles away (24 px) -> out of 5-tile reach
-  assert.equal(isWithinReachTiles(px, py, px + 24, py, exo.getReachTiles(), false), false);
+  // 9 tiles away (36 px) -> within 10-tile reach
+  assert.equal(isWithinReachTiles(px, py, px + 36, py, exo.getReachTiles(), false), true);
+  // 11 tiles away (44 px) -> out of 10-tile reach
+  assert.equal(isWithinReachTiles(px, py, px + 44, py, exo.getReachTiles(), false), false);
   // God mode overrides reach
-  assert.equal(isWithinReachTiles(px, py, px + 24, py, exo.getReachTiles(), true), true);
+  assert.equal(isWithinReachTiles(px, py, px + 44, py, exo.getReachTiles(), true), true);
 });
 
 test('2. Energy-purchased upgrades: reach_expansion deducts grid energy safely and unlocks further tiles', () => {
@@ -32,20 +32,20 @@ test('2. Energy-purchased upgrades: reach_expansion deducts grid energy safely a
   assert.equal(exo.canPurchase('reach_expansion', grid), true);
   assert.equal(exo.purchase('reach_expansion', grid), true);
   assert.equal(exo.getLevel('reach_expansion'), 1);
-  assert.equal(exo.getReachTiles(), 7);
+  assert.equal(exo.getReachTiles(), 14);
   assert.equal(grid.getAvailableEnergyJ(), 24_000);
 
-  // Now 6 tiles away (24 px) is within 7-tile reach!
-  assert.equal(isWithinReachTiles(100, 100, 124, 100, exo.getReachTiles(), false), true);
+  // Now 12 tiles away (48 px) is within 14-tile reach!
+  assert.equal(isWithinReachTiles(100, 100, 148, 100, exo.getReachTiles(), false), true);
 
   // Second level costs 20,000 J -> leaves 4,000 J
   assert.equal(exo.purchase('reach_expansion', grid), true);
-  assert.equal(exo.getReachTiles(), 9);
+  assert.equal(exo.getReachTiles(), 18);
   assert.equal(grid.getAvailableEnergyJ(), 4_000);
 
   // Third level costs 60,000 J -> rejected, energy stays non-negative 4,000 J
   assert.equal(exo.purchase('reach_expansion', grid), false);
-  assert.equal(exo.getReachTiles(), 9);
+  assert.equal(exo.getReachTiles(), 18);
   assert.equal(grid.getAvailableEnergyJ(), 4_000);
 });
 
@@ -70,7 +70,7 @@ test('3. Flight upgrade: purchasing flight_duration increases flight capacity an
   // Legacy/empty save migration defaults cleanly
   loaded.fromJSON(undefined);
   assert.equal(loaded.getLevel('flight_duration'), 0);
-  assert.equal(loaded.getReachTiles(), 5);
+  assert.equal(loaded.getReachTiles(), 10);
 });
 
 test('4. Tree separation & prerequisites: purchasing energy upgrades leaves ResearchSystem intact', () => {
