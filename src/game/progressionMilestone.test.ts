@@ -56,11 +56,11 @@ test('2. Tier 1 unlocks: research nodes gate concrete batching and housing/merch
   assert.equal(rs.isUnlocked('housing_trade'), true);
 });
 
-test('3. Concrete recipe: consumes stone, sand_gravel, and water to craft concrete blocks', () => {
+test('3. Concrete recipe: consumes cement_powder, sand, and water to craft concrete blocks', () => {
   const rs = new ResearchSystem();
   const inv = new InventorySystem();
-  inv.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 4, maxStack: 999, category: 'resource' });
-  inv.addItem({ itemId: 'sand_gravel', name: 'Sand/Gravel', icon: '▒', stackCount: 4, maxStack: 999, category: 'resource' });
+  inv.addItem({ itemId: 'cement_powder', name: 'Cement Powder', icon: '🌫', stackCount: 4, maxStack: 999, category: 'resource' });
+  inv.addItem({ itemId: 'sand', name: 'Sand', icon: '🟨', stackCount: 4, maxStack: 999, category: 'resource' });
   inv.addItem({ itemId: 'water', name: 'Water', icon: '🪣', stackCount: 2, maxStack: 999, category: 'resource' });
 
   // Blocked before Concrete Batching research
@@ -72,8 +72,8 @@ test('3. Concrete recipe: consumes stone, sand_gravel, and water to craft concre
   assert.equal(crafted.success, true);
   assert.equal(crafted.produced, 4);
   assert.equal(inv.getCount('SEAL_WALL'), 4);
-  assert.equal(inv.getCount('stone'), 2);
-  assert.equal(inv.getCount('sand_gravel'), 2);
+  assert.equal(inv.getCount('cement_powder'), 2);
+  assert.equal(inv.getCount('sand'), 2);
   assert.equal(inv.getCount('water'), 1);
 
   const concreteItem = inv.slots.find((s) => s?.itemId === 'SEAL_WALL');

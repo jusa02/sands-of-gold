@@ -11,6 +11,7 @@ import {
   WATER_SPECIFIC_HEAT,
 } from '../simulation/insulation.ts';
 import { DEFAULT_AIR_COOLING_DAMPING, P_BASE_BAR, T_BASE_K } from '../simulation/gasPhysics.ts';
+import { CALCINATION_TEMP_C, LEAF_IGNITION_TEMP_C, WOOD_IGNITION_TEMP_C } from '../simulation/firstFireConcrete.ts';
 
 export type WikiCategory =
   | 'Blocks & Insulation'
@@ -1064,6 +1065,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     keywords: ['leaves', 'leaf', 'foliage', 'tree', 'fuel'],
     getLiveStats: () => [
       { label: 'Unit Mass', value: `${FUEL_PROFILES.leaves.massKg} kg` },
+      { label: 'Ignition Temp', value: `${LEAF_IGNITION_TEMP_C} °C` },
       { label: 'Burn Heat Rate', value: `${(FUEL_PROFILES.leaves.burnHeatW / 1000).toFixed(1)} kW` },
       { label: 'Burn Duration', value: `${FUEL_PROFILES.leaves.burnDurationS} s` },
     ],
@@ -1133,13 +1135,58 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     name: 'Limestone',
     icon: '⬜',
     category: 'Resources',
-    summary: 'Sedimentary mineral binder required for Concrete Batching.',
-    howToUse: ['Combine 2 Limestone + 2 Sand/Gravel + 1 Water to craft 4 Concrete blocks.'],
-    interactions: ['Requires Concrete Batching research to refine into Concrete.'],
+    summary: 'Sedimentary carbonate mineral calcinated into Cement Powder for Concrete Batching.',
+    howToUse: [
+      `Heat Limestone to at least ${CALCINATION_TEMP_C} °C in a kiln or hearth to calcinate it into Cement Powder.`,
+      'Partial calcination progress is preserved if the fire cools down before completion.',
+    ],
+    interactions: ['Outputs Cement Powder, which combines with Sand and Water once Concrete Batching is researched.'],
     warnings: [],
-    relatedIds: ['sand_gravel', 'concrete', 'SEAL_WALL'],
-    keywords: ['limestone', 'cement', 'concrete', 'batching'],
-    getLiveStats: () => [{ label: 'Concrete Ratio', value: '2 Limestone -> 4 Concrete' }],
+    relatedIds: ['cement_powder', 'sand', 'SEAL_WALL'],
+    keywords: ['limestone', 'calcination', 'cement', 'concrete', 'batching'],
+    getLiveStats: () => [
+      { label: 'Calcination Temp', value: `${CALCINATION_TEMP_C} °C` },
+      { label: 'Output', value: '1 Limestone -> 1 Cement Powder' },
+    ],
+  },
+
+  cement_powder: {
+    id: 'cement_powder',
+    name: 'Cement Powder',
+    icon: '🌫',
+    category: 'Resources',
+    summary: 'Calcinated binder produced by heating Limestone. Mix with Sand and Water to batch Concrete.',
+    howToUse: [
+      'Unlock Concrete Batching in the Tier 1 Research Tree.',
+      'Combine 2 Cement Powder + 2 Sand + 1 Water to craft 4 Concrete blocks.',
+    ],
+    interactions: ['Requires Concrete Batching research to mix into Concrete.'],
+    warnings: [],
+    relatedIds: ['limestone', 'sand', 'SEAL_WALL'],
+    keywords: ['cement', 'powder', 'quicklime', 'concrete', 'batching'],
+    getLiveStats: () => [
+      { label: 'Batch Recipe', value: '2 Cement + 2 Sand + 1 Water -> 4 Concrete' },
+    ],
+  },
+
+  fire_striker: {
+    id: 'fire_striker',
+    name: 'Fire Striker',
+    icon: '🔥',
+    category: 'Tools',
+    summary: 'Tier 0 spark tool crafted from 1 Stone + 1 Wood Log. Ignites Leaves as kindling and Wood Logs for sustained fire.',
+    howToUse: [
+      'Craft from 1 Stone + 1 Wood Log (no research required).',
+      'Equip in the hotbar and Left-Click on Leaves or Wood to spark First Fire.',
+    ],
+    interactions: ['Ignites Leaves rapidly as kindling, which then heats and ignites adjacent Wood Logs.'],
+    warnings: [],
+    relatedIds: ['leaves', 'wood_log', 'FIRE'],
+    keywords: ['fire', 'striker', 'ignition', 'kindling', 'tier 0'],
+    getLiveStats: () => [
+      { label: 'Leaf Ignition', value: `${LEAF_IGNITION_TEMP_C} °C` },
+      { label: 'Wood Ignition', value: `${WOOD_IGNITION_TEMP_C} °C` },
+    ],
   },
 
   sand_gravel: {

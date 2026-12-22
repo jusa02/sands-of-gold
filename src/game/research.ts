@@ -198,6 +198,7 @@ export class ResearchSystem {
 
 export const TIER0_FREE_TOOLS = new Set<string>([
   'HAND',
+  'FIRE_STRIKER',
   'WOODEN_PICKAXE',
   'WOOD_BLOCK',
   'DIRT_BLOCK',

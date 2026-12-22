@@ -333,6 +333,7 @@ export const HOTBAR_DEFAULT_ITEMS: InventoryItem[] = [
 
 export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'explosive_launcher', name: 'Blast Launcher', icon: '💥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'EXPLOSIVE_LAUNCHER' },
+  { itemId: 'fire_striker', name: 'Fire Striker', icon: '🔥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'FIRE_STRIKER' },
   { itemId: 'wooden_pickaxe', name: 'Wood Pick', icon: '⛏', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'WOODEN_PICKAXE' },
   { itemId: 'wood_block', name: 'Wood Block', icon: '🪵', stackCount: 16, maxStack: 999, category: 'block', toolId: 'WOOD_BLOCK' },
   { itemId: 'CONVEYOR', name: 'Conveyor', icon: '→', stackCount: 10, maxStack: 99, category: 'machine', toolId: 'CONVEYOR' },
@@ -349,6 +350,8 @@ export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'leaves', name: 'Leaves', icon: '🍃', stackCount: 24, maxStack: 999, category: 'resource', toolId: 'LEAVES_BLOCK' },
   { itemId: 'COAL', name: 'Coal', icon: '◆', stackCount: 30, maxStack: 999, category: 'resource', toolId: 'COAL_BLOCK' },
   { itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 24, maxStack: 999, category: 'resource' },
+  { itemId: 'limestone', name: 'Limestone', icon: '⬜', stackCount: 16, maxStack: 999, category: 'resource' },
+  { itemId: 'cement_powder', name: 'Cement Powder', icon: '🌫', stackCount: 8, maxStack: 999, category: 'resource' },
   { itemId: 'iron_ore', name: 'Iron Ore', icon: '⛓', stackCount: 12, maxStack: 999, category: 'resource' },
   { itemId: 'copper_ore', name: 'Copper Ore', icon: '🟠', stackCount: 12, maxStack: 999, category: 'resource' },
   { itemId: 'sand_gravel', name: 'Sand/Gravel', icon: '▒', stackCount: 16, maxStack: 999, category: 'resource' },

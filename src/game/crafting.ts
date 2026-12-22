@@ -155,6 +155,21 @@ export interface CraftingRecipe {
 
 export const CRAFTING_RECIPES: CraftingRecipe[] = [
   {
+    id: 'fire_striker_craft',
+    name: 'Fire Striker',
+    outputItemId: 'fire_striker',
+    outputName: 'Fire Striker',
+    outputIcon: '🔥',
+    outputAmount: 1,
+    outputMaxStack: 1,
+    outputCategory: 'tool',
+    outputToolId: 'FIRE_STRIKER',
+    ingredients: [
+      { itemId: 'stone', amount: 1 },
+      { itemId: 'wood_log', amount: 1 },
+    ],
+  },
+  {
     id: 'wooden_pickaxe_craft',
     name: 'Wooden Pickaxe',
     outputItemId: 'wooden_pickaxe',
@@ -190,8 +205,8 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputUValue: 2.15,
     requiredResearchId: 'concrete_batching',
     ingredients: [
-      { itemId: 'stone', amount: 2 },
-      { itemId: 'sand_gravel', amount: 2 },
+      { itemId: 'cement_powder', amount: 2 },
+      { itemId: 'sand', amount: 2 },
       { itemId: 'water', amount: 1 },
     ],
   },

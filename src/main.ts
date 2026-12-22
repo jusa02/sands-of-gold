@@ -28,6 +28,7 @@ import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
 import { canPlaceInventoryItemInWorld, collectMinedMaterialsIntoBag, getGatherProfile } from './game/dirtWoodRules';
+import { tryStrikeFireAtCell } from './simulation/firstFireConcrete';
 import { computeNextHotbarIndex, computeZoomedCamera, resolveWheelAction, shouldScrollHotbarForWheelTarget } from './ui/hotbarWheel';
 import { SimScheduler } from './simulation/scheduler';
 import { createCameraViewport, isPointInViewport, VisualAnimationManager } from './ui/visualCulling';
@@ -440,6 +441,17 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
   }
 
   if (!state.isToolUnlocked(state.activeTool)) {
+    return;
+  }
+
+  if (state.activeTool === 'FIRE_STRIKER') {
+    if (engine.inBounds(gx, gy)) {
+      const strike = tryStrikeFireAtCell(engine.cells, engine.life, GRID_W, GRID_H, gx, gy, 3);
+      if (strike.ignitedLeaves + strike.ignitedWood + strike.ignitedCoal + strike.sparksSpawned > 0) {
+        engine.wakeChunkAtPixel(gx, gy);
+        sfx.playPlace(false);
+      }
+    }
     return;
   }
 

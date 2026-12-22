@@ -17,7 +17,6 @@ test('1. Deleted items are removed from ALL_REGISTERED_ITEMS', () => {
     'PURIFICATION_PYLON',
     'AIR_CANNON',
     'LASER_TURRET',
-    'limestone',
     'sulfur',
     'concrete',
   ];
