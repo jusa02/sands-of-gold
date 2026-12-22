@@ -27,7 +27,7 @@ import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
-import { canPlaceInventoryItemInWorld } from './game/dirtWoodRules';
+import { canPlaceInventoryItemInWorld, getGatherProfile } from './game/dirtWoodRules';
 import { computeNextHotbarIndex, computeZoomedCamera, resolveWheelAction, shouldScrollHotbarForWheelTarget } from './ui/hotbarWheel';
 import { SimScheduler } from './simulation/scheduler';
 import { createCameraViewport, isPointInViewport, VisualAnimationManager } from './ui/visualCulling';
@@ -480,6 +480,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
             const py = gy + dy;
             if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY) {
               engine.setCell(px, py, Material.DIRT);
+              state.blockHealth.clearTile(Math.floor(px / TILE_SIZE), Math.floor(py / TILE_SIZE));
               placed++;
             }
           }
@@ -554,13 +555,26 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           mat === Material.LEAF ||
           mat === Material.DIRT ||
           mat === Material.SAND ||
-          mat === Material.SAND_GRAVEL;
+          mat === Material.SAND_GRAVEL ||
+          mat === Material.STONE;
         if (isDiggable(mat) && (!isHand || handAllowed)) {
           lockedDigMaterial = mat;
         }
       }
       if (lockedDigMaterial !== null) {
-        const digRadius = isHand ? 2 : state.shovelRadius;
+        const matKind =
+          lockedDigMaterial === Material.STONE
+            ? 'STONE'
+            : lockedDigMaterial === Material.DIRT
+              ? 'DIRT'
+              : lockedDigMaterial === Material.WOOD_LOG
+                ? 'WOOD_LOG'
+                : 'OTHER';
+        const profile = getGatherProfile(state.activeTool, matKind);
+        if (profile.cooldownTicks > 1 && engine.tick % profile.cooldownTicks !== 0) {
+          return;
+        }
+        const digRadius = state.activeTool === 'SHOVEL' ? state.shovelRadius : profile.radius;
         const scooped = engine.digCircle(
           gx,
           gy,
@@ -591,11 +605,12 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           for (const [mat, itemId, name, icon, toolId] of lootMap) {
             const cnt = minedCounts.get(mat) ?? 0;
             if (cnt > 0) {
+              const mult = mat === Material.STONE ? profile.stoneYieldMultiplier : 1;
               state.bag.addItem({
                 itemId,
                 name,
                 icon,
-                stackCount: Math.max(1, Math.ceil(cnt / 4)),
+                stackCount: Math.max(1, Math.ceil(cnt / 4)) * mult,
                 maxStack: 999,
                 category: 'resource',
                 toolId,

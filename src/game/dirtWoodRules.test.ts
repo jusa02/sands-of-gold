@@ -2,8 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { craftRecipe } from './crafting.ts';
-import { canPlaceInventoryItemInWorld, DIRT_WATER_SOAK_TICKS, stepDirtWaterSoak } from './dirtWoodRules.ts';
-import { createEmptyInventory } from './inventory.ts';
+import {
+  canPlaceInventoryItemInWorld,
+  DIRT_WATER_SOAK_TICKS,
+  getGatherProfile,
+  stepDirtWaterSoak,
+} from './dirtWoodRules.ts';
+import { createEmptyInventory, TOTAL_SLOTS } from './inventory.ts';
 import { isToolUnlockedByResearch, ResearchSystem } from './research.ts';
 
 test('1. Dirt-to-sand conversion: dirt next to water converts to sand after soak threshold and wakes chunk', () => {
@@ -77,4 +82,39 @@ test('3. Placement gating: dirt & wood_block are placeable, while wood_log place
   assert.equal(pickRes.success, true);
   assert.equal(inv.getCount('wooden_pickaxe'), 1);
   assert.equal(inv.getCount('wood_log'), 1);
+});
+
+test('4. Empty start & unified gathering: 80 empty slots, HAND gathers dirt/wood/stone slowly', () => {
+  const inv = createEmptyInventory();
+  assert.equal(inv.slots.length, TOTAL_SLOTS);
+  assert.equal(TOTAL_SLOTS, 80);
+  assert.ok(inv.slots.every((s) => s === null));
+
+  const handStone = getGatherProfile('HAND', 'STONE');
+  assert.equal(handStone.canGatherStone, true);
+  assert.equal(handStone.radius, 1);
+  assert.ok(handStone.cooldownTicks > 1);
+});
+
+test('5. Wooden pickaxe boost: wooden_pickaxe gathers stone significantly faster with bonus yield', () => {
+  const handStone = getGatherProfile('HAND', 'STONE');
+  const pickStone = getGatherProfile('WOODEN_PICKAXE', 'STONE');
+
+  assert.ok(pickStone.radius > handStone.radius);
+  assert.ok(pickStone.cooldownTicks < handStone.cooldownTicks);
+  assert.ok(pickStone.stoneYieldMultiplier > handStone.stoneYieldMultiplier);
+});
+
+test('6. Equip & place with gravity: slot 0 dirt equips DIRT_BLOCK and dirt falls as POWDER', () => {
+  const inv = createEmptyInventory();
+  inv.addItem({ itemId: 'dirt', name: 'Dirt', icon: '🟫', stackCount: 3, maxStack: 999, category: 'resource', toolId: 'DIRT_BLOCK' });
+  assert.equal(inv.selectHotbarSlot(0), 0);
+  assert.equal(inv.getActiveHotbarItem()?.toolId, 'DIRT_BLOCK');
+
+  inv.consumeItem('dirt', 1);
+  assert.equal(inv.getCount('dirt'), 2);
+
+  const matsSrc = fs.readFileSync(new URL('../simulation/materials.ts', import.meta.url), 'utf8');
+  const dirtSection = matsSrc.slice(matsSrc.indexOf('[Material.DIRT]:'), matsSrc.indexOf('[Material.SAND]:'));
+  assert.ok(dirtSection.includes('MaterialState.POWDER'), 'DIRT must be MaterialState.POWDER so mid-air dirt obeys gravity');
 });

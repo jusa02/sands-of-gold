@@ -60,3 +60,38 @@ export function stepDirtWaterSoak(
   if (life[i] > 0) life[i]--;
   return { converted: false, consumedWater: false };
 }
+
+export interface GatherProfile {
+  radius: number;
+  cooldownTicks: number;
+  stoneYieldMultiplier: number;
+  canGatherStone: boolean;
+}
+
+export function getGatherProfile(
+  toolId: string,
+  matKind: 'STONE' | 'DIRT' | 'WOOD_LOG' | 'OTHER'
+): GatherProfile {
+  if (toolId === 'WOODEN_PICKAXE') {
+    return {
+      radius: 4,
+      cooldownTicks: 1,
+      stoneYieldMultiplier: matKind === 'STONE' ? 3 : 1,
+      canGatherStone: true,
+    };
+  }
+  if (toolId === 'HAND') {
+    return {
+      radius: matKind === 'STONE' ? 1 : 2,
+      cooldownTicks: matKind === 'STONE' ? 6 : 1,
+      stoneYieldMultiplier: 1,
+      canGatherStone: true,
+    };
+  }
+  return {
+    radius: 4,
+    cooldownTicks: 1,
+    stoneYieldMultiplier: 1,
+    canGatherStone: true,
+  };
+}
