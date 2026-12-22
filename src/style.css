@@ -571,8 +571,9 @@ body,
   gap: 5px;
   margin-top: 6px;
   padding: 8px;
-  width: 245px;
-  max-height: 230px;
+  width: 440px;
+  max-width: calc(100vw - 260px);
+  max-height: 290px;
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: 10px;
@@ -592,11 +593,11 @@ body,
 }
 
 .terraria-craft-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
   overflow-y: auto;
-  max-height: 185px;
+  max-height: 245px;
   padding-right: 2px;
 }
 

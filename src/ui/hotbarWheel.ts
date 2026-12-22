@@ -16,7 +16,11 @@ export function shouldScrollHotbarForWheelTarget(
 ): boolean {
   if (modalOpen) return false;
   if (target && typeof target.closest === 'function') {
-    if (target.closest('.modal-card, .modal-backdrop, .wiki-sidebar, .wiki-content, .scrollable-pane')) {
+    if (
+      target.closest(
+        '.modal-card, .modal-backdrop, .wiki-sidebar, .wiki-content, .scrollable-pane, .terraria-craft-panel, .terraria-craft-list'
+      )
+    ) {
       return false;
     }
   }

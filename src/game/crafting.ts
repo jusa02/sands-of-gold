@@ -382,6 +382,36 @@ export function getMaxCraftableCount(
   return Number.isFinite(maxBatches) ? Math.max(0, maxBatches) : 0;
 }
 
+export interface CraftModifierState {
+  shiftKey?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+}
+
+export function getRequestedCraftMultiplier(mods?: CraftModifierState | null): 1 | 10 | 100 {
+  if (!mods) return 1;
+  if (mods.ctrlKey || mods.metaKey) return 100;
+  if (mods.shiftKey) return 10;
+  return 1;
+}
+
+export function resolveCraftBatchCount(
+  recipe: CraftingRecipe,
+  inventory: InventorySystem,
+  research: ResearchSystem,
+  mods?: CraftModifierState | null,
+  godMode = false
+): { requested: 1 | 10 | 100; affordable: number; executed: number } {
+  const requested = getRequestedCraftMultiplier(mods);
+  if (!godMode && recipe.requiredResearchId && !research.isUnlocked(recipe.requiredResearchId)) {
+    return { requested, affordable: 0, executed: 0 };
+  }
+  const maxAffordable = getMaxCraftableCount(recipe, inventory, godMode);
+  const safeAffordable = Number.isFinite(maxAffordable) && maxAffordable > 0 ? Math.floor(maxAffordable) : 0;
+  const executed = Math.max(0, Math.min(requested, safeAffordable));
+  return { requested, affordable: safeAffordable, executed };
+}
+
 export function getCraftableRecipes(
   inventory: InventorySystem,
   research: ResearchSystem,

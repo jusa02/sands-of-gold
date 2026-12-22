@@ -13,7 +13,7 @@ import {
   searchWikiEntries,
 } from '../game/wiki';
 import { TIER1_RESEARCH_NODES } from '../game/research';
-import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe, getCraftableRecipes, recycleItemStack } from '../game/crafting';
+import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe, getCraftableRecipes, recycleItemStack, resolveCraftBatchCount } from '../game/crafting';
 import { BAG_COLS, BAG_ROWS, formatStackCount } from '../game/inventory';
 import { KEYBIND_ACTIONS, KeybindAction, isModifierOnlyKey } from '../game/keybinds';
 import { SIM_TICK_RATE_PRESETS } from '../simulation/scheduler';
@@ -516,7 +516,7 @@ export class GameHUD {
 
     const title = document.createElement('div');
     title.className = 'terraria-craft-header';
-    title.innerHTML = `<span>Crafting</span><span style="color:#94a3b8;font-weight:500;">${craftable.length} available</span>`;
+    title.innerHTML = `<span>Crafting <span style="color:#94a3b8;font-weight:500;">(Shift ×10 • Ctrl ×100)</span></span><span style="color:#94a3b8;font-weight:500;">${craftable.length} available</span>`;
     this.craftingPanelEl.appendChild(title);
 
     if (craftable.length === 0) {
@@ -534,7 +534,18 @@ export class GameHUD {
       const btn = document.createElement('button');
       btn.className = 'terraria-craft-item';
       const ingText = rec.ingredients.map((i) => `${i.amount} ${i.itemId}`).join(' + ');
-      btn.title = `${rec.outputName} (x${rec.outputAmount}) — Cost: ${ingText} • Craftable: ${entry.maxBatches === Number.MAX_SAFE_INTEGER ? '∞' : entry.maxBatches}`;
+      const updateTooltip = (mods?: { shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }) => {
+        const info = resolveCraftBatchCount(rec, this.state.bag, this.state.researchSystem, mods, this.state.economy.godMode);
+        const totalOut = info.executed * rec.outputAmount;
+        const maxStr = entry.maxBatches === Number.MAX_SAFE_INTEGER ? '∞' : String(entry.maxBatches);
+        btn.title = `${rec.outputName} (×${rec.outputAmount}) — Cost: ${ingText} • Mode: x${info.requested} (Crafts ${info.executed} batch${info.executed === 1 ? '' : 'es'} → +${totalOut}) • Max: ${maxStr}`;
+      };
+      updateTooltip();
+      btn.onmouseenter = (e) => updateTooltip(e);
+      btn.onmousemove = (e) => updateTooltip(e);
+      btn.oncontextmenu = (e) => {
+        if (e.ctrlKey || e.metaKey) e.preventDefault();
+      };
       btn.innerHTML = `
         <span class="terraria-craft-icon">${rec.outputIcon}</span>
         <span class="terraria-craft-meta">
@@ -543,8 +554,12 @@ export class GameHUD {
         </span>
         <span class="terraria-craft-qty">${entry.maxBatches === Number.MAX_SAFE_INTEGER ? '∞' : formatStackCount(entry.maxBatches)}</span>
       `;
-      btn.onclick = () => {
-        const res = craftRecipe(rec.id, this.state.bag, this.state.researchSystem, 1, this.state.economy.godMode);
+      btn.onclick = (e: MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const info = resolveCraftBatchCount(rec, this.state.bag, this.state.researchSystem, e, this.state.economy.godMode);
+        if (info.executed <= 0) return;
+        const res = craftRecipe(rec.id, this.state.bag, this.state.researchSystem, info.executed, this.state.economy.godMode);
         if (res.success) {
           this.sfx.playUnlock();
           this.renderHotbar();
