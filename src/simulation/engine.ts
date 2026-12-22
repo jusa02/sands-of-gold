@@ -1,7 +1,7 @@
 import { ClimateSystem } from '../game/climate';
 import { AirFields } from './fields';
 import { stepFireWaterExtinguish } from './fireExtinguish';
-import { canWaterBoilInContact, ICE_MELT_TEMP_C, resolveIcePhaseChange } from './waterBoiling';
+import { canWaterBoilInContact, ICE_MELT_TEMP_C, resolveIcePhaseChange, resolveWaterFreezePhaseChange } from './waterBoiling';
 import { canPassDiagonalCorner } from './cornerSeal';
 import { SimScheduler } from './scheduler';
 import {
@@ -647,10 +647,20 @@ export class SandEngine {
         this.wakeChunkAtPixel(x, y);
         return;
       }
-      if (ambient < -1 && pTemp < 0 && y < 830 && this.rand() < 0.02) {
+      const effectiveWaterTempC = Math.min(pTemp, tileTemp, this.air.getAirTemp(tx, ty));
+      const freezePhase = resolveWaterFreezePhaseChange(effectiveWaterTempC);
+      if (freezePhase.nextState === 'ICE') {
         this.cells[i] = Material.ICE;
+        this.temp[i] = Math.round(freezePhase.nextTempC);
         this.updated[i] = stamp;
         this.wakeChunkAtPixel(x, y);
+        if (y + 1 < GRID_H && !this.isSolidBlocked(x, y + 1)) {
+          const belowMat = this.cells[(y + 1) * GRID_W + x] as Material;
+          const belowState = MATERIALS[belowMat].state;
+          if (belowMat === Material.EMPTY || belowState === MaterialState.GAS) {
+            this.swapCells(x, y, x, y + 1, stamp);
+          }
+        }
         return;
       }
       // Fluid thermal buoyancy: warmer water under colder water rises!

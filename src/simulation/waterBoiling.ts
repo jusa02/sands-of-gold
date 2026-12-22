@@ -1,4 +1,6 @@
 export const WATER_BOIL_BASE_TEMP_C = 100;
+export const WATER_FREEZE_TEMP_C = 0.0;
+export const WATER_FREEZE_TEMP_K = 273.15;
 export const ICE_MELT_TEMP_C = 0.1;
 export const ICE_MELT_TEMP_K = 273.25;
 
@@ -53,4 +55,22 @@ export function resolveIcePhaseChange(
     nextState: 'WATER',
     nextTempC: Math.min(safeT, boilC - 1),
   };
+}
+
+/**
+ * Resolves freezing phase change for a liquid WATER cell at `waterTempC`:
+ * - `< 0.0 °C`: freezes into ICE (hysteresis deadband [0.0, 0.1] °C prevents flicker)
+ * - `>= 0.0 °C`: remains WATER
+ */
+export function resolveWaterFreezePhaseChange(
+  waterTempC: number
+): { nextState: 'WATER' | 'ICE'; nextTempC: number } {
+  if (!Number.isFinite(waterTempC)) {
+    return { nextState: 'WATER', nextTempC: 15 };
+  }
+  const safeT = Math.max(-272.15, Math.min(600, waterTempC));
+  if (safeT < WATER_FREEZE_TEMP_C) {
+    return { nextState: 'ICE', nextTempC: safeT };
+  }
+  return { nextState: 'WATER', nextTempC: safeT };
 }

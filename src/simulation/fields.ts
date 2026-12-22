@@ -11,7 +11,7 @@ import {
 } from './gasPhysics';
 import { MACHINE_DEFS, MachineTile, MachineType, TILE_SIZE, TILES_H, TILES_W } from './machines';
 import { Material, MaterialState, MATERIALS } from './materials';
-import { ICE_MELT_TEMP_C } from './waterBoiling';
+import { ICE_MELT_TEMP_C, WATER_FREEZE_TEMP_C } from './waterBoiling';
 
 export { DEFAULT_AIR_COOLING_DAMPING };
 export const DEFAULT_BURN_HEAT_MULTIPLIER = 0.5;
@@ -849,6 +849,11 @@ export class AirFields {
             this.cellTempGrid[ti] = Math.max(-45, Math.min(600, cTemp + delta));
             tC -= delta * cp * 0.04;
             if (centerMat === Material.ICE && (this.cellTempGrid[ti] > ICE_MELT_TEMP_C || tC > ICE_MELT_TEMP_C)) {
+              onWakeTile?.(tx, ty);
+            } else if (
+              centerMat === Material.WATER &&
+              (this.cellTempGrid[ti] < WATER_FREEZE_TEMP_C || tC < WATER_FREEZE_TEMP_C)
+            ) {
               onWakeTile?.(tx, ty);
             }
 
