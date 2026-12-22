@@ -1,4 +1,5 @@
 import { InventorySystem, UNLIMITED_MAX_STACK } from './inventory.ts';
+import { SAPLING_DROP_CHANCE } from '../simulation/treeFarming.ts';
 
 export const DIRT_WATER_SOAK_TICKS = 12;
 
@@ -134,7 +135,9 @@ export const MATERIAL_LOOT_MAP: MaterialLootDef[] = [
 export function collectMinedMaterialsIntoBag(
   scooped: number[],
   bag: InventorySystem,
-  stoneYieldMultiplier = 1
+  stoneYieldMultiplier = 1,
+  randFn: () => number = Math.random,
+  saplingDropChance = SAPLING_DROP_CHANCE
 ): number {
   if (!scooped || scooped.length === 0) return 0;
   const counts = new Map<number, number>();
@@ -143,6 +146,7 @@ export function collectMinedMaterialsIntoBag(
   }
   let totalAdded = 0;
   const safeMult = Number.isFinite(stoneYieldMultiplier) ? Math.max(1, Math.floor(stoneYieldMultiplier)) : 1;
+  const safeChance = Number.isFinite(saplingDropChance) ? Math.max(0, Math.min(1, saplingDropChance)) : SAPLING_DROP_CHANCE;
   for (const def of MATERIAL_LOOT_MAP) {
     const cnt = counts.get(def.material) ?? 0;
     if (cnt <= 0) continue;
@@ -159,6 +163,26 @@ export function collectMinedMaterialsIntoBag(
       toolId: def.toolId,
     });
     totalAdded += amount;
+
+    // Sapling drop chance when gathering leaves (28)
+    if (def.material === 28 && safeChance > 0) {
+      let saplingCount = 0;
+      for (let k = 0; k < amount; k++) {
+        if (randFn() < safeChance) saplingCount++;
+      }
+      if (saplingCount > 0) {
+        bag.addItem({
+          itemId: 'sapling',
+          name: 'Sapling',
+          icon: '🌱',
+          stackCount: saplingCount,
+          maxStack: UNLIMITED_MAX_STACK,
+          category: 'resource',
+          toolId: 'SAPLING',
+        });
+        totalAdded += saplingCount;
+      }
+    }
   }
   return totalAdded;
 }

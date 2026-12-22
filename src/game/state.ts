@@ -22,6 +22,7 @@ import { BlockHealthGrid } from '../simulation/blockHealth';
 import { ExplosiveLauncherSystem } from '../simulation/explosiveLauncher';
 import { clampSimTickRateHz, DEFAULT_SIM_TICK_RATE_HZ } from '../simulation/scheduler';
 import { KeybindManager } from './keybinds';
+import { PlantedSapling, TreeFarmManager } from '../simulation/treeFarming';
 
 export type ToolId =
   | 'HAND'
@@ -31,6 +32,7 @@ export type ToolId =
   | 'DIRT_BLOCK'
   | 'SAND_BLOCK'
   | 'LEAVES_BLOCK'
+  | 'SAPLING'
   | 'RAW_WOOD'
   | 'CONVEYOR'
   | 'SHAKER'
@@ -127,6 +129,7 @@ export interface SaveDataV1 {
   shovelRadius?: number;
   unlockedIds: string[];
   tier1Research?: ResearchSaveState;
+  saplings?: PlantedSapling[];
   gridEnergyJ?: number;
   settings: GameSettings;
   camera: CameraState;
@@ -248,6 +251,7 @@ export class GameState {
   powerGrid = new PowerGrid();
   blockHealth = new BlockHealthGrid(TILES_W, TILES_H);
   explosiveLauncher = new ExplosiveLauncherSystem();
+  treeFarm = new TreeFarmManager();
   keybinds = new KeybindManager();
   floatingTexts: FloatingText[] = [];
   undoStack: UndoAction[] = [];
@@ -395,6 +399,7 @@ export class GameState {
     this.powerGrid.surplusEnergyJ = 0;
     this.blockHealth.reset();
     this.explosiveLauncher.reset();
+    this.treeFarm.clear();
     this.floatingTexts = [];
     this.undoStack = [];
     this.activeTool = 'HAND';
@@ -449,6 +454,7 @@ export class GameState {
       refundRemainder: { ...this.economy.refundRemainder },
       unlockedIds: this.research.filter((r) => r.unlocked).map((r) => r.id),
       tier1Research: this.researchSystem.toJSON(),
+      saplings: this.treeFarm.toJSON(),
       gridEnergyJ: this.powerGrid.getAvailableEnergyJ(),
       settings: { ...this.settings },
       camera: { ...this.camera },
@@ -482,6 +488,7 @@ export class GameState {
       if (unlockedSet.has(r.id) || data.godMode) r.unlocked = true;
     }
     this.researchSystem.fromJSON(data.tier1Research);
+    this.treeFarm.fromJSON(data.saplings);
     this.powerGrid.surplusEnergyJ = Math.max(0, data.gridEnergyJ ?? 0);
     if (data.godMode) {
       this.activateGodMode();

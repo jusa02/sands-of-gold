@@ -350,6 +350,7 @@ export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'sand', name: 'Sand', icon: '🟨', stackCount: 24, maxStack: 999, category: 'resource', toolId: 'SAND_BLOCK' },
   { itemId: 'wood_log', name: 'Wood Log', icon: '🪵', stackCount: 16, maxStack: 999, category: 'resource', toolId: 'RAW_WOOD' },
   { itemId: 'leaves', name: 'Leaves', icon: '🍃', stackCount: 24, maxStack: 999, category: 'resource', toolId: 'LEAVES_BLOCK' },
+  { itemId: 'sapling', name: 'Sapling', icon: '🌱', stackCount: 4, maxStack: 999, category: 'resource', toolId: 'SAPLING' },
   { itemId: 'COAL', name: 'Coal', icon: '◆', stackCount: 30, maxStack: 999, category: 'resource', toolId: 'COAL_BLOCK' },
   { itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 24, maxStack: 999, category: 'resource' },
   { itemId: 'limestone', name: 'Limestone', icon: '⬜', stackCount: 16, maxStack: 999, category: 'resource' },

@@ -554,6 +554,30 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
+  if (state.activeTool === 'SAPLING') {
+    if (engine.inBounds(gx, gy)) {
+      const sapSlot = state.bag.slots.find((s) => s?.itemId === 'sapling' && s.stackCount > 0);
+      if (state.economy.godMode || sapSlot) {
+        const check = state.treeFarm.canPlantAt(engine.cells, GRID_W, GRID_H, gx, gy);
+        if (!check.allowed) {
+          state.addFloatingText(gx, gy - 6, check.reason ?? 'Plant saplings on Dirt', '#f87171');
+          leftDown = false;
+          return;
+        }
+        if (state.treeFarm.plantSapling(engine.cells, GRID_W, GRID_H, gx, gy)) {
+          engine.wakeChunkAtPixel(gx, gy);
+          if (!state.economy.godMode && sapSlot) {
+            state.bag.consumeItem('sapling', 1);
+            hud.renderHotbar();
+          }
+          leftDown = false;
+          sfx.playPlace(false);
+        }
+      }
+    }
+    return;
+  }
+
   if (state.activeTool === 'WOOD_BLOCK') {
     if (engine.inBounds(gx, gy)) {
       const woodSlot = state.bag.slots.find((s) => s?.itemId === 'wood_block' && s.stackCount > 0);
@@ -1598,6 +1622,42 @@ function frame(now: number): void {
       const surplusW = Math.max(0, engine.air.gridSupplyW - engine.air.gridDemandW);
       if (surplusW > 0) {
         state.powerGrid.surplusEnergyJ = Math.min(1e9, state.powerGrid.surplusEnergyJ + surplusW * (1 / 60));
+      }
+      if (engine.tick % engine.scheduler.secondaryIntervalTicks === 0 && state.treeFarm.saplings.size > 0) {
+        const secDt = engine.scheduler.secondaryIntervalTicks / Math.max(10, state.settings.simTickRateHz);
+        const farmRes = state.treeFarm.stepSaplings(
+          engine.cells,
+          GRID_W,
+          GRID_H,
+          secDt,
+          (sx, sy) => engine.air.getAirTemp(Math.floor(sx / TILE_SIZE), Math.floor(sy / TILE_SIZE)),
+          (sx, sy) => {
+            for (let dy = -6; dy <= 2; dy++) {
+              for (let dx = -3; dx <= 3; dx++) {
+                if (engine.inBounds(sx + dx, sy + dy) && engine.getCell(sx + dx, sy + dy) === Material.WATER) {
+                  return true;
+                }
+              }
+            }
+            return false;
+          },
+          (sx, sy) => engine.wakeChunkAtPixel(sx, sy),
+          () => {
+            state.bag.addItem({
+              itemId: 'sapling',
+              name: 'Sapling',
+              icon: '🌱',
+              stackCount: 1,
+              maxStack: Number.MAX_SAFE_INTEGER,
+              category: 'resource',
+              toolId: 'SAPLING',
+            });
+            hud.renderHotbar();
+          }
+        );
+        if (farmRes.grown > 0) {
+          sfx.playPlace(false);
+        }
       }
       stepEnemiesAndDefenses(simX0, simY0, simX1 - simX0, simY1 - simY0);
       state.stepFloatingTexts();

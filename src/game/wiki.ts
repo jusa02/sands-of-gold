@@ -13,6 +13,13 @@ import {
 import { DEFAULT_AIR_COOLING_DAMPING, P_BASE_BAR, T_BASE_K } from '../simulation/gasPhysics.ts';
 import { CALCINATION_TEMP_C, LEAF_IGNITION_TEMP_C, WOOD_IGNITION_TEMP_C } from '../simulation/firstFireConcrete.ts';
 import { HAND_CRANK_DEFAULT_WATTS, WATERWHEEL_MAX_WATTS } from '../simulation/earlyGenerators.ts';
+import {
+  SAPLING_BASE_GROW_SECONDS,
+  SAPLING_DROP_CHANCE,
+  SAPLING_MAX_TEMP_C,
+  SAPLING_MIN_TEMP_C,
+  SAPLING_MOISTURE_MULTIPLIER,
+} from '../simulation/treeFarming.ts';
 
 export type WikiCategory =
   | 'Blocks & Insulation'
@@ -1116,6 +1123,30 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
       { label: 'Ignition Temp', value: `${LEAF_IGNITION_TEMP_C} °C` },
       { label: 'Burn Heat Rate', value: `${(FUEL_PROFILES.leaves.burnHeatW / 1000).toFixed(1)} kW` },
       { label: 'Burn Duration', value: `${FUEL_PROFILES.leaves.burnDurationS} s` },
+    ],
+  },
+
+  sapling: {
+    id: 'sapling',
+    name: 'Sapling',
+    icon: '🌱',
+    category: 'Resources',
+    summary: 'Tree seed dropped when gathering Leaves. Plant directly on Dirt to grow sustainable Wood Logs and Leaves.',
+    howToUse: [
+      'Gather Leaves from tree canopies for a chance to drop Saplings.',
+      'Equip Sapling and Left-Click an open air cell directly above a Dirt tile.',
+    ],
+    interactions: [
+      `Grows within ${SAPLING_MIN_TEMP_C} °C – ${SAPLING_MAX_TEMP_C} °C; falling Rain or nearby Water accelerates growth by ${SAPLING_MOISTURE_MULTIPLIER}x.`,
+      'Uproots and returns to your inventory if the Dirt below breaks or turns into Sand.',
+    ],
+    warnings: ['Needs overhead air clearance to mature into a full tree.'],
+    relatedIds: ['leaves', 'wood_log', 'WATER_BRUSH'],
+    keywords: ['sapling', 'tree', 'farm', 'seed', 'dirt', 'rain'],
+    getLiveStats: () => [
+      { label: 'Leaf Drop Chance', value: `${Math.round(SAPLING_DROP_CHANCE * 100)}%` },
+      { label: 'Temp Window', value: `${SAPLING_MIN_TEMP_C}°C – ${SAPLING_MAX_TEMP_C}°C` },
+      { label: 'Base Grow Time', value: `${SAPLING_BASE_GROW_SECONDS} s (${SAPLING_MOISTURE_MULTIPLIER}x in rain)` },
     ],
   },
 
