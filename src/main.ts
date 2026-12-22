@@ -29,6 +29,7 @@ import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
 import { canPlaceInventoryItemInWorld, collectMinedMaterialsIntoBag, getGatherProfile } from './game/dirtWoodRules';
 import { tryStrikeFireAtCell } from './simulation/firstFireConcrete';
+import { isWithinReachTiles } from './game/energyUpgrades';
 import { computeNextHotbarIndex, computeZoomedCamera, resolveWheelAction, shouldScrollHotbarForWheelTarget } from './ui/hotbarWheel';
 import { SimScheduler } from './simulation/scheduler';
 import { createCameraViewport, isPointInViewport, VisualAnimationManager } from './ui/visualCulling';
@@ -416,6 +417,21 @@ function performUndo(): void {
 
 function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
   if (!state.started || hud.isModalOpen()) return;
+
+  const isRangedWeapon = state.activeTool === 'FLAMETHROWER' || state.activeTool === 'EXPLOSIVE_LAUNCHER';
+  if (!isRangedWeapon) {
+    const inReach = isWithinReachTiles(
+      player.x + player.w / 2,
+      player.y + player.h / 2,
+      gx,
+      gy,
+      state.playerReachTiles,
+      state.economy.godMode
+    );
+    if (!inReach) {
+      return;
+    }
+  }
 
   if (state.activeTool === 'WATER_BRUSH') {
     if (engine.inBounds(gx, gy)) {
@@ -1608,7 +1624,14 @@ function frame(now: number): void {
     for (let substep = 0; substep < schedStep.steps; substep++) {
       perfSimTicksCount++;
       state.climate.step();
-      player.step(engine, input);
+      player.step(
+        engine,
+        input,
+        state.energyUpgrades.getFlightDurationS(),
+        state.energyUpgrades.getFlightRechargeMultiplier(),
+        state.energyUpgrades.getMoveSpeedMultiplier(),
+        state.economy.godMode
+      );
       if (state.started && !hud.isModalOpen()) {
         const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
         if (leftDown) {

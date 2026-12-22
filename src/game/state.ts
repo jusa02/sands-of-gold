@@ -23,6 +23,7 @@ import { ExplosiveLauncherSystem } from '../simulation/explosiveLauncher';
 import { clampSimTickRateHz, DEFAULT_SIM_TICK_RATE_HZ } from '../simulation/scheduler';
 import { KeybindManager } from './keybinds';
 import { PlantedSapling, TreeFarmManager } from '../simulation/treeFarming';
+import { EnergyUpgradeSystem, EnergyUpgradesSaveState } from './energyUpgrades';
 
 export type ToolId =
   | 'HAND'
@@ -131,6 +132,7 @@ export interface SaveDataV1 {
   shovelRadius?: number;
   unlockedIds: string[];
   tier1Research?: ResearchSaveState;
+  energyUpgrades?: EnergyUpgradesSaveState;
   saplings?: PlantedSapling[];
   gridEnergyJ?: number;
   settings: GameSettings;
@@ -254,7 +256,12 @@ export class GameState {
   blockHealth = new BlockHealthGrid(TILES_W, TILES_H);
   explosiveLauncher = new ExplosiveLauncherSystem();
   treeFarm = new TreeFarmManager();
+  energyUpgrades = new EnergyUpgradeSystem();
   keybinds = new KeybindManager();
+
+  get playerReachTiles(): number {
+    return this.energyUpgrades.getReachTiles();
+  }
   floatingTexts: FloatingText[] = [];
   undoStack: UndoAction[] = [];
 
@@ -402,6 +409,7 @@ export class GameState {
     this.blockHealth.reset();
     this.explosiveLauncher.reset();
     this.treeFarm.clear();
+    this.energyUpgrades.reset();
     this.floatingTexts = [];
     this.undoStack = [];
     this.activeTool = 'HAND';
@@ -456,6 +464,7 @@ export class GameState {
       refundRemainder: { ...this.economy.refundRemainder },
       unlockedIds: this.research.filter((r) => r.unlocked).map((r) => r.id),
       tier1Research: this.researchSystem.toJSON(),
+      energyUpgrades: this.energyUpgrades.toJSON(),
       saplings: this.treeFarm.toJSON(),
       gridEnergyJ: this.powerGrid.getAvailableEnergyJ(),
       settings: { ...this.settings },
@@ -490,6 +499,7 @@ export class GameState {
       if (unlockedSet.has(r.id) || data.godMode) r.unlocked = true;
     }
     this.researchSystem.fromJSON(data.tier1Research);
+    this.energyUpgrades.fromJSON(data.energyUpgrades);
     this.treeFarm.fromJSON(data.saplings);
     this.powerGrid.surplusEnergyJ = Math.max(0, data.gridEnergyJ ?? 0);
     if (data.godMode) {

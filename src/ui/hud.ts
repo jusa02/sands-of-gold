@@ -18,6 +18,7 @@ import { BAG_COLS, BAG_ROWS, formatStackCount } from '../game/inventory';
 import { KEYBIND_ACTIONS, KeybindAction, isModifierOnlyKey } from '../game/keybinds';
 import { SIM_TICK_RATE_PRESETS } from '../simulation/scheduler';
 import { BiomeBannerController } from './biomeBanner';
+import { ENERGY_UPGRADE_DEFS, EnergyUpgradeId } from '../game/energyUpgrades';
 
 interface HotbarDef {
   id: ToolId;
@@ -74,6 +75,7 @@ export class GameHUD {
   private callbacks: HudCallbacks;
 
   private researchOpen = false;
+  private researchTab: 'tech' | 'exo' = 'tech';
   private settingsOpen = false;
   private wikiOpen = false;
   private wikiSearch = '';
@@ -1098,13 +1100,57 @@ export class GameHUD {
       const canBuyRP = this.state.powerGrid.getAvailableEnergyJ() >= nextCostJ;
       const god = this.state.economy.godMode;
 
+      const exo = this.state.energyUpgrades;
+      const availJ = this.state.powerGrid.getAvailableEnergyJ();
+      const exoCards = ENERGY_UPGRADE_DEFS.map((def) => {
+        const lvl = exo.getLevel(def.id);
+        const maxed = lvl >= def.maxLevel;
+        const nextCostJ = exo.getNextCostJ(def.id);
+        const prereqsMet = exo.hasMetPrerequisites(def.id);
+        const canBuy = !maxed && (god || exo.canPurchase(def.id, this.state.powerGrid));
+        const curStat = def.formatStat(lvl);
+        const nextStat = maxed ? 'MAX' : def.formatStat(lvl + 1);
+        const preNames = def.prerequisites
+          .map((pid) => ENERGY_UPGRADE_DEFS.find((d) => d.id === pid)?.name ?? pid)
+          .join(', ');
+        return `
+          <div class="research-item ${lvl > 0 ? 'unlocked' : ''}">
+            <div class="research-info">
+              <h4>${def.icon} ${def.name} (Lv ${lvl}/${def.maxLevel})</h4>
+              <p>${def.description} &bull; <b>${curStat}</b>${maxed ? '' : ` &rarr; <span style="color:#38bdf8;">${nextStat}</span>`}</p>
+              ${!prereqsMet ? `<p style="color:#f87171;">Requires: ${preNames}</p>` : ''}
+            </div>
+            ${
+              maxed
+                ? `<span style="color:#4ade80;font-weight:700;font-size:12px;">MAX</span>`
+                : `<button class="btn ${canBuy ? 'btn-primary' : ''}" data-exo-buy="${def.id}" ${canBuy ? '' : 'disabled'}>${god ? 'Free' : `${((nextCostJ ?? 0) / 1000).toFixed(1)} kJ`}</button>`
+            }
+          </div>
+        `;
+      }).join('');
+
       this.modalContainer.innerHTML = `
         <div class="modal-card" style="max-height:85vh;overflow-y:auto;">
           <div class="modal-header">
-            <h2>Research, Crafting &amp; Trade <span style="color:#facc15;font-size:14px;margin-left:8px;">(${god ? '∞' : this.state.gold} Gold)</span></h2>
-            <button class="btn" id="modal-close">Close</button>
+            <h2>Research &amp; Exo-Upgrades <span style="color:#facc15;font-size:14px;margin-left:8px;">(${god ? '∞' : this.state.gold} Gold)</span></h2>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button class="btn ${this.researchTab === 'tech' ? 'btn-primary' : ''}" id="tab-res-tech">Tech Tree (${rs.researchPoints} RP)</button>
+              <button class="btn ${this.researchTab === 'exo' ? 'btn-primary' : ''}" id="tab-res-exo">Exo-Upgrades (${(availJ / 1000).toFixed(1)} kJ)</button>
+              <button class="btn" id="modal-close">Close</button>
+            </div>
           </div>
 
+          <div style="display:${this.researchTab === 'exo' ? 'block' : 'none'};margin-bottom:14px;">
+            <div style="background:rgba(15,23,42,0.7);border:1px solid #334155;border-radius:8px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:700;color:#fbbf24;">Augments &amp; Exo-Systems (Energy-Purchased)</div>
+                <div style="font-size:12px;color:#94a3b8;">Spend accumulated electrical energy directly &bull; Reach: <b>${exo.getReachTiles()} tiles</b> &bull; Flight: <b>${exo.getFlightDurationS().toFixed(1)} s</b> &bull; Available: <b>${(availJ / 1000).toFixed(1)} kJ</b></div>
+              </div>
+            </div>
+            <div class="research-grid">${exoCards}</div>
+          </div>
+
+          <div style="display:${this.researchTab === 'tech' ? 'block' : 'none'};">
           <div style="background:rgba(15,23,42,0.7);border:1px solid #334155;border-radius:8px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
             <div>
               <div style="font-weight:700;color:#38bdf8;">Tier 1 Energy Research (${rs.researchPoints} RP)</div>
@@ -1294,10 +1340,34 @@ export class GameHUD {
               })
               .join('')}
           </div>
+          </div>
         </div>
       `;
 
       this.modalContainer.querySelector('#modal-close')!.addEventListener('click', () => this.closeModals());
+      this.modalContainer.querySelector('#tab-res-tech')?.addEventListener('click', () => {
+        this.researchTab = 'tech';
+        this.renderModal();
+      });
+      this.modalContainer.querySelector('#tab-res-exo')?.addEventListener('click', () => {
+        this.researchTab = 'exo';
+        this.renderModal();
+      });
+      this.modalContainer.querySelectorAll('[data-exo-buy]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = (btn as HTMLElement).dataset.exoBuy as EnergyUpgradeId;
+          const ok = this.state.economy.godMode
+            ? (() => {
+                this.state.powerGrid.surplusEnergyJ += 1_000_000;
+                return this.state.energyUpgrades.purchase(id, this.state.powerGrid);
+              })()
+            : this.state.energyUpgrades.purchase(id, this.state.powerGrid);
+          if (ok) {
+            this.sfx.playUnlock();
+            this.renderModal();
+          }
+        });
+      });
       this.modalContainer.querySelector('#btn-buy-rp')?.addEventListener('click', () => {
         if (this.state.researchSystem.buyResearchPoint(this.state.powerGrid)) {
           this.sfx.playUnlock();

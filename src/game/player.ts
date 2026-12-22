@@ -22,6 +22,8 @@ export class Player {
   onGround = false;
   inWater = false;
   jetActive = false;
+  flightFuelS = 1.5;
+  maxFlightS = 1.5;
   walkAnim = 0;
 
   reset(engine: SandEngine): void {
@@ -31,6 +33,7 @@ export class Player {
     this.vy = 0;
     this.facing = 1;
     this.onGround = false;
+    this.flightFuelS = this.maxFlightS;
     // Drop onto surface cleanly
     for (let y = 600; y < 880; y++) {
       if (this.isSolidForBody(engine, Math.floor(this.x), y + this.h)) {
@@ -73,10 +76,24 @@ export class Player {
     return engine.getCell(cx, cy) === Material.WATER;
   }
 
-  step(engine: SandEngine, input: PlayerInput): void {
+  step(
+    engine: SandEngine,
+    input: PlayerInput,
+    maxFlightS = 1.5,
+    rechargeMult = 1.0,
+    moveMult = 1.0,
+    godMode = false
+  ): void {
     this.inWater = this.checkWater(engine);
+    this.maxFlightS = Math.max(0.5, Number.isFinite(maxFlightS) ? maxFlightS : 1.5);
+    if (this.flightFuelS > this.maxFlightS) this.flightFuelS = this.maxFlightS;
 
-    const moveSpeed = this.inWater ? 0.85 : 1.35;
+    if (this.onGround || this.inWater) {
+      this.flightFuelS = Math.min(this.maxFlightS, this.flightFuelS + (1 / 60) * 1.6 * rechargeMult);
+    }
+
+    const safeMoveMult = Number.isFinite(moveMult) ? Math.max(0.5, moveMult) : 1.0;
+    const moveSpeed = (this.inWater ? 0.85 : 1.35) * safeMoveMult;
     let targetVx = 0;
     if (input.left) {
       targetVx -= moveSpeed;
@@ -103,14 +120,17 @@ export class Player {
     this.jetActive = false;
     if (input.jump) {
       if (this.onGround) {
-        this.vy = -2.35;
+        this.vy = -2.35 * (1 + (safeMoveMult - 1) * 0.5);
         this.onGround = false;
       } else if (this.inWater) {
         this.vy = Math.max(this.vy - 0.18, -1.35);
-      } else {
+      } else if (godMode || this.flightFuelS > 0) {
         // Jetpack boost
         this.vy = Math.max(this.vy - 0.23, -2.0);
         this.jetActive = true;
+        if (!godMode) {
+          this.flightFuelS = Math.max(0, this.flightFuelS - 1 / 60);
+        }
       }
     } else if (input.down && this.inWater) {
       this.vy = Math.min(this.vy + 0.12, 1.5);
