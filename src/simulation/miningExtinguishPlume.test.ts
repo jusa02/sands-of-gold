@@ -30,34 +30,34 @@ test('1. Pickaxe removal & research mining: no pickaxe exists and mining_efficie
   assert.ok(researchedStone.stoneYieldMultiplier > baseStone.stoneYieldMultiplier);
 });
 
-test('2. 1.5s water extinguishment: brief contact fades fire, 1.5s sustained contact extinguishes it', () => {
-  assert.equal(FIRE_EXTINGUISH_DURATION_SEC, 1.5);
+test('2. Fast water extinguishment: brief contact fades fire, 0.3s sustained contact extinguishes it', () => {
+  assert.equal(FIRE_EXTINGUISH_DURATION_SEC, 0.3);
 
   let exposure = 0;
   let life = 180;
   const dt = 1 / 60;
 
-  // Brief splash (0.5s = 30 ticks): fades flame, does NOT immediately extinguish
-  for (let t = 0; t < 30; t++) {
+  // Brief splash (0.1s = 6 ticks): fades flame, does NOT immediately extinguish
+  for (let t = 0; t < 6; t++) {
     const res = stepFireWaterExtinguish(exposure, true, dt, life);
     exposure = res.exposureSec;
     life = res.nextLife;
     assert.equal(res.extinguished, false);
   }
-  assert.ok(exposure > 0.45 && exposure < 0.55);
+  assert.ok(exposure > 0.08 && exposure < 0.12);
   assert.ok(life < 180, 'Flame intensity/life should dampen during water contact');
 
-  // Stop water for 0.2s -> smooth decay without instant flicker
-  for (let t = 0; t < 12; t++) {
+  // Stop water for 0.1s -> smooth decay without instant flicker
+  for (let t = 0; t < 6; t++) {
     const res = stepFireWaterExtinguish(exposure, false, dt, life);
     exposure = res.exposureSec;
     assert.equal(res.extinguished, false);
   }
-  assert.ok(exposure > 0.35);
+  assert.ok(exposure > 0.05);
 
-  // Sustained contact for remaining ~1.2s -> extinguishes cleanly at 1.5s total
+  // Sustained contact for remaining ~0.25s -> extinguishes cleanly by 0.3s total
   let extinguished = false;
-  for (let t = 0; t < 90; t++) {
+  for (let t = 0; t < 24; t++) {
     const res = stepFireWaterExtinguish(exposure, true, dt, life);
     exposure = res.exposureSec;
     life = res.nextLife;

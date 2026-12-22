@@ -2,6 +2,7 @@ import { ClimateSystem } from '../game/climate';
 import { AirFields } from './fields';
 import { stepFireWaterExtinguish } from './fireExtinguish';
 import { canWaterBoilInContact } from './waterBoiling';
+import { canPassDiagonalCorner } from './cornerSeal';
 import { SimScheduler } from './scheduler';
 import {
   CostMap,
@@ -536,6 +537,16 @@ export class SandEngine {
     }
   }
 
+  private isCellSolidBarrier(cx: number, cy: number): boolean {
+    if (!this.inBounds(cx, cy)) return true;
+    if (this.isSolidBlocked(cx, cy)) return true;
+    return MATERIALS[this.cells[cy * GRID_W + cx] as Material].state === MaterialState.STATIC;
+  }
+
+  private canMoveDiagonally(x: number, y: number, nx: number, ny: number): boolean {
+    return canPassDiagonalCorner(x, y, nx, ny, (cx, cy) => this.isCellSolidBarrier(cx, cy));
+  }
+
   private canDisplace(mover: Material, targetX: number, targetY: number): boolean {
     if (!this.inBounds(targetX, targetY)) return false;
     if (this.isSolidBlocked(targetX, targetY)) return false;
@@ -741,11 +752,11 @@ export class SandEngine {
         return;
       }
       const dir = this.rand() < 0.5 ? -1 : 1;
-      if (this.canDisplace(mat, x + dir, y + 1) && !this.isSolidBlocked(x + dir, y)) {
+      if (this.canDisplace(mat, x + dir, y + 1) && this.canMoveDiagonally(x, y, x + dir, y + 1)) {
         this.swapCells(x, y, x + dir, y + 1, stamp);
         return;
       }
-      if (this.canDisplace(mat, x - dir, y + 1) && !this.isSolidBlocked(x - dir, y)) {
+      if (this.canDisplace(mat, x - dir, y + 1) && this.canMoveDiagonally(x, y, x - dir, y + 1)) {
         this.swapCells(x, y, x - dir, y + 1, stamp);
         return;
       }
@@ -755,11 +766,11 @@ export class SandEngine {
         return;
       }
       const dir = this.rand() < 0.5 ? -1 : 1;
-      if (this.canDisplace(mat, x + dir, y + 1)) {
+      if (this.canDisplace(mat, x + dir, y + 1) && this.canMoveDiagonally(x, y, x + dir, y + 1)) {
         this.swapCells(x, y, x + dir, y + 1, stamp);
         return;
       }
-      if (this.canDisplace(mat, x - dir, y + 1)) {
+      if (this.canDisplace(mat, x - dir, y + 1) && this.canMoveDiagonally(x, y, x - dir, y + 1)) {
         this.swapCells(x, y, x - dir, y + 1, stamp);
         return;
       }
@@ -828,7 +839,8 @@ export class SandEngine {
         }
       }
 
-      const ext = stepFireWaterExtinguish(this.fireWaterExposure[i], waterIdx >= 0, 1 / 60, this.life[i]);
+      const stepDt = 1 / Math.max(10, this.scheduler.simHz);
+      const ext = stepFireWaterExtinguish(this.fireWaterExposure[i], waterIdx >= 0, stepDt, this.life[i]);
       this.fireWaterExposure[i] = ext.exposureSec;
       if (ext.extinguished) {
         this.cells[i] = Material.EMPTY;
@@ -839,7 +851,7 @@ export class SandEngine {
       }
       if (waterIdx >= 0) {
         this.life[i] = ext.nextLife;
-        this.temp[i] = Math.round(this.temp[i] + (20 - this.temp[i]) * 0.14);
+        this.temp[i] = Math.round(this.temp[i] + (20 - this.temp[i]) * 0.35);
         if (this.temp[i] >= 100 && this.rand() < 0.08) {
           this.cells[waterIdx] = Material.STEAM;
           this.life[waterIdx] = 140;
@@ -935,7 +947,8 @@ export class SandEngine {
           this.wakeChunkAtPixel(nx, ny);
         }
       }
-      const ext = stepFireWaterExtinguish(this.fireWaterExposure[i], waterIdx >= 0, 1 / 60, this.life[i]);
+      const stepDt = 1 / Math.max(10, this.scheduler.simHz);
+      const ext = stepFireWaterExtinguish(this.fireWaterExposure[i], waterIdx >= 0, stepDt, this.life[i]);
       this.fireWaterExposure[i] = ext.exposureSec;
       if (ext.extinguished) {
         this.cells[i] = isWood ? Material.WOOD_LOG : Material.COAL;
@@ -946,7 +959,7 @@ export class SandEngine {
       }
       if (waterIdx >= 0) {
         this.life[i] = ext.nextLife;
-        this.temp[i] = Math.round(this.temp[i] + (20 - this.temp[i]) * 0.14);
+        this.temp[i] = Math.round(this.temp[i] + (20 - this.temp[i]) * 0.35);
         if (this.temp[i] >= 100 && this.rand() < 0.08) {
           this.cells[waterIdx] = Material.STEAM;
           this.life[waterIdx] = 120;
@@ -1012,7 +1025,12 @@ export class SandEngine {
 
       const nx = x + dx;
       const ny = y + dy;
-      if (this.inBounds(nx, ny) && !this.isSolidBlocked(nx, ny) && this.cells[ny * GRID_W + nx] === Material.EMPTY) {
+      if (
+        this.inBounds(nx, ny) &&
+        !this.isSolidBlocked(nx, ny) &&
+        this.cells[ny * GRID_W + nx] === Material.EMPTY &&
+        this.canMoveDiagonally(x, y, nx, ny)
+      ) {
         this.swapCells(x, y, nx, ny, stamp);
       } else {
         const sx = x + (dx !== 0 ? dx : this.rand() < 0.5 ? -1 : 1);

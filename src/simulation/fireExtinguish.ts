@@ -1,4 +1,4 @@
-export const FIRE_EXTINGUISH_DURATION_SEC = 1.5;
+export const FIRE_EXTINGUISH_DURATION_SEC = 0.3;
 
 export interface FireExtinguishStepResult {
   exposureSec: number;
@@ -10,7 +10,7 @@ export interface FireExtinguishStepResult {
 /**
  * Advances fire/burning-fuel water exposure on a fixed timestep (dt).
  * - Sustained water contact dampens flame intensity immediately and extinguishes
- *   completely after `durationSec` (default 1.5s) of accumulated exposure.
+ *   completely after `durationSec` (default 0.3s) of accumulated exposure.
  * - Brief splashes that end early decay exposure smoothly without instant deletion.
  */
 export function stepFireWaterExtinguish(
@@ -31,7 +31,7 @@ export function stepFireWaterExtinguish(
     const extinguished = nextExposure >= safeDuration - 1e-6;
     const nextLife = extinguished
       ? 0
-      : Math.max(1, Math.min(safeLife, Math.ceil(safeLife * (0.35 + 0.65 * intensityRatio))));
+      : Math.max(1, Math.min(safeLife, Math.ceil(safeLife * (0.15 + 0.85 * intensityRatio))));
     return {
       exposureSec: extinguished ? 0 : nextExposure,
       intensityRatio,
