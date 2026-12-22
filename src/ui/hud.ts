@@ -18,6 +18,12 @@ import { BAG_COLS, BAG_ROWS, formatStackCount } from '../game/inventory';
 import { KEYBIND_ACTIONS, KeybindAction, isModifierOnlyKey } from '../game/keybinds';
 import { SIM_TICK_RATE_PRESETS } from '../simulation/scheduler';
 import { BiomeBannerController } from './biomeBanner';
+import {
+  DEFAULT_ENERGY_GRAPH_CAPACITY,
+  EnergyGraphModalState,
+  EnergyProductionBuffer,
+  formatWattsLabel,
+} from './energyGraph';
 import { ENERGY_UPGRADE_DEFS, EnergyUpgradeId } from '../game/energyUpgrades';
 
 interface HotbarDef {
@@ -87,7 +93,11 @@ export class GameHUD {
 
   private goldEl!: HTMLElement;
   private climateEl!: HTMLElement;
-  private gridEl!: HTMLElement;
+  readonly energyGraph = new EnergyProductionBuffer();
+  readonly energyGraphModal = new EnergyGraphModalState();
+  private energyPlotCoords = new Float32Array(DEFAULT_ENERGY_GRAPH_CAPACITY * 2);
+  private energyGraphMiniCanvas!: HTMLCanvasElement;
+  private energyGraphMiniLabelEl!: HTMLElement;
   private pressureBtnEl!: HTMLButtonElement;
   private heatBtnEl!: HTMLButtonElement;
   private biomeBannerEl!: HTMLElement;
@@ -136,8 +146,6 @@ export class GameHUD {
     leftGroup.innerHTML = `
       <span id="hud-climate" style="font-size:12px;font-weight:600;color:#bae6fd;">Spring • +15°C</span>
       <div style="width:1px;height:18px;background:rgba(148,163,184,0.2)"></div>
-      <span id="hud-grid" style="font-size:12px;font-weight:600;color:#4ade80;" title="Electrical Grid Supply / Demand">⚡ 0.0 / 0.0 kW (100%)</span>
-      <div style="width:1px;height:18px;background:rgba(148,163,184,0.2)"></div>
       <div class="gold-readout" title="Collected Gold">
         <span class="gold-dot"></span>
         <span id="hud-gold">0</span>
@@ -150,6 +158,11 @@ export class GameHUD {
     const overlayGroup = document.createElement('div');
     overlayGroup.className = 'pill-group hud-interactive';
     overlayGroup.innerHTML = `
+      <button type="button" class="energy-graph-mini hud-interactive" id="hud-energy-graph" title="Energy Production (60s) — Click to expand">
+        <canvas id="energy-graph-mini-canvas" width="136" height="28"></canvas>
+        <span class="energy-graph-mini-title">POWER</span>
+        <span class="energy-graph-mini-label" id="energy-graph-mini-label">0.0 W</span>
+      </button>
       <button class="btn" id="hud-pressure" title="Toggle Pressure Overlay" aria-pressed="false">Pressure</button>
       <button class="btn" id="hud-heat" title="Toggle Temperature Overlay" aria-pressed="false">Temp</button>
     `;
@@ -259,7 +272,9 @@ export class GameHUD {
     this.minimapCanvas = minimapBox.querySelector('#minimap-canvas')!;
     this.minimapCoordsEl = minimapBox.querySelector('#minimap-coords')!;
     this.climateEl = topBar.querySelector('#hud-climate')!;
-    this.gridEl = topBar.querySelector('#hud-grid')!;
+    const energyGraphBtn = topBar.querySelector('#hud-energy-graph') as HTMLButtonElement;
+    this.energyGraphMiniCanvas = topBar.querySelector('#energy-graph-mini-canvas')!;
+    this.energyGraphMiniLabelEl = topBar.querySelector('#energy-graph-mini-label')!;
     this.pressureBtnEl = topBar.querySelector('#hud-pressure')!;
     this.heatBtnEl = topBar.querySelector('#hud-heat')!;
     this.goldEl = topBar.querySelector('#hud-gold')!;
@@ -276,6 +291,15 @@ export class GameHUD {
     this.legendEl = legend;
     this.modalContainer = modalContainer;
     this.titleOverlay = titleOverlay;
+
+    const stopPtr = (e: Event) => e.stopPropagation();
+    energyGraphBtn.addEventListener('mousedown', stopPtr);
+    energyGraphBtn.addEventListener('pointerdown', stopPtr);
+    energyGraphBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.energyGraphModal.toggle();
+      this.renderModal();
+    });
 
     this.pressureBtnEl.addEventListener('click', () => {
       this.state.overlayMode = this.state.overlayMode === 'PRESSURE' ? 'NONE' : 'PRESSURE';
@@ -642,21 +666,111 @@ export class GameHUD {
     this.minimapCoordsEl.textContent = `${Math.round(px)}, ${Math.round(py)}`;
   }
 
+  recordEnergySample(dtSec: number, watts: number): void {
+    this.energyGraphMiniLabelEl.textContent = formatWattsLabel(watts);
+    const sampled = this.energyGraph.step(dtSec, watts);
+    if (!sampled && this.energyGraph.getSampleCount() > 0) return;
+    if (this.energyGraph.getSampleCount() === 0) {
+      this.energyGraph.recordSample(watts);
+    }
+    this.drawEnergyGraphCanvas(this.energyGraphMiniCanvas, false);
+    if (this.energyGraphModal.expanded) {
+      const expCanvas = this.modalContainer.querySelector('#energy-graph-expanded-canvas') as HTMLCanvasElement | null;
+      if (expCanvas) {
+        this.drawEnergyGraphCanvas(expCanvas, true);
+      }
+    }
+  }
+
+  private drawEnergyGraphCanvas(canvas: HTMLCanvasElement, expanded: boolean): void {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const padL = expanded ? 52 : 2;
+    const padR = expanded ? 12 : 2;
+    const padT = expanded ? 14 : 10;
+    const padB = expanded ? 24 : 2;
+    const innerW = Math.max(10, w - padL - padR);
+    const innerH = Math.max(10, h - padT - padB);
+    const stats = this.energyGraph.getStats();
+
+    if (expanded) {
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+      ctx.fillRect(padL, padT, innerW, innerH);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.font = '10px monospace';
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'right';
+      for (let g = 0; g <= 4; g++) {
+        const frac = g / 4;
+        const gy = padT + (1 - frac) * innerH;
+        ctx.beginPath();
+        ctx.moveTo(padL, gy);
+        ctx.lineTo(padL + innerW, gy);
+        ctx.stroke();
+        ctx.fillText(formatWattsLabel(stats.yMaxW * frac), padL - 6, gy + 3);
+      }
+
+      // X-axis time markers
+      ctx.textAlign = 'center';
+      ctx.fillText('-60s', padL, h - 6);
+      ctx.fillText('-30s', padL + innerW / 2, h - 6);
+      ctx.fillText('Now', padL + innerW - 10, h - 6);
+
+      // Next automatic Research Point threshold dashed line
+      const nextRpW = this.state.researchSystem.powerThresholdForPoint();
+      if (Number.isFinite(nextRpW) && nextRpW > 0 && nextRpW <= stats.yMaxW) {
+        const ry = padT + (1 - nextRpW / stats.yMaxW) * innerH;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padL, ry);
+        ctx.lineTo(padL + innerW, ry);
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.textAlign = 'left';
+        ctx.fillText(`Next RP: ${formatWattsLabel(nextRpW)}`, padL + 6, Math.max(padT + 10, ry - 4));
+        ctx.restore();
+      }
+    }
+
+    const pts = this.energyGraph.writePlotCoords(this.energyPlotCoords, innerW, innerH, 0, 0);
+    if (pts <= 0) return;
+
+    ctx.save();
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = expanded ? 2 : 1.5;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < pts; i++) {
+      const px = padL + this.energyPlotCoords[i * 2];
+      const py = padT + this.energyPlotCoords[i * 2 + 1];
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Subtle fill under curve
+    const lastX = padL + this.energyPlotCoords[(pts - 1) * 2];
+    const firstX = padL + this.energyPlotCoords[0];
+    ctx.lineTo(lastX, padT + innerH);
+    ctx.lineTo(firstX, padT + innerH);
+    ctx.closePath();
+    ctx.fillStyle = expanded ? 'rgba(74, 222, 128, 0.14)' : 'rgba(74, 222, 128, 0.18)';
+    ctx.fill();
+    ctx.restore();
+  }
+
   syncTopBar(): void {
     const c = this.state.climate;
     const sign = c.ambientTemp >= 0 ? '+' : '';
     this.climateEl.textContent = `${c.season} • ${sign}${Math.round(c.ambientTemp)}°C • ${c.getWindLabel()}`;
-    const supKw = (this.engine.air.gridSupplyW / 1000).toFixed(1);
-    const demKw = (this.engine.air.gridDemandW / 1000).toFixed(1);
-    const vPct = Math.round(this.engine.air.gridVoltageRatio * 100);
-    this.gridEl.textContent = `⚡ ${supKw}/${demKw} kW (${vPct}%)`;
-    const overloaded = this.engine.air.gridDemandW > this.engine.air.gridSupplyW && this.engine.air.gridDemandW > 1;
-    this.gridEl.style.color =
-      overloaded || vPct < 70
-        ? '#f87171'
-        : vPct < 98
-          ? '#fbbf24'
-          : '#4ade80';
+    this.energyGraphMiniLabelEl.textContent = formatWattsLabel(this.engine.air.gridSupplyW);
     this.goldEl.textContent = this.state.economy.godMode ? '∞' : String(this.state.gold);
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
     const pressureActive = this.state.overlayMode === 'PRESSURE';
@@ -906,6 +1020,7 @@ export class GameHUD {
     this.researchOpen = false;
     this.settingsOpen = false;
     this.wikiOpen = false;
+    this.energyGraphModal.close();
     this.syncTopBar();
     this.renderModal();
   }
@@ -941,7 +1056,7 @@ export class GameHUD {
   }
 
   isModalOpen(): boolean {
-    return this.researchOpen || this.settingsOpen || this.wikiOpen;
+    return this.researchOpen || this.settingsOpen || this.wikiOpen || this.energyGraphModal.expanded;
   }
 
   private renderWikiContent(): void {
@@ -1096,7 +1211,7 @@ export class GameHUD {
   }
 
   private renderModal(): void {
-    if (!this.researchOpen && !this.settingsOpen && !this.wikiOpen) {
+    if (!this.researchOpen && !this.settingsOpen && !this.wikiOpen && !this.energyGraphModal.expanded) {
       this.modalContainer.style.display = 'none';
       this.modalContainer.innerHTML = '';
       return;
@@ -1104,6 +1219,35 @@ export class GameHUD {
 
     this.modalContainer.style.display = 'flex';
     this.modalContainer.className = 'modal-backdrop hud-interactive';
+
+    if (this.energyGraphModal.expanded) {
+      const stats = this.energyGraph.getStats();
+      const nextRpW = this.state.researchSystem.powerThresholdForPoint();
+      this.modalContainer.innerHTML = `
+        <div class="modal-card energy-graph-modal">
+          <div class="modal-header">
+            <h2>⚡ Energy Production (Rolling 60s)</h2>
+            <button class="btn" id="modal-close">Close (Esc)</button>
+          </div>
+          <div class="energy-graph-stats">
+            <div class="energy-graph-stat">Current Output<b>${formatWattsLabel(stats.currentW)}</b></div>
+            <div class="energy-graph-stat">60s Peak<b>${formatWattsLabel(stats.peakW)}</b></div>
+            <div class="energy-graph-stat">60s Average<b>${formatWattsLabel(stats.avgW)}</b></div>
+            <div class="energy-graph-stat">Next RP Threshold<b>${formatWattsLabel(nextRpW)}</b></div>
+          </div>
+          <canvas id="energy-graph-expanded-canvas" width="640" height="230" style="width:100%;height:auto;border-radius:8px;border:1px solid rgba(148,163,184,0.2);"></canvas>
+        </div>
+      `;
+      const expCanvas = this.modalContainer.querySelector('#energy-graph-expanded-canvas') as HTMLCanvasElement;
+      this.drawEnergyGraphCanvas(expCanvas, true);
+      this.modalContainer.querySelector('#modal-close')!.addEventListener('click', () => this.closeModals());
+      this.modalContainer.onclick = (e) => {
+        if (e.target === this.modalContainer) {
+          this.closeModals();
+        }
+      };
+      return;
+    }
 
     if (this.wikiOpen) {
       this.renderWikiContent();

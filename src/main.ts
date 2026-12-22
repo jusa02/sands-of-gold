@@ -1731,6 +1731,7 @@ function frame(now: number): void {
         }
       }
       engine.step(simX0, simY0, simX1, simY1, state.climate);
+      hud.recordEnergySample(1 / Math.max(10, state.settings.simTickRateHz), engine.air.gridSupplyW);
       const autoRp = state.researchSystem.stepAutoResearchFromPower(engine.air.gridSupplyW);
       if (autoRp.awarded > 0) {
         sfx.playUnlock();

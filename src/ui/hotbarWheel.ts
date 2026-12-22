@@ -18,7 +18,7 @@ export function shouldScrollHotbarForWheelTarget(
   if (target && typeof target.closest === 'function') {
     if (
       target.closest(
-        '.modal-card, .modal-backdrop, .wiki-sidebar, .wiki-content, .scrollable-pane, .terraria-craft-panel, .terraria-craft-list'
+        '.modal-card, .modal-backdrop, .wiki-sidebar, .wiki-content, .scrollable-pane, .terraria-craft-panel, .terraria-craft-list, .energy-graph-mini, .energy-graph-modal'
       )
     ) {
       return false;
