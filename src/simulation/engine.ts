@@ -309,8 +309,6 @@ export class SandEngine {
     cx: number,
     cy: number,
     radius: number,
-    maxCap: number,
-    currentCount: number,
     onlyMat: Material | null = null
   ): Material[] {
     const collected: Material[] = [];
@@ -322,7 +320,6 @@ export class SandEngine {
 
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        if (currentCount + collected.length >= maxCap) return collected;
         const dx = x - cx;
         const dy = y - cy;
         if (dx * dx + dy * dy > r2) continue;
@@ -330,8 +327,7 @@ export class SandEngine {
         const mat = this.cells[i] as Material;
         if (onlyMat !== null && mat !== onlyMat) continue;
         if (isDiggable(mat)) {
-          const scooped = mat === Material.STONE ? Material.DIRT : mat;
-          collected.push(scooped);
+          collected.push(mat);
           this.cells[i] = Material.EMPTY;
           this.life[i] = 0;
           this.wakeChunkAtPixel(x, y);

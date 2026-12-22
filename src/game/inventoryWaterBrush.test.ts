@@ -53,20 +53,19 @@ test('2. Inventory & stacking: addItem, stack, right-click split, and swap prese
   const overflow = inv.addItem({ itemId: 'COAL', name: 'Coal', icon: '◆', stackCount: 10, maxStack: 20, category: 'resource' });
 
   assert.equal(overflow, 0);
-  assert.equal(inv.slots[0]?.stackCount, 20, 'First stack should cap at maxStack (20)');
-  assert.equal(inv.slots[1]?.stackCount, 5, 'Overflow should spill into next slot');
+  assert.equal(inv.slots[0]?.stackCount, 25, 'Stackable items should merge uncapped into existing slot');
 
-  // Right-click split on slot 0 (20 -> 10 in slot, 10 held)
+  // Right-click split on slot 0 (25 -> 12 in slot, 13 held)
   inv.rightClickSlot(0);
-  assert.equal(inv.slots[0]?.stackCount, 10);
-  assert.equal(inv.heldItem?.stackCount, 10);
+  assert.equal(inv.slots[0]?.stackCount, 12);
+  assert.equal(inv.heldItem?.stackCount, 13);
 
   // Drop held item onto slot 2
   inv.leftClickSlot(2);
   assert.equal(inv.heldItem, null);
-  assert.equal(inv.slots[2]?.stackCount, 10);
+  assert.equal(inv.slots[2]?.stackCount, 13);
 
-  // Total coal preserved: 10 + 5 + 10 = 25
+  // Total coal preserved: 12 + 13 = 25
   const total = inv.slots.reduce((s, it) => s + (it?.itemId === 'COAL' ? it.stackCount : 0), 0);
   assert.equal(total, 25);
 
@@ -83,10 +82,10 @@ test('3. Hotbar persistence & selection: 10-slot hotbar persists across inventor
   inv.toggleInventory(true);
   assert.equal(inv.inventoryOpen, true);
 
-  // Move Uranium from bag (slot 25) to hotbar slot 9 (key '0')
-  const bagCoalIdx = inv.slots.findIndex((s, i) => i >= HOTBAR_SIZE && s?.itemId === 'URANIUM');
-  assert.ok(bagCoalIdx >= HOTBAR_SIZE);
-  inv.moveOrSwapSlot(bagCoalIdx, 9);
+  inv.slots[15] = { itemId: 'URANIUM', name: 'Uranium', icon: '☢', stackCount: 5, maxStack: Number.MAX_SAFE_INTEGER, category: 'resource' };
+  const bagUraniumIdx = inv.slots.findIndex((s, i) => i >= HOTBAR_SIZE && s?.itemId === 'URANIUM');
+  assert.ok(bagUraniumIdx >= HOTBAR_SIZE);
+  inv.moveOrSwapSlot(bagUraniumIdx, 9);
 
   // Close inventory -> hotbar slot 9 persists
   inv.toggleInventory(false);

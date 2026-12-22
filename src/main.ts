@@ -435,14 +435,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
   }
 
   if (isRight) {
-    if (state.activeTool === 'SHOVEL') {
-      if (state.shovelBuffer.length > 0 && engine.inBounds(gx, gy)) {
-        const dumped = engine.dumpParticles(gx, gy, state.shovelRadius, state.shovelBuffer);
-        if (dumped > 0) sfx.playDig();
-      }
-    } else {
-      demolishAtTile(Math.floor(gx / TILE_SIZE), Math.floor(gy / TILE_SIZE));
-    }
+    demolishAtTile(Math.floor(gx / TILE_SIZE), Math.floor(gy / TILE_SIZE));
     return;
   }
 
@@ -545,7 +538,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
-  if (state.activeTool === 'SHOVEL' || state.activeTool === 'HAND' || state.activeTool === 'WOODEN_PICKAXE') {
+  if (state.activeTool === 'HAND' || state.activeTool === 'WOODEN_PICKAXE') {
     if (engine.inBounds(gx, gy)) {
       const isHand = state.activeTool === 'HAND';
       if (lockedDigMaterial === null) {
@@ -574,13 +567,11 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
         if (profile.cooldownTicks > 1 && engine.tick % profile.cooldownTicks !== 0) {
           return;
         }
-        const digRadius = state.activeTool === 'SHOVEL' ? state.shovelRadius : profile.radius;
+        const digRadius = profile.radius;
         const scooped = engine.digCircle(
           gx,
           gy,
           digRadius,
-          state.shovelCapacity,
-          state.shovelBuffer.length,
           lockedDigMaterial
         );
         if (scooped.length > 0) {
@@ -611,13 +602,12 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
                 name,
                 icon,
                 stackCount: Math.max(1, Math.ceil(cnt / 4)) * mult,
-                maxStack: 999,
+                maxStack: Number.MAX_SAFE_INTEGER,
                 category: 'resource',
                 toolId,
               });
             }
           }
-          state.shovelBuffer.push(...scooped);
           sfx.playDig();
           hud.renderHotbar();
         }
@@ -781,7 +771,6 @@ window.addEventListener(
 );
 
 const KEY_TO_TOOL: Record<string, ToolId> = {
-  '1': 'SHOVEL',
   '2': 'SHAKER',
   '3': 'COLLECTOR',
   '4': 'CONVEYOR',
@@ -1289,13 +1278,7 @@ function renderScene(): void {
   if (state.started && !hud.isModalOpen()) {
     const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
     if (engine.inBounds(gx, gy)) {
-      if (state.activeTool === 'SHOVEL') {
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(offsetX + (gx + 0.5) * z, offsetY + (gy + 0.5) * z, state.shovelRadius * z, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
+      {
         const tx = Math.floor(gx / TILE_SIZE);
         const ty = Math.floor(gy / TILE_SIZE);
         const mType = toolToMachine(state.activeTool);

@@ -29,7 +29,6 @@ export type ToolId =
   | 'WOOD_BLOCK'
   | 'DIRT_BLOCK'
   | 'RAW_WOOD'
-  | 'SHOVEL'
   | 'CONVEYOR'
   | 'SHAKER'
   | 'LAUNCHER'
@@ -119,8 +118,8 @@ export interface SaveDataV1 {
   godMode?: boolean;
   inventory?: Record<ResourceKey, number>;
   refundRemainder?: Record<ResourceKey, number>;
-  shovelCapacity: number;
-  shovelRadius: number;
+  shovelCapacity?: number;
+  shovelRadius?: number;
   unlockedIds: string[];
   tier1Research?: ResearchSaveState;
   gridEnergyJ?: number;
@@ -146,13 +145,6 @@ export function saveKeyForSlot(slot: number): string {
 
 export function createInitialResearch(): ResearchItem[] {
   return [
-    {
-      id: 'shovel_upgrade',
-      name: 'Deep Scoop & Wide Dig',
-      description: 'Increases Shovel capacity (160 -> 400) and dig radius (4 -> 6).',
-      cost: 10,
-      unlocked: false,
-    },
     {
       id: 'conveyor',
       name: 'Conveyor Belt',
@@ -240,10 +232,6 @@ export class GameState {
   rectMode = false;
   filterMaterial: Material = Material.GOLD;
   filterMode: FilterMode = 'ALLOW';
-
-  shovelBuffer: Material[] = [];
-  shovelCapacity = 160;
-  shovelRadius = 4;
 
   economy = new EconomyManager();
   climate = new ClimateSystem();
@@ -347,18 +335,12 @@ export class GameState {
     if (!this.economy.godMode && this.gold < item.cost) return false;
     if (!this.economy.godMode) this.gold -= item.cost;
     item.unlocked = true;
-    if (id === 'shovel_upgrade') {
-      this.shovelCapacity = 400;
-      this.shovelRadius = 6;
-    }
     return true;
   }
 
   activateGodMode(): void {
     this.economy.enableGodMode();
     this.gold = 999999;
-    this.shovelCapacity = 999;
-    this.shovelRadius = 6;
     for (const r of this.research) {
       r.unlocked = true;
     }
@@ -402,9 +384,6 @@ export class GameState {
     this.economy.reset();
     this.climate.reset();
     this.bag = createEmptyInventory();
-    this.shovelBuffer = [];
-    this.shovelCapacity = 160;
-    this.shovelRadius = 4;
     this.research = createInitialResearch();
     this.researchSystem.reset();
     this.housingManager.reset();
@@ -463,8 +442,6 @@ export class GameState {
       godMode: this.economy.godMode,
       inventory: { ...this.economy.inventory },
       refundRemainder: { ...this.economy.refundRemainder },
-      shovelCapacity: this.shovelCapacity,
-      shovelRadius: this.shovelRadius,
       unlockedIds: this.research.filter((r) => r.unlocked).map((r) => r.id),
       tier1Research: this.researchSystem.toJSON(),
       gridEnergyJ: this.powerGrid.getAvailableEnergyJ(),
@@ -490,9 +467,6 @@ export class GameState {
 
     this.gold = data.gold ?? 0;
     this.totalGoldEarned = data.totalGoldEarned ?? this.gold;
-    this.shovelCapacity = data.shovelCapacity ?? 160;
-    this.shovelRadius = data.shovelRadius ?? 4;
-    this.shovelBuffer = [];
     this.floatingTexts = [];
     this.undoStack = [];
     this.showHint = false;

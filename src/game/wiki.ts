@@ -974,30 +974,6 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     ],
   },
 
-  SHOVEL: {
-    id: 'SHOVEL',
-    name: 'Shovel / Grabber',
-    icon: '⛏',
-    category: 'Tools',
-    summary: 'Digs Dirt, Sand, Coal, and loose powders into your scoop buffer; right-click dumps held particles.',
-    howToUse: [
-      'Left-click and drag to dig/scoop a single material type per stroke.',
-      'Right-click to dump held particles back into the world.',
-    ],
-    interactions: [
-      'Mining underground Coal adds Coal items directly to your compact inventory.',
-    ],
-    warnings: [
-      'Digging into sealed high-pressure caverns triggers immediate venting.',
-    ],
-    relatedIds: ['COAL', 'DEMOLISH', 'SHAKER'],
-    keywords: ['shovel', 'dig', 'mine', 'grabber', 'tool'],
-    getLiveStats: () => [
-      { label: 'Primary', value: 'Dig / Scoop (LMB)' },
-      { label: 'Secondary', value: 'Dump Buffer (RMB)' },
-    ],
-  },
-
   DEMOLISH: {
     id: 'DEMOLISH',
     name: 'Salvage Tool',
@@ -1013,7 +989,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     warnings: [
       'Demolishing a wall of a pressurized room immediately vents it.',
     ],
-    relatedIds: ['SHOVEL', 'SEAL_WALL', 'insulation_block'],
+    relatedIds: ['SEAL_WALL', 'insulation_block'],
     keywords: ['salvage', 'demolish', 'refund', '90%'],
     getLiveStats: () => [
       { label: 'Material Refund', value: '90% Exact Paid Cost' },

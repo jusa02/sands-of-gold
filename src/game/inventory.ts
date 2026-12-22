@@ -13,13 +13,27 @@ export interface InventoryItem {
 }
 
 export const HOTBAR_SIZE = 10;
-export const BAG_ROWS = 7;
+export const BAG_ROWS = 2;
 export const BAG_COLS = 10;
-export const BAG_SIZE = BAG_ROWS * BAG_COLS; // 70 bag slots
-export const TOTAL_SLOTS = HOTBAR_SIZE + BAG_SIZE; // 80 slots total (10x8 Terraria-style)
+export const BAG_SIZE = BAG_ROWS * BAG_COLS; // 20 bag slots
+export const TOTAL_SLOTS = HOTBAR_SIZE + BAG_SIZE; // 30 slots total (10x3 Terraria-style)
+export const UNLIMITED_MAX_STACK = Number.MAX_SAFE_INTEGER;
+
+export function normalizeMaxStack(maxStack?: number): number {
+  if (maxStack !== undefined && maxStack <= 1) return 1;
+  return UNLIMITED_MAX_STACK;
+}
+
+export function formatStackCount(count: number): string {
+  if (!Number.isFinite(count) || count <= 0) return '0';
+  const n = Math.floor(count);
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+}
 
 export function cloneItem(item: InventoryItem): InventoryItem {
-  return { ...item };
+  return { ...item, maxStack: normalizeMaxStack(item.maxStack) };
 }
 
 export class InventorySystem {
@@ -63,23 +77,27 @@ export class InventorySystem {
   }
 
   /**
-   * Adds an item stack into the inventory (bag or hotbar), stacking into matching
-   * items up to maxStack first, then placing into empty slots.
-   * Returns leftover count that could not fit (0 if all added).
+   * Adds an item stack into the inventory (bag or hotbar), merging into existing
+   * matching stacks first (uncapped up to UNLIMITED_MAX_STACK for stackable items),
+   * then placing into empty slots.
    */
   addItem(item: InventoryItem): number {
-    if (!item || item.stackCount <= 0) return 0;
-    const maxStack = Math.max(1, item.maxStack);
+    if (!item || !Number.isFinite(item.stackCount) || item.stackCount <= 0) return 0;
+    const maxStack = normalizeMaxStack(item.maxStack);
     let remaining = Math.floor(item.stackCount);
 
     // 1. Fill existing matching stacks
     for (let i = 0; i < TOTAL_SLOTS && remaining > 0; i++) {
       const slot = this.slots[i];
-      if (slot && slot.itemId === item.itemId && slot.stackCount < slot.maxStack) {
-        const space = slot.maxStack - slot.stackCount;
-        const add = Math.min(space, remaining);
-        slot.stackCount += add;
-        remaining -= add;
+      if (slot && slot.itemId === item.itemId) {
+        const slotMax = normalizeMaxStack(slot.maxStack);
+        slot.maxStack = slotMax;
+        if (slot.stackCount < slotMax) {
+          const space = slotMax - slot.stackCount;
+          const add = Math.min(space, remaining);
+          slot.stackCount += add;
+          remaining -= add;
+        }
       }
     }
 
@@ -115,15 +133,19 @@ export class InventorySystem {
     const to = this.slots[toIdx];
     if (!from) return;
 
-    if (to && to.itemId === from.itemId && to.stackCount < to.maxStack) {
-      const space = to.maxStack - to.stackCount;
-      const moved = Math.min(space, from.stackCount);
-      to.stackCount += moved;
-      from.stackCount -= moved;
-      if (from.stackCount <= 0) {
-        this.slots[fromIdx] = null;
+    if (to && to.itemId === from.itemId) {
+      const toMax = normalizeMaxStack(to.maxStack);
+      to.maxStack = toMax;
+      if (to.stackCount < toMax) {
+        const space = toMax - to.stackCount;
+        const moved = Math.min(space, from.stackCount);
+        to.stackCount += moved;
+        from.stackCount -= moved;
+        if (from.stackCount <= 0) {
+          this.slots[fromIdx] = null;
+        }
+        return;
       }
-      return;
     }
 
     this.slots[toIdx] = from;
@@ -155,15 +177,18 @@ export class InventorySystem {
       return;
     }
 
-    if (slot.itemId === this.heldItem.itemId && slot.stackCount < slot.maxStack) {
-      const space = slot.maxStack - slot.stackCount;
-      const moved = Math.min(space, this.heldItem.stackCount);
-      slot.stackCount += moved;
-      this.heldItem.stackCount -= moved;
-      if (this.heldItem.stackCount <= 0) {
-        this.heldItem = null;
+    if (slot.itemId === this.heldItem.itemId) {
+      const slotMax = normalizeMaxStack(slot.maxStack);
+      if (slot.stackCount < slotMax) {
+        const space = slotMax - slot.stackCount;
+        const moved = Math.min(space, this.heldItem.stackCount);
+        slot.stackCount += moved;
+        this.heldItem.stackCount -= moved;
+        if (this.heldItem.stackCount <= 0) {
+          this.heldItem = null;
+        }
+        return;
       }
-      return;
     }
 
     this.slots[idx] = this.heldItem;
@@ -199,7 +224,7 @@ export class InventorySystem {
       return;
     }
 
-    if (slot.itemId === this.heldItem.itemId && slot.stackCount < slot.maxStack) {
+    if (slot.itemId === this.heldItem.itemId && slot.stackCount < normalizeMaxStack(slot.maxStack)) {
       slot.stackCount += 1;
       this.heldItem.stackCount -= 1;
       if (this.heldItem.stackCount <= 0) this.heldItem = null;
@@ -214,10 +239,20 @@ export class InventorySystem {
   }
 
   fromJSON(data: { activeHotbarIndex?: number; slots?: (InventoryItem | null)[] }): void {
+    this.slots.fill(null);
     if (Array.isArray(data.slots)) {
-      for (let i = 0; i < TOTAL_SLOTS; i++) {
+      const overflow: InventoryItem[] = [];
+      for (let i = 0; i < data.slots.length; i++) {
         const s = data.slots[i];
-        this.slots[i] = s ? cloneItem(s) : null;
+        if (!s || s.itemId === 'SHOVEL' || s.toolId === 'SHOVEL') continue;
+        if (i < TOTAL_SLOTS) {
+          this.slots[i] = cloneItem(s);
+        } else {
+          overflow.push(cloneItem(s));
+        }
+      }
+      for (const extra of overflow) {
+        this.addItem(extra);
       }
     }
     if (typeof data.activeHotbarIndex === 'number') {
@@ -262,11 +297,14 @@ export class InventorySystem {
     // 1. Stack into matching target slots
     for (let i = start; i < end && item.stackCount > 0; i++) {
       const target = this.slots[i];
-      if (target && target.itemId === item.itemId && target.stackCount < target.maxStack) {
-        const space = target.maxStack - target.stackCount;
-        const move = Math.min(space, item.stackCount);
-        target.stackCount += move;
-        item.stackCount -= move;
+      if (target && target.itemId === item.itemId) {
+        const targetMax = normalizeMaxStack(target.maxStack);
+        if (target.stackCount < targetMax) {
+          const space = targetMax - target.stackCount;
+          const move = Math.min(space, item.stackCount);
+          target.stackCount += move;
+          item.stackCount -= move;
+        }
       }
     }
     if (item.stackCount <= 0) {
@@ -287,7 +325,6 @@ export class InventorySystem {
 }
 
 export const HOTBAR_DEFAULT_ITEMS: InventoryItem[] = [
-  { itemId: 'SHOVEL', name: 'Shovel', icon: '⛏', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'SHOVEL' },
   { itemId: 'SEAL_WALL', name: 'Concrete', icon: '▓', stackCount: 20, maxStack: 999, category: 'block', toolId: 'SEAL_WALL', uValue: 2.15 },
   { itemId: 'BLOWER', name: 'Blower', icon: '➤', stackCount: 4, maxStack: 99, category: 'machine', toolId: 'BLOWER' },
   { itemId: 'FLAMETHROWER', name: 'Flamer', icon: '🔥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'FLAMETHROWER' },

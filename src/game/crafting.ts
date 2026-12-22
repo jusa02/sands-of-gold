@@ -192,3 +192,35 @@ export function craftRecipe(
 
   return { success: added > 0, produced: added };
 }
+
+export function getMaxCraftableCount(
+  recipe: CraftingRecipe,
+  inventory: InventorySystem,
+  godMode = false
+): number {
+  if (godMode) return 999;
+  let maxBatches = Infinity;
+  for (const ing of recipe.ingredients) {
+    if (ing.amount <= 0) continue;
+    const have = inventory.getCount(ing.itemId);
+    maxBatches = Math.min(maxBatches, Math.floor(have / ing.amount));
+  }
+  return Number.isFinite(maxBatches) ? Math.max(0, maxBatches) : 0;
+}
+
+export function getCraftableRecipes(
+  inventory: InventorySystem,
+  research: ResearchSystem,
+  godMode = false
+): Array<{ recipe: CraftingRecipe; maxBatches: number }> {
+  const out: Array<{ recipe: CraftingRecipe; maxBatches: number }> = [];
+  for (const recipe of CRAFTING_RECIPES) {
+    const check = canCraftRecipe(recipe.id, inventory, research, 1, godMode);
+    if (!check.canCraft) continue;
+    const maxBatches = getMaxCraftableCount(recipe, inventory, godMode);
+    if (maxBatches > 0) {
+      out.push({ recipe, maxBatches });
+    }
+  }
+  return out;
+}

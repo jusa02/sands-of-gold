@@ -6,10 +6,10 @@ import { craftRecipe } from './crafting.ts';
 import { createEmptyInventory, TOTAL_SLOTS } from './inventory.ts';
 import { isToolUnlockedByResearch, ResearchSystem } from './research.ts';
 
-test('1. Empty start: fresh inventory has 0 items across all 80 slots, and bare-handed HAND is unlocked', () => {
+test('1. Empty start: fresh inventory has 0 items across all 30 slots, and bare-handed HAND is unlocked', () => {
   const inv = createEmptyInventory();
   assert.equal(inv.slots.length, TOTAL_SLOTS);
-  assert.equal(TOTAL_SLOTS, 80);
+  assert.equal(TOTAL_SLOTS, 30);
   for (const s of inv.slots) {
     assert.equal(s, null);
   }

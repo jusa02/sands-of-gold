@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDefaultInventory, HOTBAR_SIZE } from '../game/inventory.ts';
+import { createDefaultInventory } from '../game/inventory.ts';
 import {
   computeEffectiveUValue,
   simulateEnclosed3x3Fire,
@@ -65,10 +65,18 @@ test('2. Insulation block & series resistance: U=0.2 reduces transfer and combin
 
   // Verify insulation_block is registered in InventorySystem and movable to hotbar
   const inv = createDefaultInventory();
-  const bagIdx = inv.slots.findIndex((s, idx) => idx >= HOTBAR_SIZE && s?.itemId === 'insulation_block');
-  assert.ok(bagIdx >= HOTBAR_SIZE, 'insulation_block should exist in compact inventory');
-  assert.equal(inv.slots[bagIdx]?.uValue, 0.2);
-  inv.moveOrSwapSlot(bagIdx, 8);
+  inv.slots[15] = {
+    itemId: 'insulation_block',
+    name: 'Insulation Block',
+    icon: '🟨',
+    stackCount: 25,
+    maxStack: Number.MAX_SAFE_INTEGER,
+    category: 'block',
+    toolId: 'INSULATION_BLOCK',
+    uValue: 0.2,
+  };
+  assert.equal(inv.slots[15]?.uValue, 0.2);
+  inv.moveOrSwapSlot(15, 8);
   assert.equal(inv.slots[8]?.itemId, 'insulation_block');
 });
 

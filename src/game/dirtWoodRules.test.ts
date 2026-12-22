@@ -84,10 +84,10 @@ test('3. Placement gating: dirt & wood_block are placeable, while wood_log place
   assert.equal(inv.getCount('wood_log'), 1);
 });
 
-test('4. Empty start & unified gathering: 80 empty slots, HAND gathers dirt/wood/stone slowly', () => {
+test('4. Empty start & unified gathering: 30 empty slots, HAND gathers dirt/wood/stone slowly', () => {
   const inv = createEmptyInventory();
   assert.equal(inv.slots.length, TOTAL_SLOTS);
-  assert.equal(TOTAL_SLOTS, 80);
+  assert.equal(TOTAL_SLOTS, 30);
   assert.ok(inv.slots.every((s) => s === null));
 
   const handStone = getGatherProfile('HAND', 'STONE');

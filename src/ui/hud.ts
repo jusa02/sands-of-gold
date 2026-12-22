@@ -13,8 +13,8 @@ import {
   searchWikiEntries,
 } from '../game/wiki';
 import { TIER1_RESEARCH_NODES } from '../game/research';
-import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe } from '../game/crafting';
-import { BAG_COLS, BAG_ROWS } from '../game/inventory';
+import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe, getCraftableRecipes } from '../game/crafting';
+import { BAG_COLS, BAG_ROWS, formatStackCount } from '../game/inventory';
 import { KEYBIND_ACTIONS, KeybindAction, isModifierOnlyKey } from '../game/keybinds';
 import { SIM_TICK_RATE_PRESETS } from '../simulation/scheduler';
 import { BiomeBannerController } from './biomeBanner';
@@ -29,7 +29,6 @@ interface HotbarDef {
 }
 
 const HOTBAR_TOOLS: HotbarDef[] = [
-  { id: 'SHOVEL', key: '1', label: 'Shovel', color: '#eab308' },
   { id: 'CONVEYOR', key: '4', label: 'Conveyor', color: '#38bdf8', machineType: MachineType.CONVEYOR, directional: true },
   { id: 'PUMP', key: '7', label: 'Pump', color: '#22d3ee', machineType: MachineType.PUMP },
   { id: 'PIPE', key: '8', label: 'Pipe', color: '#0e7490', machineType: MachineType.PIPE },
@@ -91,14 +90,13 @@ export class GameHUD {
   private heatBtnEl!: HTMLButtonElement;
   private biomeBannerEl!: HTMLElement;
   private biomeBanner = new BiomeBannerController(2.0, 0.6);
-  private scoopTextEl!: HTMLElement;
-  private scoopFillEl!: HTMLElement;
   private inspectorTitleEl!: HTMLElement;
   private inspectorSubEl!: HTMLElement;
   private inspectorCostEl!: HTMLElement;
   private hintBoxEl!: HTMLElement;
   private terrariaPanelEl!: HTMLElement;
   private inventoryBarEl!: HTMLElement;
+  private craftingPanelEl!: HTMLElement;
   private hotbarEl!: HTMLElement;
   private filterBarEl!: HTMLElement;
   private modalContainer!: HTMLElement;
@@ -143,12 +141,6 @@ export class GameHUD {
         <span id="hud-gold">0</span>
         <span style="font-size:11px;color:#cbd5e1;font-weight:500;">GOLD</span>
       </div>
-      <div style="width:1px;height:18px;background:rgba(148,163,184,0.2)"></div>
-      <div class="scoop-bar-wrap" title="Shovel Buffer (Left-drag to dig, Right-drag to dump)">
-        <span>Scoop</span>
-        <div class="scoop-bar"><div class="scoop-bar-fill" id="hud-scoop-fill" style="width:0%"></div></div>
-        <span id="hud-scoop-text">0/160</span>
-      </div>
     `;
 
     topBar.appendChild(leftGroup);
@@ -161,7 +153,7 @@ export class GameHUD {
     `;
     topBar.appendChild(overlayGroup);
 
-    // Top-left anchored unified Terraria-style 10x8 inventory + row-1 hotbar
+    // Top-left anchored unified Terraria-style 10x3 inventory + row-1 hotbar
     const terrariaAnchor = document.createElement('div');
     terrariaAnchor.className = 'terraria-inv-anchor';
 
@@ -175,9 +167,14 @@ export class GameHUD {
     inventoryBar.className = 'terraria-inv-bag';
     inventoryBar.style.display = 'none';
 
+    const craftingPanel = document.createElement('div');
+    craftingPanel.className = 'terraria-craft-panel hud-interactive';
+    craftingPanel.style.display = 'none';
+
     terrariaPanel.appendChild(hotbar);
     terrariaPanel.appendChild(inventoryBar);
     terrariaAnchor.appendChild(terrariaPanel);
+    terrariaAnchor.appendChild(craftingPanel);
 
     topWrap.appendChild(topBar);
     topWrap.appendChild(terrariaAnchor);
@@ -265,14 +262,13 @@ export class GameHUD {
     this.heatBtnEl = topBar.querySelector('#hud-heat')!;
     this.goldEl = topBar.querySelector('#hud-gold')!;
     this.biomeBannerEl = biomeBannerEl;
-    this.scoopTextEl = topBar.querySelector('#hud-scoop-text')!;
-    this.scoopFillEl = topBar.querySelector('#hud-scoop-fill')!;
     this.inspectorTitleEl = inspector.querySelector('#hud-insp-title')!;
     this.inspectorSubEl = inspector.querySelector('#hud-insp-sub')!;
     this.inspectorCostEl = inspector.querySelector('#hud-insp-cost')!;
     this.hintBoxEl = hintBox;
     this.terrariaPanelEl = terrariaPanel;
     this.inventoryBarEl = inventoryBar;
+    this.craftingPanelEl = craftingPanel;
     this.hotbarEl = hotbar;
     this.filterBarEl = filterBar;
     this.legendEl = legend;
@@ -367,7 +363,7 @@ export class GameHUD {
     slot.style.position = 'relative';
     slot.draggable = Boolean(item);
     slot.title = item
-      ? `${item.name}${item.stackCount > 1 ? ` (x${item.stackCount})` : ''}${isHotbar ? ` [${keyLabel}]` : ' — Drag to Hotbar or Click'}`
+      ? `${item.name}${item.stackCount > 1 ? ` (x${item.stackCount.toLocaleString()})` : ''}${isHotbar ? ` [${keyLabel}]` : ' — Drag to Hotbar or Click'}`
       : isHotbar
         ? `Empty Hotbar Slot [${keyLabel}]`
         : 'Empty Bag Slot';
@@ -377,7 +373,7 @@ export class GameHUD {
         ${isHotbar ? `<span class="tool-key">${keyLabel}</span>` : ''}
         <span class="slot-icon" data-icon-scale="0.8">${item.icon}</span>
         <span style="font-size:9px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42px;pointer-events:none;">${item.name}</span>
-        ${item.stackCount > 1 ? `<span style="position:absolute;bottom:1px;right:3px;font-size:9px;color:#fde047;font-weight:700;pointer-events:none;text-shadow:0 1px 2px #000;">${item.stackCount}</span>` : ''}
+        ${item.stackCount > 1 ? `<span style="position:absolute;bottom:1px;right:3px;font-size:9px;color:#fde047;font-weight:700;pointer-events:none;text-shadow:0 1px 2px #000;">${formatStackCount(item.stackCount)}</span>` : ''}
       `
       : `
         ${isHotbar ? `<span class="tool-key">${keyLabel}</span>` : ''}
@@ -449,6 +445,8 @@ export class GameHUD {
     if (!this.state.bag.inventoryOpen) {
       this.inventoryBarEl.style.display = 'none';
       this.inventoryBarEl.innerHTML = '';
+      this.craftingPanelEl.style.display = 'none';
+      this.craftingPanelEl.innerHTML = '';
       return;
     }
 
@@ -468,10 +466,63 @@ export class GameHUD {
     const header = document.createElement('div');
     header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#94a3b8;width:100%;padding-top:2px;';
     const heldText = this.state.bag.heldItem
-      ? `Holding: ${this.state.bag.heldItem.icon} ${this.state.bag.heldItem.name} (x${this.state.bag.heldItem.stackCount})`
+      ? `Holding: ${this.state.bag.heldItem.icon} ${this.state.bag.heldItem.name} (x${formatStackCount(this.state.bag.heldItem.stackCount)})`
       : 'L-Click: Pick/Swap • R-Click: Split • Shift-Click: Quick-Move';
-    header.innerHTML = `<span style="font-weight:700;color:#38bdf8;">Inventory (10×8)</span><span>${heldText}</span>`;
+    header.innerHTML = `<span style="font-weight:700;color:#38bdf8;">Inventory (10×3)</span><span>${heldText}</span>`;
     this.inventoryBarEl.appendChild(header);
+
+    this.renderCraftingPanel();
+  }
+
+  private renderCraftingPanel(): void {
+    const craftable = getCraftableRecipes(
+      this.state.bag,
+      this.state.researchSystem,
+      this.state.economy.godMode
+    );
+    this.craftingPanelEl.style.display = 'flex';
+    this.craftingPanelEl.innerHTML = '';
+
+    const title = document.createElement('div');
+    title.className = 'terraria-craft-header';
+    title.innerHTML = `<span>Crafting</span><span style="color:#94a3b8;font-weight:500;">${craftable.length} available</span>`;
+    this.craftingPanelEl.appendChild(title);
+
+    if (craftable.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'font-size:11px;color:#64748b;padding:4px 2px;';
+      empty.textContent = 'Gather materials to unlock recipes.';
+      this.craftingPanelEl.appendChild(empty);
+      return;
+    }
+
+    const list = document.createElement('div');
+    list.className = 'terraria-craft-list';
+    for (const entry of craftable) {
+      const rec = entry.recipe;
+      const btn = document.createElement('button');
+      btn.className = 'terraria-craft-item';
+      const ingText = rec.ingredients.map((i) => `${i.amount} ${i.itemId}`).join(' + ');
+      btn.title = `${rec.outputName} (x${rec.outputAmount}) — Cost: ${ingText} • Craftable: ${entry.maxBatches === Number.MAX_SAFE_INTEGER ? '∞' : entry.maxBatches}`;
+      btn.innerHTML = `
+        <span class="terraria-craft-icon">${rec.outputIcon}</span>
+        <span class="terraria-craft-meta">
+          <span class="terraria-craft-name">${rec.outputName}${rec.outputAmount > 1 ? ` ×${rec.outputAmount}` : ''}</span>
+          <span class="terraria-craft-cost">${ingText}</span>
+        </span>
+        <span class="terraria-craft-qty">${entry.maxBatches === Number.MAX_SAFE_INTEGER ? '∞' : formatStackCount(entry.maxBatches)}</span>
+      `;
+      btn.onclick = () => {
+        const res = craftRecipe(rec.id, this.state.bag, this.state.researchSystem, 1, this.state.economy.godMode);
+        if (res.success) {
+          this.sfx.playUnlock();
+          this.renderHotbar();
+          this.syncTopBar();
+        }
+      };
+      list.appendChild(btn);
+    }
+    this.craftingPanelEl.appendChild(list);
   }
 
   renderHotbar(): void {
@@ -561,11 +612,6 @@ export class GameHUD {
           ? '#fbbf24'
           : '#4ade80';
     this.goldEl.textContent = this.state.economy.godMode ? '∞' : String(this.state.gold);
-
-    const count = this.state.shovelBuffer.length;
-    const cap = this.state.shovelCapacity;
-    this.scoopTextEl.textContent = `${count}/${cap}`;
-    this.scoopFillEl.style.width = `${Math.min(100, (count / cap) * 100)}%`;
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
     const pressureActive = this.state.overlayMode === 'PRESSURE';
     const heatActive = this.state.overlayMode === 'HEAT';
@@ -1023,24 +1069,79 @@ export class GameHUD {
             <button class="btn ${canBuyRP ? 'btn-primary' : ''}" id="btn-buy-rp" ${canBuyRP ? '' : 'disabled'}>Convert Energy &rarr; +1 RP</button>
           </div>
 
-          <div class="research-grid" style="margin-bottom:14px;">
-            ${TIER1_RESEARCH_NODES.map((n) => {
-              const unlocked = god || rs.isUnlocked(n.id);
-              const canUnlock = !unlocked && rs.canUnlockNode(n.id);
-              return `
-                <div class="research-item ${unlocked ? 'unlocked' : ''}">
-                  <div class="research-info">
-                    <h4>${n.name}</h4>
-                    <p>${n.description}</p>
+          <div class="research-tree-wrap" style="margin-bottom:14px;">
+            ${(() => {
+              // Position nodes in a directed tree layout (col, row)
+              const pos: Record<string, { x: number; y: number }> = {
+                wood_combustion: { x: 20, y: 78 },
+                concrete_batching: { x: 235, y: 20 },
+                housing_trade: { x: 235, y: 136 },
+                thermal_insulation: { x: 450, y: 20 },
+                pressurized_steam: { x: 665, y: 20 },
+              };
+              const nodeW = 185;
+              const nodeH = 92;
+              const edges: string[] = [];
+              for (const n of TIER1_RESEARCH_NODES) {
+                const to = pos[n.id];
+                if (!to) continue;
+                for (const pid of n.prerequisites) {
+                  const from = pos[pid];
+                  if (!from) continue;
+                  const x1 = from.x + nodeW;
+                  const y1 = from.y + nodeH / 2;
+                  const x2 = to.x;
+                  const y2 = to.y + nodeH / 2;
+                  const active = god || rs.isUnlocked(pid);
+                  const stroke = active ? '#38bdf8' : '#475569';
+                  const midX = (x1 + x2) / 2;
+                  edges.push(
+                    `<path d="M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="2.2" marker-end="url(#rt-arrow-${active ? 'on' : 'off'})" />`
+                  );
+                }
+              }
+              const cards = TIER1_RESEARCH_NODES.map((n) => {
+                const p = pos[n.id] ?? { x: 20, y: 20 };
+                const unlocked = god || rs.isUnlocked(n.id);
+                const unmet = rs.getUnmetPrerequisites(n.id);
+                const prereqsMet = unmet.length === 0;
+                const canUnlock = !unlocked && rs.canUnlockNode(n.id);
+                const unmetNames = unmet
+                  .map((uid) => TIER1_RESEARCH_NODES.find((x) => x.id === uid)?.name ?? uid)
+                  .join(', ');
+                return `
+                  <div class="research-tree-node ${unlocked ? 'unlocked' : prereqsMet ? 'available' : 'locked'}" style="left:${p.x}px;top:${p.y}px;width:${nodeW}px;min-height:${nodeH}px;">
+                    <div class="research-tree-title">${n.name}</div>
+                    <div class="research-tree-desc">${n.description}</div>
+                    <div class="research-tree-footer">
+                      ${
+                        unlocked
+                          ? `<span style="color:#4ade80;font-weight:700;font-size:11px;">UNLOCKED</span>`
+                          : !prereqsMet
+                            ? `<span style="color:#f87171;font-size:10px;font-weight:600;">Requires: ${unmetNames}</span>`
+                            : `<button class="btn ${canUnlock ? 'btn-primary' : ''}" style="padding:3px 8px;font-size:11px;" data-t1-unlock="${n.id}" ${canUnlock ? '' : 'disabled'}>Unlock (${n.pointCost} RP)</button>`
+                      }
+                    </div>
                   </div>
-                  ${
-                    unlocked
-                      ? `<span style="color:#4ade80;font-weight:700;font-size:12px;">UNLOCKED</span>`
-                      : `<button class="btn ${canUnlock ? 'btn-primary' : ''}" data-t1-unlock="${n.id}" ${canUnlock ? '' : 'disabled'}>${n.pointCost} RP</button>`
-                  }
+                `;
+              }).join('');
+              return `
+                <div class="research-tree-canvas">
+                  <svg class="research-tree-svg" viewBox="0 0 870 245" width="870" height="245">
+                    <defs>
+                      <marker id="rt-arrow-on" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                        <path d="M0,0 L8,4 L0,8 Z" fill="#38bdf8" />
+                      </marker>
+                      <marker id="rt-arrow-off" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                        <path d="M0,0 L8,4 L0,8 Z" fill="#475569" />
+                      </marker>
+                    </defs>
+                    ${edges.join('')}
+                  </svg>
+                  ${cards}
                 </div>
               `;
-            }).join('')}
+            })()}
           </div>
 
           <div style="font-weight:700;color:#fbbf24;margin:10px 0 6px;">Concrete Batching &amp; Crafting</div>

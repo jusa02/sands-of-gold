@@ -118,15 +118,27 @@ export class ResearchSystem {
     return this.unlockedNodeIds.has(nodeId);
   }
 
+  hasMetPrerequisites(nodeId: string): boolean {
+    const node = TIER1_RESEARCH_NODES.find((n) => n.id === nodeId);
+    if (!node) return false;
+    for (const req of node.prerequisites) {
+      if (!this.unlockedNodeIds.has(req)) return false;
+    }
+    return true;
+  }
+
+  getUnmetPrerequisites(nodeId: string): Tier1NodeId[] {
+    const node = TIER1_RESEARCH_NODES.find((n) => n.id === nodeId);
+    if (!node) return [];
+    return node.prerequisites.filter((req) => !this.unlockedNodeIds.has(req));
+  }
+
   canUnlockNode(nodeId: string): boolean {
     if (this.unlockedNodeIds.has(nodeId)) return false;
     const node = TIER1_RESEARCH_NODES.find((n) => n.id === nodeId);
     if (!node) return false;
     if (this.researchPoints < node.pointCost) return false;
-    for (const req of node.prerequisites) {
-      if (!this.unlockedNodeIds.has(req)) return false;
-    }
-    return true;
+    return this.hasMetPrerequisites(nodeId);
   }
 
   unlockNode(nodeId: string): boolean {
@@ -169,6 +181,17 @@ export class ResearchSystem {
       for (const id of data.unlockedNodeIds) {
         this.unlockedNodeIds.add(id);
       }
+      // Prune any legacy nodes whose prerequisites are not unlocked
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const id of Array.from(this.unlockedNodeIds)) {
+          if (!this.hasMetPrerequisites(id)) {
+            this.unlockedNodeIds.delete(id);
+            changed = true;
+          }
+        }
+      }
     }
   }
 }
@@ -179,7 +202,6 @@ export const TIER0_FREE_TOOLS = new Set<string>([
   'WOOD_BLOCK',
   'DIRT_BLOCK',
   'RAW_WOOD',
-  'SHOVEL',
   'DEMOLISH',
   'COAL_BLOCK',
 ]);

@@ -4,23 +4,26 @@ import { BlockHealthGrid, computeBlockMaxHp } from '../simulation/blockHealth.ts
 import { ExplosiveLauncherSystem } from '../simulation/explosiveLauncher.ts';
 import { ALL_REGISTERED_ITEMS, BAG_COLS, BAG_ROWS, createDefaultInventory, HOTBAR_SIZE, TOTAL_SLOTS } from './inventory.ts';
 
-test('1. 10x8 inventory: 80 slots total, stacking, splitting, swapping, shift-click, and hotbar persistence', () => {
+test('1. 10x3 inventory: 30 slots total, stacking, splitting, swapping, shift-click, and hotbar persistence', () => {
   assert.equal(BAG_COLS, 10);
-  assert.equal(BAG_ROWS + 1, 8);
-  assert.equal(TOTAL_SLOTS, 80);
+  assert.equal(BAG_ROWS + 1, 3);
+  assert.equal(TOTAL_SLOTS, 30);
 
   const inv = createDefaultInventory();
-  assert.equal(inv.slots.length, 80);
+  assert.equal(inv.slots.length, 30);
+  assert.ok(ALL_REGISTERED_ITEMS.length >= 20);
 
-  // Verify all registered items are present in default inventory
-  for (const reg of ALL_REGISTERED_ITEMS) {
-    assert.ok(inv.getCount(reg.itemId) >= 1, `Missing registered item ${reg.itemId}`);
-  }
-
-  // Find explosive_launcher in bag and Shift-click or swap into hotbar
-  const launcherIdx = inv.slots.findIndex((s) => s?.itemId === 'explosive_launcher');
-  assert.ok(launcherIdx >= HOTBAR_SIZE);
-  inv.moveOrSwapSlot(launcherIdx, 9);
+  // Place explosive_launcher and dirt in bag to test swap & shift-click
+  inv.slots[15] = {
+    itemId: 'explosive_launcher',
+    name: 'Explosive Launcher',
+    icon: '🚀',
+    stackCount: 1,
+    maxStack: 1,
+    category: 'tool',
+    toolId: 'EXPLOSIVE_LAUNCHER',
+  };
+  inv.moveOrSwapSlot(15, 9);
   assert.equal(inv.slots[9]?.itemId, 'explosive_launcher');
 
   // Hotbar persists when inventory closes
@@ -30,9 +33,15 @@ test('1. 10x8 inventory: 80 slots total, stacking, splitting, swapping, shift-cl
 
   // Shift-click quick-move from bag to empty hotbar slot
   inv.slots[8] = null;
-  const dirtIdx = inv.slots.findIndex((s, i) => i >= HOTBAR_SIZE && s?.itemId === 'dirt');
-  assert.ok(dirtIdx >= HOTBAR_SIZE);
-  assert.equal(inv.quickMoveSlot(dirtIdx), true);
+  inv.slots[16] = {
+    itemId: 'dirt',
+    name: 'Dirt',
+    icon: '🟫',
+    stackCount: 5,
+    maxStack: Number.MAX_SAFE_INTEGER,
+    category: 'block',
+  };
+  assert.equal(inv.quickMoveSlot(16), true);
   const movedHotbarIdx = inv.slots.findIndex((s, i) => i < HOTBAR_SIZE && s?.itemId === 'dirt');
   assert.ok(movedHotbarIdx >= 0 && movedHotbarIdx < HOTBAR_SIZE);
   assert.equal(inv.selectHotbarSlot(movedHotbarIdx), movedHotbarIdx);
