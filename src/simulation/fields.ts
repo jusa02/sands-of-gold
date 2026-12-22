@@ -48,6 +48,12 @@ export class AirFields {
   ambientSinkRate = 0.055;
   /** Upward buoyant plume velocity gain for hot air */
   plumeBuoyancyGain = 0.09;
+  /** Natural height/travel-based cooling rate per 20Hz-equivalent tick for rising hot air */
+  plumeCoolingPerTick = 0.028;
+  /** Maximum thermal-expansion pressure delta (kPa) per tick to prevent low-roof blowouts */
+  maxThermalPressureDeltaKpa = 2.5;
+  /** Maximum horizontal ceiling-skimming velocity when hot air is blocked by a roof */
+  maxCeilingSkimVx = 0.75;
   /** Minimum open-air temperature (°C) required for air itself to convert/spawn steam (200 °C / 473.15 K) */
   airSteamThresholdTempC = AIR_STEAM_THRESHOLD_TEMP_C;
   maxActivePressure = 0;
@@ -181,13 +187,16 @@ export class AirFields {
     climate: ClimateSystem,
     onLeak?: (tx: number, ty: number) => void,
     onRupture?: (tx: number, ty: number) => void,
-    runSecondary = true
+    runSecondary = true,
+    dt = 1 / 20
   ): void {
     const x0 = Math.max(1, txMin);
     const x1 = Math.min(TILES_W - 2, txMax);
     const y0 = Math.max(1, tyMin);
     const y1 = Math.min(TILES_H - 2, tyMax);
     const ambient = climate.ambientTemp;
+    const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(0.25, dt) : 1 / 20;
+    const dtScale = Math.max(0.25, Math.min(2.0, safeDt * 20));
 
     this.maxActivePressure = 0;
     this.leakDetected = false;
@@ -586,19 +595,24 @@ export class AirFields {
 
         // Thermal buoyancy: hot air under cold air rises in a tight vertical plume!
         const tCur = this.airTempGrid[ti];
-        const tAbove = !this.sealedMask[ti - TILES_W] ? this.airTempGrid[ti - TILES_W] : tCur;
+        const roofBlocked = this.sealedMask[ti - TILES_W] === 1;
+        const tAbove = !roofBlocked ? this.airTempGrid[ti - TILES_W] : tCur;
         const tBelow = !this.sealedMask[ti + TILES_W] ? this.airTempGrid[ti + TILES_W] : tCur;
-        if (tCur > tAbove + 0.5) {
-          vy -= Math.min(4.8, (tCur - tAbove) * (this.plumeBuoyancyGain * 1.25));
-          vx *= 0.45;
+        if (!roofBlocked && tCur > tAbove + 0.5) {
+          vy -= Math.min(5.2, (tCur - tAbove) * (this.plumeBuoyancyGain * 1.35));
+          vx *= 0.35;
+        } else if (roofBlocked && tCur > ambient + 1) {
+          // Blocked by roof: prevent upward momentum from blasting radially; gentle ceiling-skimming only
+          if (vy < 0) vy = 0;
+          vx = Math.max(-this.maxCeilingSkimVx, Math.min(this.maxCeilingSkimVx, vx * 0.55));
         } else if (tBelow > tCur + 0.5) {
-          vy += Math.min(0.6, (tBelow - tCur) * 0.012);
+          vy += Math.min(0.4, (tBelow - tCur) * 0.01);
         }
 
         // Upward buoyant plume in open outdoor air: bias strongly upward, damp lateral spread
         if (this.outdoorMask[ti] && tCur > ambient + 4) {
-          vy -= Math.min(4.2, (tCur - ambient) * 0.075);
-          vx *= 0.32;
+          vy -= Math.min(4.5, (tCur - ambient) * 0.08);
+          vx *= 0.28;
         }
 
         const m = machines[ti];
@@ -643,7 +657,7 @@ export class AirFields {
 
           let vx = this.airVelX[ti];
           let vy = this.airVelY[ti];
-          const horizDecay = this.outdoorMask[ti] && this.airTempGrid[ti] > ambient + 4 ? 0.35 : 0.65;
+          const horizDecay = this.airTempGrid[ti] > ambient + 4 ? 0.25 : 0.6;
           if (!this.sealedMask[ti - 1] && this.airVelX[ti - 1] > 0.2) {
             vx = Math.max(vx, this.airVelX[ti - 1] * horizDecay);
           }
@@ -655,6 +669,9 @@ export class AirFields {
           }
           if (!this.sealedMask[ti + TILES_W] && this.airVelY[ti + TILES_W] < -0.2) {
             vy = Math.min(vy, this.airVelY[ti + TILES_W] * 0.78);
+          }
+          if (this.sealedMask[ti - TILES_W] && this.airTempGrid[ti] > ambient + 1) {
+            vx = Math.max(-this.maxCeilingSkimVx, Math.min(this.maxCeilingSkimVx, vx));
           }
           this.airVelX[ti] = Math.max(-5.5, Math.min(5.5, vx));
           this.airVelY[ti] = Math.max(-5.5, Math.min(5.5, vy));
@@ -734,11 +751,28 @@ export class AirFields {
           }
           tAdv += wallHeat;
 
+          // Height-based & travel-based cooling as hot air rises away from the fire core
+          if (tAdv > ambient + 0.5) {
+            const plumeCoolSub = Math.min(0.18, (this.plumeCoolingPerTick * dtScale) / 4);
+            tAdv += (ambient - tAdv) * plumeCoolSub;
+          }
+
+          // Roof contact cooling: transfer a bounded fraction into the roof tile instead of trapping heat
+          if (sub === 0 && this.sealedMask[ti - TILES_W] === 1 && tAdv > this.cellTempGrid[ti - TILES_W]) {
+            const roofIdx = ti - TILES_W;
+            const roofTransfer = Math.min(6, (tAdv - this.cellTempGrid[roofIdx]) * 0.06 * dtScale);
+            if (roofTransfer > 0 && Number.isFinite(roofTransfer)) {
+              this.cellTempGrid[roofIdx] = Math.min(600, this.cellTempGrid[roofIdx] + roofTransfer * 0.5);
+              tAdv -= roofTransfer;
+            }
+          }
+
           if (!Number.isFinite(tAdv)) tAdv = ambient;
           this.airTempNext[ti] = Math.max(-272.15, Math.min(600, Math.max(-45, tAdv)));
         }
       }
 
+      const maxSubstepDeltaP = Math.max(0.1, this.maxThermalPressureDeltaKpa / 4);
       for (let ty = y0; ty <= y1; ty++) {
         for (let tx = x0; tx <= x1; tx++) {
           const ti = ty * TILES_W + tx;
@@ -746,9 +780,14 @@ export class AirFields {
             const tOldK = Math.max(1, this.airTempGrid[ti] + KELVIN_OFFSET);
             const tNewC = this.airTempNext[ti];
             const tNewK = Math.max(1, tNewC + KELVIN_OFFSET);
-            const pOldBar = Math.max(0.05, P_BASE_BAR + this.pressureGrid[ti] / 100);
+            const pOldKpa = this.pressureGrid[ti];
+            const pOldBar = Math.max(0.05, P_BASE_BAR + pOldKpa / 100);
             const pNewBar = Math.min(50.0, pOldBar * (tNewK / tOldK));
-            this.pressureGrid[ti] = Math.max(-50, Math.min(5000, (pNewBar - P_BASE_BAR) * 100));
+            const rawDeltaP = (pNewBar - P_BASE_BAR) * 100 - pOldKpa;
+            const clampedDeltaP = Number.isFinite(rawDeltaP)
+              ? Math.max(-maxSubstepDeltaP, Math.min(maxSubstepDeltaP, rawDeltaP))
+              : 0;
+            this.pressureGrid[ti] = Math.max(-50, Math.min(5000, pOldKpa + clampedDeltaP));
             this.airTempGrid[ti] = tNewC;
           }
         }

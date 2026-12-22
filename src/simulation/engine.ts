@@ -507,7 +507,8 @@ export class SandEngine {
         this.callbacks.onPressureLeak?.();
         this.callbacks.onRupture?.(rtx * TILE_SIZE + 2, rty * TILE_SIZE + 2);
       },
-      false
+      false,
+      1 / Math.max(10, this.scheduler.simHz)
     );
     this.lastSimCoreMs = performance.now() - tCore0;
 
@@ -525,7 +526,8 @@ export class SandEngine {
         fallbackClimate,
         () => this.callbacks.onPressureLeak?.(),
         undefined,
-        true
+        true,
+        1 / Math.max(10, this.scheduler.simHz)
       );
       this.refreshMinimapRows(4);
       this.lastSimSecondaryMs = performance.now() - tSec0;
