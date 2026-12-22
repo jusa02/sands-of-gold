@@ -45,7 +45,7 @@ test('2. Sand & all materials: gathering sand and all world materials adds match
   // Material IDs: SAND=2, DIRT=1, STONE=8, COAL=17, WOOD_LOG=19, LEAF=28, SAND_GRAVEL=21,
   // LIMESTONE=20, IRON_ORE=22, COPPER_ORE=23, SULFUR=24, LEAD_ORE=25, QUARTZ_SILICON=26, GOLD=7
   const mats = [2, 1, 8, 17, 19, 28, 21, 20, 22, 23, 24, 25, 26, 7];
-  const added = collectMinedMaterialsIntoBag(mats, inv, 1);
+  const added = collectMinedMaterialsIntoBag(mats, inv, 1, () => 0.99);
   assert.equal(added, mats.length);
   assert.equal(inv.getCount('sand'), 1, 'Sand must be collected into inventory');
   assert.equal(inv.getCount('dirt'), 1);

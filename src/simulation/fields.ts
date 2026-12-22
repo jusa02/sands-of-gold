@@ -13,7 +13,7 @@ import { MACHINE_DEFS, MachineTile, MachineType, TILE_SIZE, TILES_H, TILES_W } f
 import { Material, MaterialState, MATERIALS } from './materials';
 
 export { DEFAULT_AIR_COOLING_DAMPING };
-export const DEFAULT_BURN_HEAT_MULTIPLIER = 0.8;
+export const DEFAULT_BURN_HEAT_MULTIPLIER = 0.5;
 
 export class AirFields {
   /** Relative air pressure in kPa (-50 to +5000, 0 = 1.0 bar ambient) */
@@ -808,10 +808,20 @@ export class AirFields {
             const pBar = Math.max(0.2, P_BASE_BAR + pC / 100);
             const boilC = 100 + Math.log(pBar) * 28.5;
 
-            // Hot air / hot solid tile underneath water: sensible + latent vaporization cooling
+            // Hot solid tile / heater in contact with water: sensible + latent vaporization cooling (never air-only)
             if (centerMat === Material.WATER) {
               let latentPowerW = 0;
-              if (this.cellTempGrid[ti] >= boilC && tC > boilC) {
+              let hasHotMaterialContact =
+                m.type === MachineType.BURNER || m.type === MachineType.ELECTRIC_HEATER;
+              if (!hasHotMaterialContact) {
+                for (const ni of [ti - 1, ti + 1, ti - TILES_W, ti + TILES_W]) {
+                  if (this.sealedMask[ni] && this.cellTempGrid[ni] >= boilC) {
+                    hasHotMaterialContact = true;
+                    break;
+                  }
+                }
+              }
+              if (hasHotMaterialContact && this.cellTempGrid[ti] >= boilC && tC > boilC) {
                 const airExcessC = Math.min(25, (tC - boilC) * 0.25);
                 tC -= airExcessC;
                 this.pressureGrid[ti] = Math.min(5000, this.pressureGrid[ti] + 0.6);

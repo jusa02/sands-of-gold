@@ -545,7 +545,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     interactions: [
       'Rises buoyantly and carries thermal energy upward.',
       'Only condenses back to Water below 5 °C or upon reaching the top of the map.',
-      `Open air only converts to or sustains Steam at >= ${AIR_STEAM_THRESHOLD_TEMP_C} °C (${AIR_STEAM_THRESHOLD_TEMP_K} K), while liquid Water boils at >= 100 °C on hot solids.`,
+      `Open air only converts to or sustains Steam at >= ${AIR_STEAM_THRESHOLD_TEMP_C} °C (${AIR_STEAM_THRESHOLD_TEMP_K} K); liquid Water requires direct contact with a hot solid/material (>= 100 °C) to boil and never boils in air alone.`,
     ],
     warnings: [
       'High-pressure Steam in sealed vessels can burst pipes if relief valves are blocked.',

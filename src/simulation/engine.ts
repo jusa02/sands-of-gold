@@ -1,6 +1,7 @@
 import { ClimateSystem } from '../game/climate';
 import { AirFields } from './fields';
 import { stepFireWaterExtinguish } from './fireExtinguish';
+import { canWaterBoilInContact } from './waterBoiling';
 import { SimScheduler } from './scheduler';
 import {
   CostMap,
@@ -593,7 +594,38 @@ export class SandEngine {
     const pTemp = this.temp[i];
 
     if (mat === Material.WATER) {
-      if (pTemp >= 95 && this.rand() < 0.16) {
+      const tx = (x / TILE_SIZE) | 0;
+      const ty = (y / TILE_SIZE) | 0;
+      const localPressureKpa = this.air.getPressure(tx, ty);
+      let hasHotContact = false;
+      let maxContactTempC = -Infinity;
+      for (const [ox, oy] of [
+        [0, 1],
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+      ]) {
+        const nx = x + ox;
+        const ny = y + oy;
+        if (!this.inBounds(nx, ny)) continue;
+        const ni = ny * GRID_W + nx;
+        const nMat = this.cells[ni] as Material;
+        const isThermalContact =
+          this.isSolidBlocked(nx, ny) ||
+          (nMat !== Material.EMPTY &&
+            nMat !== Material.WATER &&
+            nMat !== Material.STEAM &&
+            nMat !== Material.CLOUD &&
+            nMat !== Material.SNOW &&
+            nMat !== Material.ICE);
+        if (isThermalContact) {
+          hasHotContact = true;
+          const nTileTemp = this.air.getCellTemp((nx / TILE_SIZE) | 0, (ny / TILE_SIZE) | 0);
+          const cTemp = Math.max(this.temp[ni], nTileTemp);
+          if (cTemp > maxContactTempC) maxContactTempC = cTemp;
+        }
+      }
+      if (canWaterBoilInContact(pTemp, hasHotContact, maxContactTempC, localPressureKpa) && this.rand() < 0.16) {
         this.cells[i] = Material.STEAM;
         this.life[i] = 160;
         this.temp[i] = 115;

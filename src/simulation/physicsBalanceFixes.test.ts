@@ -13,19 +13,19 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '../..');
 
-test('1. 80% burn output: fuel profiles and fire combustion heat use 0.8x multiplier', () => {
-  assert.equal(BURN_HEAT_MULTIPLIER, 0.8);
-  assert.equal(FUEL_PROFILES.wood_log.burnHeatW, Math.round(16_000 * 0.8));
-  assert.equal(FUEL_PROFILES.wood_block.burnHeatW, Math.round(15_000 * 0.8));
-  assert.equal(FUEL_PROFILES.leaves.burnHeatW, Math.round(22_000 * 0.8));
-  assert.equal(FUEL_PROFILES.COAL.burnHeatW, Math.round(12_000 * 0.8));
+test('1. 50% burn output: fuel profiles and fire combustion heat use 0.5x multiplier', () => {
+  assert.equal(BURN_HEAT_MULTIPLIER, 0.5);
+  assert.equal(FUEL_PROFILES.wood_log.burnHeatW, Math.round(16_000 * 0.5));
+  assert.equal(FUEL_PROFILES.wood_block.burnHeatW, Math.round(15_000 * 0.5));
+  assert.equal(FUEL_PROFILES.leaves.burnHeatW, Math.round(22_000 * 0.5));
+  assert.equal(FUEL_PROFILES.COAL.burnHeatW, Math.round(12_000 * 0.5));
 
   const burn = createFuelBurnInstance('wood_log', 1.0, 1.0);
   const res = stepFuelBurnInstance(burn, 1.0);
-  assert.equal(res.heatW, 12_800);
+  assert.equal(res.heatW, 8_000);
 
   const fieldsSrc = fs.readFileSync(path.join(rootDir, 'src/simulation/fields.ts'), 'utf8');
-  assert.match(fieldsSrc, /export const DEFAULT_BURN_HEAT_MULTIPLIER = 0\.8;/);
+  assert.match(fieldsSrc, /export const DEFAULT_BURN_HEAT_MULTIPLIER = 0\.5;/);
   assert.match(fieldsSrc, /const dT = Math\.min\(8, firePixels \* 1\.4 \* tempHeadroom\) \* safeMult;/);
   assert.match(fieldsSrc, /const exhaustKPa = firePixels \* 0\.16 \* safeMult;/);
 });

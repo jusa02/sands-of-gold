@@ -17,7 +17,7 @@ export interface FuelProfile {
 
 export type FuelItemId = 'wood_log' | 'wood_block' | 'leaves' | 'COAL';
 
-export const BURN_HEAT_MULTIPLIER = 0.8;
+export const BURN_HEAT_MULTIPLIER = 0.5;
 
 export const FUEL_PROFILES: Record<FuelItemId, FuelProfile> = {
   wood_log: {
