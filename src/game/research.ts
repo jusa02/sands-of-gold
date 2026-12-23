@@ -92,12 +92,14 @@ export const TIER1_RESEARCH_NODES: ResearchNodeDef[] = [
 export interface ResearchSaveState {
   researchPoints: number;
   totalPointsPurchased: number;
+  maxPowerProducedEver?: number;
   unlockedNodeIds: string[];
 }
 
 export class ResearchSystem {
   researchPoints = 0;
   totalPointsPurchased = 0;
+  maxPowerProducedEver = 0;
   readonly unlockedNodeIds = new Set<string>();
   baseEnergyCostJ: number;
   basePowerThresholdW: number;
@@ -145,6 +147,7 @@ export class ResearchSystem {
    */
   stepAutoResearchFromPower(totalGeneratedWatts: number): { awarded: number; nextThresholdW: number } {
     const watts = Number.isFinite(totalGeneratedWatts) ? Math.max(0, totalGeneratedWatts) : 0;
+    this.maxPowerProducedEver = Math.max(this.maxPowerProducedEver, watts);
     const threshold = this.powerThresholdForPoint(this.totalPointsPurchased);
     if (watts >= threshold) {
       this.researchPoints += 1;
@@ -152,6 +155,14 @@ export class ResearchSystem {
       return { awarded: 1, nextThresholdW: this.powerThresholdForPoint(this.totalPointsPurchased) };
     }
     return { awarded: 0, nextThresholdW: threshold };
+  }
+
+  getNextResearchPowerProgress(): { peakW: number; requiredW: number; ratio: number } {
+    const peakW = Number.isFinite(this.maxPowerProducedEver) ? Math.max(0, this.maxPowerProducedEver) : 0;
+    const rawReq = this.powerThresholdForPoint(this.totalPointsPurchased);
+    const requiredW = Number.isFinite(rawReq) && rawReq > 0 ? rawReq : DEFAULT_BASE_POWER_THRESHOLD_W;
+    const ratio = Math.max(0, Math.min(1, peakW / requiredW));
+    return { peakW, requiredW, ratio };
   }
 
   /**
@@ -210,6 +221,7 @@ export class ResearchSystem {
   reset(): void {
     this.researchPoints = 0;
     this.totalPointsPurchased = 0;
+    this.maxPowerProducedEver = 0;
     this.unlockedNodeIds.clear();
   }
 
@@ -217,6 +229,7 @@ export class ResearchSystem {
     return {
       researchPoints: this.researchPoints,
       totalPointsPurchased: this.totalPointsPurchased,
+      maxPowerProducedEver: Number.isFinite(this.maxPowerProducedEver) ? Math.max(0, this.maxPowerProducedEver) : 0,
       unlockedNodeIds: Array.from(this.unlockedNodeIds),
     };
   }
@@ -229,6 +242,10 @@ export class ResearchSystem {
       0,
       Number.isFinite(data.totalPointsPurchased) ? Math.floor(data.totalPointsPurchased!) : 0
     );
+    this.maxPowerProducedEver =
+      typeof data.maxPowerProducedEver === 'number' && Number.isFinite(data.maxPowerProducedEver)
+        ? Math.max(0, data.maxPowerProducedEver)
+        : 0;
     if (Array.isArray(data.unlockedNodeIds)) {
       for (const id of data.unlockedNodeIds) {
         this.unlockedNodeIds.add(id);

@@ -23,6 +23,30 @@ export function formatWattsLabel(watts: number): string {
   return `${safe.toFixed(1)} W`;
 }
 
+export function formatResearchPowerWatts(watts: number): string {
+  const safe = sanitizeWatts(watts);
+  if (safe >= 1000) {
+    return `${(safe / 1000).toFixed(2)} kW`;
+  }
+  if (Math.abs(safe - Math.round(safe)) < 0.05) {
+    return `${Math.round(safe)} W`;
+  }
+  return `${safe.toFixed(1)} W`;
+}
+
+export function formatResearchPowerProgress(
+  peakW: number,
+  requiredW: number
+): { text: string; ratio: number } {
+  const safePeak = sanitizeWatts(peakW);
+  const safeReq = Number.isFinite(requiredW) && requiredW > 0 ? requiredW : 1;
+  const ratio = Math.max(0, Math.min(1, safePeak / safeReq));
+  return {
+    text: `(${formatResearchPowerWatts(safePeak)} / ${formatResearchPowerWatts(safeReq)})`,
+    ratio,
+  };
+}
+
 /**
  * Fixed-capacity pre-allocated ring buffer for live energy production (Watts).
  * Zero per-frame heap allocations; NaN and negative values are clamped to 0.

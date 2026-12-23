@@ -21,6 +21,7 @@ import {
   DEFAULT_ENERGY_GRAPH_CAPACITY,
   EnergyGraphModalState,
   EnergyProductionBuffer,
+  formatResearchPowerProgress,
   formatWattsLabel,
 } from './energyGraph';
 import { ENERGY_UPGRADE_DEFS, EnergyUpgradeId } from '../game/energyUpgrades';
@@ -97,6 +98,8 @@ export class GameHUD {
   private energyPlotCoords = new Float32Array(DEFAULT_ENERGY_GRAPH_CAPACITY * 2);
   private energyGraphMiniCanvas!: HTMLCanvasElement;
   private energyGraphMiniLabelEl!: HTMLElement;
+  private researchPowerRatioEl!: HTMLElement;
+  private researchPowerFillEl!: HTMLElement;
   private pressureBtnEl!: HTMLButtonElement;
   private heatBtnEl!: HTMLButtonElement;
   private biomeBannerEl!: HTMLElement;
@@ -199,6 +202,20 @@ export class GameHUD {
     topWrap.appendChild(topBar);
     topWrap.appendChild(terrariaAnchor);
 
+    // Top-center Research Power progress readout (non-blocking, scales with #hud-root --ui-scale)
+    const researchPowerHud = document.createElement('div');
+    researchPowerHud.id = 'hud-research-power';
+    researchPowerHud.className = 'research-power-hud';
+    researchPowerHud.innerHTML = `
+      <div class="research-power-row">
+        <span class="research-power-title">🔬 Next RP</span>
+        <span class="research-power-ratio" id="hud-research-power-ratio">(0 W / 100 W)</span>
+      </div>
+      <div class="research-power-bar-track">
+        <div class="research-power-bar-fill" id="hud-research-power-fill"></div>
+      </div>
+    `;
+
     // Centered Terraria-style biome entry banner (pointer-events: none)
     const biomeBannerEl = document.createElement('div');
     biomeBannerEl.id = 'biome-entry-banner';
@@ -267,6 +284,7 @@ export class GameHUD {
     titleOverlay.className = 'modal-backdrop hud-interactive';
 
     this.root.appendChild(topWrap);
+    this.root.appendChild(researchPowerHud);
     this.root.appendChild(biomeBannerEl);
     this.root.appendChild(minimapBox);
     this.root.appendChild(midLayer);
@@ -274,6 +292,8 @@ export class GameHUD {
     this.root.appendChild(modalContainer);
     this.root.appendChild(titleOverlay);
 
+    this.researchPowerRatioEl = researchPowerHud.querySelector('#hud-research-power-ratio')!;
+    this.researchPowerFillEl = researchPowerHud.querySelector('#hud-research-power-fill')!;
     this.minimapCanvas = minimapBox.querySelector('#minimap-canvas')!;
     this.minimapCoordsEl = minimapBox.querySelector('#minimap-coords')!;
     this.climateEl = topBar.querySelector('#hud-climate')!;
@@ -671,8 +691,16 @@ export class GameHUD {
     this.minimapCoordsEl.textContent = `${Math.round(px)}, ${Math.round(py)}`;
   }
 
+  updateResearchPowerHud(): void {
+    const prog = this.state.researchSystem.getNextResearchPowerProgress();
+    const formatted = formatResearchPowerProgress(prog.peakW, prog.requiredW);
+    this.researchPowerRatioEl.textContent = formatted.text;
+    this.researchPowerFillEl.style.width = `${(formatted.ratio * 100).toFixed(1)}%`;
+  }
+
   recordEnergySample(dtSec: number, watts: number): void {
     this.energyGraphMiniLabelEl.textContent = formatWattsLabel(watts);
+    this.updateResearchPowerHud();
     const sampled = this.energyGraph.step(dtSec, watts);
     if (!sampled && this.energyGraph.getSampleCount() > 0) return;
     if (this.energyGraph.getSampleCount() === 0) {
