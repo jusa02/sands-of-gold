@@ -57,13 +57,25 @@ export function getWaterColumnDepth(
 
 /**
  * Returns per-tick contact boiling probability scaled by vertical water depth.
- * Thin films (depth === 1) boil rapidly; deep pools boil sharply slower.
+ * Thin films (depth === 1) boil rapidly; deep pools boil slower, at 2x the prior
+ * thick-layer rate (with [0.004, safeBase] clamp).
  */
 export function getWaterDepthBoilRateMultiplier(depth: number, baseChance = 0.55): number {
   const safeBase = Number.isFinite(baseChance) ? Math.max(0.01, Math.min(1, baseChance)) : 0.55;
   if (!Number.isFinite(depth) || depth <= 1) return safeBase;
-  const scaled = safeBase / Math.pow(depth, 2.2);
-  return Number.isFinite(scaled) ? Math.max(0.002, Math.min(safeBase, scaled)) : 0.002;
+  const scaled = (safeBase * 2) / Math.pow(depth, 2.2);
+  return Number.isFinite(scaled) ? Math.max(0.004, Math.min(safeBase, scaled)) : 0.004;
+}
+
+/**
+ * Computes per-tick steam-mass cap for thick water columns (2x deep-column rate),
+ * clamped against remaining liquid mass with NaN/negative guards.
+ */
+export function getThickWaterBoilMassCap(waterMassKg: number, depth: number, baseMaxKg = 0.5): number {
+  if (!Number.isFinite(waterMassKg) || waterMassKg <= 0) return 0;
+  const safeBase = Number.isFinite(baseMaxKg) && baseMaxKg > 0 ? baseMaxKg : 0.5;
+  const rateScale = getWaterDepthBoilRateMultiplier(depth, 0.55) / 0.55;
+  return Math.max(0, Math.min(waterMassKg, safeBase * rateScale));
 }
 
 /**

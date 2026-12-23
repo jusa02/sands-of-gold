@@ -20,6 +20,7 @@ import {
   TILES_H,
   TILES_W,
   getRotatedMachineDimensions,
+  isDirectionalMachine,
   isPowerConnectableMachine,
 } from './simulation/machines';
 import { MATERIALS, Material, MaterialState, isDiggable, packColor } from './simulation/materials';
@@ -1239,15 +1240,19 @@ function renderScene(): void {
           ctx.fillRect(sx + z * 1.1, sy + z * 1.1, size - z * 2.2, size - z * 2.2);
           drawCalls++;
         } else if (m.type === MachineType.BLOWER) {
+          const rot = m.rotation ?? (m.dir < 0 ? 2 : 0);
+          const angle = rot * (Math.PI / 2);
+          ctx.save();
+          ctx.translate(sx + size / 2, sy + size / 2);
+          ctx.rotate(angle);
           ctx.fillStyle = (engine.tick & 4) === 0 ? '#fdba74' : '#fb923c';
           ctx.beginPath();
-          const cx = sx + size / 2;
-          const cy = sy + size / 2;
-          ctx.moveTo(cx + m.dir * z * 1.1, cy);
-          ctx.lineTo(cx - m.dir * z * 0.7, cy - z * 0.8);
-          ctx.lineTo(cx - m.dir * z * 0.7, cy + z * 0.8);
+          ctx.moveTo(z * 1.1, 0);
+          ctx.lineTo(-z * 0.7, -z * 0.8);
+          ctx.lineTo(-z * 0.7, z * 0.8);
           ctx.closePath();
           ctx.fill();
+          ctx.restore();
           drawCalls++;
         } else if (m.type === MachineType.AIRLOCK) {
           ctx.fillStyle = m.airlockClosed ? '#3b82f6' : 'rgba(59, 130, 246, 0.2)';
@@ -1554,6 +1559,51 @@ function renderScene(): void {
       ctx.arc(pcx, pcy, reachRadiusPx, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
+    }
+
+    // Placement ghost preview with 4-way directional arrow for rotatable machines
+    const mType = toolToMachine(state.activeTool);
+    if (mType !== MachineType.NONE) {
+      const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
+      const tx = (gx / TILE_SIZE) | 0;
+      const ty = (gy / TILE_SIZE) | 0;
+      if (tx >= 0 && tx < TILES_W && ty >= 0 && ty < TILES_H) {
+        const { w, h } = getRotatedMachineDimensions(mType, state.placeRotation);
+        const inReach =
+          state.economy.godMode ||
+          isWithinReachTiles(
+            (player.x + player.w / 2) / TILE_SIZE,
+            (player.y + player.h / 2) / TILE_SIZE,
+            tx + w * 0.5,
+            ty + h * 0.5,
+            state.playerReachTiles
+          );
+        const px = offsetX + tx * TILE_SIZE * z;
+        const py = offsetY + ty * TILE_SIZE * z;
+        const pw = w * TILE_SIZE * z;
+        const ph = h * TILE_SIZE * z;
+        ctx.save();
+        ctx.fillStyle = inReach ? 'rgba(56, 189, 248, 0.16)' : 'rgba(248, 113, 113, 0.16)';
+        ctx.strokeStyle = inReach ? 'rgba(56, 189, 248, 0.85)' : 'rgba(248, 113, 113, 0.85)';
+        ctx.lineWidth = Math.max(1.2, z * 0.25);
+        ctx.fillRect(px, py, pw, ph);
+        ctx.strokeRect(px, py, pw, ph);
+        if (isDirectionalMachine(mType)) {
+          const cx = px + pw / 2;
+          const cy = py + ph / 2;
+          const r = Math.min(pw, ph) * 0.36;
+          ctx.translate(cx, cy);
+          ctx.rotate(state.placeRotation * (Math.PI / 2));
+          ctx.fillStyle = inReach ? '#facc15' : '#f87171';
+          ctx.beginPath();
+          ctx.moveTo(r, 0);
+          ctx.lineTo(-r * 0.65, -r * 0.72);
+          ctx.lineTo(-r * 0.65, r * 0.72);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
     }
   }
 

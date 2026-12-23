@@ -277,14 +277,20 @@ export class AirFields {
         // Apply active machine pressure/heat/power injections
         if (m.type === MachineType.BLOWER) {
           stepDemandW += 600;
-          const outX = tx + m.dir;
-          const outIdx = ty * TILES_W + outX;
-          const backP = this.pressureGrid[outIdx] ?? 0;
-          const gain = Math.max(0.8, 6.5 - backP * 0.0012);
-          if (!this.sealedMask[outIdx]) {
-            this.pressureGrid[outIdx] = Math.min(5000, this.pressureGrid[outIdx] + gain);
-            this.airTempGrid[outIdx] = Math.min(280, this.airTempGrid[outIdx] + (240 - this.airTempGrid[outIdx]) * 0.25);
-            this.airVelX[ti] = m.dir * 2.6;
+          const rot = m.rotation ?? (m.dir < 0 ? 2 : 0);
+          const fdx = rot === 0 ? 1 : rot === 2 ? -1 : 0;
+          const fdy = rot === 1 ? 1 : rot === 3 ? -1 : 0;
+          const outX = tx + fdx;
+          const outY = ty + fdy;
+          if (outX >= 0 && outX < TILES_W && outY >= 0 && outY < TILES_H) {
+            const outIdx = outY * TILES_W + outX;
+            const backP = this.pressureGrid[outIdx] ?? 0;
+            const gain = Math.max(0.8, 6.5 - backP * 0.0012);
+            if (!this.sealedMask[outIdx]) {
+              this.pressureGrid[outIdx] = Math.min(5000, this.pressureGrid[outIdx] + gain);
+              this.airVelX[ti] = fdx * 2.6;
+              this.airVelY[ti] = fdy * 2.6;
+            }
           }
           // Block reverse pressure bleed through the blower housing
           this.sealedMask[ti] = 1;
@@ -626,7 +632,11 @@ export class AirFields {
           vx = m.dir * (2.2 + boost);
           vy = 1.8; // Aim hot-air jet downward onto water
         } else if (m.type === MachineType.BLOWER) {
-          vx = m.dir * 3.2;
+          const rot = m.rotation ?? (m.dir < 0 ? 2 : 0);
+          const fdx = rot === 0 ? 1 : rot === 2 ? -1 : 0;
+          const fdy = rot === 1 ? 1 : rot === 3 ? -1 : 0;
+          vx = fdx * 3.2;
+          vy = fdy * 3.2;
         }
 
         vx = Math.max(-5.5, Math.min(5.5, vx));

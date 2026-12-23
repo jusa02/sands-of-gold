@@ -255,27 +255,28 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
 
   BLOWER: {
     id: 'BLOWER',
-    name: 'Air Compressor / Blower',
+    name: 'Overpressure Blower',
     icon: '➤',
     category: 'Power & Storage',
-    summary: 'Pumps air in the faced direction, building overpressure and driving hot-air convection into connected chambers.',
+    summary: 'Zero-heat directional blower that generates overpressure along its facing axis without heating air or tiles.',
     howToUse: [
-      'Press R or drag while placing to set airflow direction.',
-      'Mount in a sealed wall to pressurize a target room or push hot air over water.',
+      'Press R before placing to cycle facing direction (Right / Down / Left / Up).',
+      'Mount in a sealed wall to pressurize a target room or push gas through ducts without adding heat.',
     ],
     interactions: [
-      'Raises local air pressure (kPa) and pushes heated air along pressure gradients.',
-      'Hot pressurized air transfers thermal energy into Water and Brine.',
+      'Produces zero heat (no thermal delta on adjacent air or solid tiles).',
+      'Raises local air pressure (kPa) in its facing direction up to 5000 kPa.',
     ],
     warnings: [
       'Throughput drops against extreme backpressure; pair with a Relief Valve.',
     ],
     relatedIds: ['DUCT', 'VALVE', 'NOZZLE', 'SEAL_WALL'],
-    keywords: ['compressor', 'fan', 'pressure', 'airflow', 'convection'],
+    keywords: ['compressor', 'fan', 'pressure', 'airflow', 'zero-heat', 'overpressure'],
     getLiveStats: () => [
-      { label: 'Power Draw', value: '120 W' },
+      { label: 'Power Draw', value: '600 W' },
+      { label: 'Heat Output', value: '0 W (Heat-Free)' },
       { label: 'Max Boost', value: '+5000 kPa (50 bar)' },
-      { label: 'Directional', value: 'Left / Right (R)' },
+      { label: 'Directional', value: '4-Way (R)' },
     ],
   },
 

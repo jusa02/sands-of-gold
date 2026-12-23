@@ -245,7 +245,8 @@ export class GameState {
   placeRotation: MachineRotation = 0;
 
   rotatePlacement90(): MachineRotation {
-    this.placeRotation = ((this.placeRotation + 1) % 4) as MachineRotation;
+    const cur = Number.isFinite(this.placeRotation) ? Math.floor(this.placeRotation) : 0;
+    this.placeRotation = ((((cur + 1) % 4) + 4) % 4) as MachineRotation;
     this.placeDir = this.placeRotation === 2 ? -1 : 1;
     return this.placeRotation;
   }

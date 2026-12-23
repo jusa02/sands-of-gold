@@ -213,9 +213,9 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
   },
   [MachineType.BLOWER]: {
     type: MachineType.BLOWER,
-    name: 'Hot-Air Blower',
+    name: 'Overpressure Blower',
     shortName: 'Blower',
-    description: 'Pumps and heats air in the arrow direction, pressurizing sealed rooms.',
+    description: 'Generates zero-heat directional overpressure in the arrow direction, pressurizing rooms without heating.',
     cost: { STONE: 5, SAND: 3 },
     solidToSand: false,
     color: '#9a3412',
@@ -458,6 +458,22 @@ export function getRotatedMachineDimensions(
   const bw = def?.widthTiles ?? 1;
   const bh = def?.heightTiles ?? 1;
   return rotation === 1 || rotation === 3 ? { w: bh, h: bw } : { w: bw, h: bh };
+}
+
+export function isDirectionalMachine(type: MachineType): boolean {
+  return (
+    type === MachineType.BLOWER ||
+    type === MachineType.NOZZLE ||
+    type === MachineType.VALVE ||
+    type === MachineType.DUCT ||
+    type === MachineType.LAUNCHER ||
+    type === MachineType.PUMP ||
+    type === MachineType.WIND_TURBINE ||
+    type === MachineType.STEAM_TURBINE ||
+    type === MachineType.WATERWHEEL ||
+    type === MachineType.AIR_CANNON ||
+    type === MachineType.LASER_TURRET
+  );
 }
 
 export function isMachineSolid(type: MachineType): boolean {
