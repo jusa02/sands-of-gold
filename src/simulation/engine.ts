@@ -1,7 +1,14 @@
 import { ClimateSystem } from '../game/climate';
 import { AirFields } from './fields';
-import { stepFireWaterExtinguish } from './fireExtinguish';
-import { canWaterBoilInContact, ICE_MELT_TEMP_C, resolveIcePhaseChange, resolveWaterFreezePhaseChange } from './waterBoiling';
+import { FLAME_TEMP_C, stepFireWaterExtinguish } from './fireExtinguish';
+import {
+  canWaterBoilInContact,
+  getWaterColumnDepth,
+  getWaterDepthBoilRateMultiplier,
+  ICE_MELT_TEMP_C,
+  resolveIcePhaseChange,
+  resolveWaterFreezePhaseChange,
+} from './waterBoiling';
 import { canPassDiagonalCorner } from './cornerSeal';
 import { SimScheduler } from './scheduler';
 import {
@@ -639,13 +646,16 @@ export class SandEngine {
           if (cTemp > maxContactTempC) maxContactTempC = cTemp;
         }
       }
-      if (canWaterBoilInContact(pTemp, hasHotContact, maxContactTempC, localPressureKpa) && this.rand() < 0.16) {
-        this.cells[i] = Material.STEAM;
-        this.life[i] = 160;
-        this.temp[i] = 115;
-        this.updated[i] = stamp;
-        this.wakeChunkAtPixel(x, y);
-        return;
+      if (canWaterBoilInContact(pTemp, hasHotContact, maxContactTempC, localPressureKpa)) {
+        const waterDepth = getWaterColumnDepth(this.cells, GRID_W, x, y, Material.WATER);
+        if (this.rand() < getWaterDepthBoilRateMultiplier(waterDepth)) {
+          this.cells[i] = Material.STEAM;
+          this.life[i] = 160;
+          this.temp[i] = 115;
+          this.updated[i] = stamp;
+          this.wakeChunkAtPixel(x, y);
+          return;
+        }
       }
       const effectiveWaterTempC = Math.min(pTemp, tileTemp, this.air.getAirTemp(tx, ty));
       const freezePhase = resolveWaterFreezePhaseChange(effectiveWaterTempC);
@@ -920,6 +930,7 @@ export class SandEngine {
         }
       } else {
         this.life[i]--;
+        this.temp[i] = FLAME_TEMP_C;
       }
       this.wakeChunkAtPixel(x, y);
 
@@ -1005,6 +1016,7 @@ export class SandEngine {
         } else if (isWood && nMat === Material.EMPTY && oy === -1 && this.rand() < 0.06) {
           this.cells[ni] = Material.FIRE;
           this.life[ni] = 22;
+          this.temp[ni] = FLAME_TEMP_C;
           this.wakeChunkAtPixel(nx, ny);
         }
       }
@@ -1041,6 +1053,7 @@ export class SandEngine {
       if (y > 0 && this.cells[(y - 1) * GRID_W + x] === Material.EMPTY && this.rand() < 0.04) {
         this.cells[(y - 1) * GRID_W + x] = Material.FIRE;
         this.life[(y - 1) * GRID_W + x] = 18;
+        this.temp[(y - 1) * GRID_W + x] = FLAME_TEMP_C;
       }
       this.wakeChunkAtPixel(x, y);
     } else if (mat === Material.STEAM) {

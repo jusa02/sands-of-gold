@@ -1,4 +1,6 @@
 export const FIRE_EXTINGUISH_DURATION_SEC = 0.3;
+export const FLAME_TEMP_C = 900;
+export const FLAME_TEMP_K = 1173.15;
 
 export interface FireExtinguishStepResult {
   exposureSec: number;

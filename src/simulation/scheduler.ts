@@ -1,5 +1,5 @@
-export const SIM_TICK_RATE_PRESETS = [15, 20, 30, 60] as const;
-export const DEFAULT_SIM_TICK_RATE_HZ = 20;
+export const FIXED_SIM_TICK_RATE_HZ = 60;
+export const DEFAULT_SIM_TICK_RATE_HZ = FIXED_SIM_TICK_RATE_HZ;
 export const DEFAULT_MAX_FRAME_DELTA_MS = 100;
 
 export interface SimSchedulerConfig {
@@ -21,16 +21,15 @@ export interface SimProfileMetrics {
 }
 
 export const DEFAULT_SCHEDULER_CONFIG: SimSchedulerConfig = {
-  simHz: DEFAULT_SIM_TICK_RATE_HZ,
+  simHz: FIXED_SIM_TICK_RATE_HZ,
   secondaryIntervalTicks: 4,
   secondaryRadiusTiles: 64,
   maxFrameDeltaMs: DEFAULT_MAX_FRAME_DELTA_MS,
   maxSubstepsPerFrame: 2,
 };
 
-export function clampSimTickRateHz(hz: number): number {
-  if (!Number.isFinite(hz)) return DEFAULT_SIM_TICK_RATE_HZ;
-  return Math.max(10, Math.min(120, Math.round(hz)));
+export function clampSimTickRateHz(_hz: number): number {
+  return FIXED_SIM_TICK_RATE_HZ;
 }
 
 export class SimScheduler {

@@ -28,7 +28,42 @@ export function canWaterBoilInContact(
   if (!hasHotMaterialContact) return false;
   if (!Number.isFinite(waterTempC) || !Number.isFinite(contactMaterialTempC)) return false;
   const boilC = getPressureAdjustedBoilTempC(pressureKpa);
-  return contactMaterialTempC >= boilC && waterTempC >= boilC - 5;
+  return contactMaterialTempC > boilC || (contactMaterialTempC >= boilC && waterTempC >= boilC - 5);
+}
+
+/**
+ * Counts contiguous liquid water cells stacked vertically upward from (x, y)
+ * (1 = thin single-cell film, higher = deeper pool above the hot surface).
+ */
+export function getWaterColumnDepth(
+  cells: ArrayLike<number>,
+  width: number,
+  x: number,
+  y: number,
+  waterId: number,
+  maxScan = 32
+): number {
+  if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(x) || !Number.isFinite(y)) return 1;
+  const safeMax = Math.max(1, Math.min(128, Math.floor(maxScan)));
+  let depth = 1;
+  for (let dy = 1; dy < safeMax; dy++) {
+    const cy = y - dy;
+    if (cy < 0) break;
+    if (cells[cy * width + x] !== waterId) break;
+    depth++;
+  }
+  return depth;
+}
+
+/**
+ * Returns per-tick contact boiling probability scaled by vertical water depth.
+ * Thin films (depth === 1) boil rapidly; deep pools boil sharply slower.
+ */
+export function getWaterDepthBoilRateMultiplier(depth: number, baseChance = 0.55): number {
+  const safeBase = Number.isFinite(baseChance) ? Math.max(0.01, Math.min(1, baseChance)) : 0.55;
+  if (!Number.isFinite(depth) || depth <= 1) return safeBase;
+  const scaled = safeBase / Math.pow(depth, 2.2);
+  return Number.isFinite(scaled) ? Math.max(0.002, Math.min(safeBase, scaled)) : 0.002;
 }
 
 /**

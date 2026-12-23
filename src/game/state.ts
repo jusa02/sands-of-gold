@@ -103,6 +103,14 @@ export interface UndoAction {
 }
 
 export const SETTINGS_STORAGE_KEY = 'sands_of_gold_settings_v1';
+export const UI_SCALE_PRESETS = [0.75, 1, 1.25, 1.5, 2] as const;
+export const DEFAULT_UI_SCALE = 1;
+
+export function clampUiScale(scale: number): number {
+  if (!Number.isFinite(scale)) return DEFAULT_UI_SCALE;
+  const clamped = Math.max(0.75, Math.min(2, scale));
+  return Math.round(clamped * 100) / 100;
+}
 
 export interface GameSettings {
   volume: number;
@@ -110,6 +118,7 @@ export interface GameSettings {
   simSpeed: 1 | 2;
   autoSave: boolean;
   simTickRateHz: number;
+  uiScale: number;
 }
 
 export interface CameraState {
@@ -277,6 +286,7 @@ export class GameState {
     simSpeed: 1,
     autoSave: true,
     simTickRateHz: DEFAULT_SIM_TICK_RATE_HZ,
+    uiScale: DEFAULT_UI_SCALE,
   };
 
   showHint = true;
@@ -291,6 +301,12 @@ export class GameState {
     return this.settings.simTickRateHz;
   }
 
+  setUiScale(scale: number): number {
+    this.settings.uiScale = clampUiScale(scale);
+    this.saveSettingsToStorage();
+    return this.settings.uiScale;
+  }
+
   resetSettingsToDefaults(): void {
     this.settings = {
       volume: 0.45,
@@ -298,6 +314,7 @@ export class GameState {
       simSpeed: 1,
       autoSave: true,
       simTickRateHz: DEFAULT_SIM_TICK_RATE_HZ,
+      uiScale: DEFAULT_UI_SCALE,
     };
     this.saveSettingsToStorage();
   }
@@ -305,7 +322,13 @@ export class GameState {
   saveSettingsToStorage(): void {
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ simTickRateHz: this.settings.simTickRateHz }));
+        localStorage.setItem(
+          SETTINGS_STORAGE_KEY,
+          JSON.stringify({
+            simTickRateHz: clampSimTickRateHz(this.settings.simTickRateHz),
+            uiScale: clampUiScale(this.settings.uiScale),
+          })
+        );
       }
     } catch {
       // Ignore storage errors
@@ -320,6 +343,9 @@ export class GameState {
       const parsed = JSON.parse(raw) as Partial<GameSettings>;
       if (typeof parsed.simTickRateHz === 'number') {
         this.settings.simTickRateHz = clampSimTickRateHz(parsed.simTickRateHz);
+      }
+      if (typeof parsed.uiScale === 'number') {
+        this.settings.uiScale = clampUiScale(parsed.uiScale);
       }
     } catch {
       // Ignore malformed storage JSON
@@ -510,6 +536,7 @@ export class GameState {
     if (data.settings) {
       this.settings = { ...this.settings, ...data.settings };
       this.settings.simTickRateHz = clampSimTickRateHz(this.settings.simTickRateHz);
+      this.settings.uiScale = clampUiScale(this.settings.uiScale);
     }
     engine.scheduler.setTickRateHz(this.settings.simTickRateHz);
     if (data.camera) this.camera = { ...this.camera, ...data.camera };

@@ -1,6 +1,6 @@
 import { SoundFX } from '../audio/sfx';
 import { RESOURCE_LABELS, ResourceKey } from '../game/economy';
-import { GameState, SaveDataV1, ToolId } from '../game/state';
+import { GameState, SaveDataV1, ToolId, UI_SCALE_PRESETS, clampUiScale } from '../game/state';
 import { parseSeed } from '../game/worldgen';
 import { SandEngine } from '../simulation/engine';
 import { MACHINE_DEFS, MachineType } from '../simulation/machines';
@@ -16,7 +16,6 @@ import { TIER1_RESEARCH_NODES } from '../game/research';
 import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe, getCraftableRecipes, recycleItemStack, resolveCraftBatchCount } from '../game/crafting';
 import { BAG_COLS, BAG_ROWS, formatStackCount } from '../game/inventory';
 import { KEYBIND_ACTIONS, KeybindAction, isModifierOnlyKey } from '../game/keybinds';
-import { SIM_TICK_RATE_PRESETS } from '../simulation/scheduler';
 import { BiomeBannerController } from './biomeBanner';
 import {
   DEFAULT_ENERGY_GRAPH_CAPACITY,
@@ -129,6 +128,12 @@ export class GameHUD {
     this.sfx = sfx;
     this.callbacks = callbacks;
     this.buildDom();
+    this.applyUiScale();
+  }
+
+  applyUiScale(): void {
+    const scale = clampUiScale(this.state.settings.uiScale);
+    this.root.style.setProperty('--ui-scale', String(scale));
   }
 
   private buildDom(): void {
@@ -1661,10 +1666,9 @@ export class GameHUD {
             <button class="btn" id="set-autosave">${s.autoSave ? 'ON' : 'OFF'}</button>
           </div>
           <div class="setting-row">
-            <span>Simulation Tick Rate (${s.simTickRateHz} Hz)</span>
+            <span>UI Scale (${Math.round(s.uiScale * 100)}%)</span>
             <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
-              ${SIM_TICK_RATE_PRESETS.map((hz) => `<button class="btn ${s.simTickRateHz === hz ? 'btn-primary' : ''}" data-simhz="${hz}">${hz} Hz</button>`).join('')}
-              <button class="btn" id="btn-reset-simhz" title="Reset Tick Rate to 20 Hz Default">Reset</button>
+              ${UI_SCALE_PRESETS.map((sc) => `<button class="btn ${Math.abs(s.uiScale - sc) < 0.01 ? 'btn-primary' : ''}" data-uiscale="${sc}">${Math.round(sc * 100)}%</button>`).join('')}
             </div>
           </div>
           <div class="setting-row">
@@ -1766,18 +1770,13 @@ export class GameHUD {
         this.renderModal();
       });
 
-      this.modalContainer.querySelectorAll('[data-simhz]').forEach((b) => {
+      this.modalContainer.querySelectorAll('[data-uiscale]').forEach((b) => {
         b.addEventListener('click', () => {
-          const hz = Number((b as HTMLElement).dataset.simhz);
-          const applied = this.state.setSimTickRateHz(hz);
-          this.engine.scheduler.setTickRateHz(applied);
+          const sc = Number((b as HTMLElement).dataset.uiscale);
+          this.state.setUiScale(sc);
+          this.applyUiScale();
           this.renderModal();
         });
-      });
-      this.modalContainer.querySelector('#btn-reset-simhz')!.addEventListener('click', () => {
-        const applied = this.engine.scheduler.resetToDefaultTickRate();
-        this.state.setSimTickRateHz(applied);
-        this.renderModal();
       });
 
       this.modalContainer.querySelectorAll('[data-slot]').forEach((b) => {

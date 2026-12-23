@@ -526,6 +526,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     relatedIds: ['COAL', 'FLAMETHROWER', 'BURNER', 'STEAM'],
     keywords: ['fire', 'flame', 'equilibrium', 'heat', 'pressure'],
     getLiveStats: () => [
+      { label: 'Flame Core Temp', value: '900 °C (1173.15 K)' },
       { label: 'Air Cooling Damping', value: `${DEFAULT_AIR_COOLING_DAMPING}x` },
       { label: 'Boils Water', value: '>= 100 °C' },
       { label: 'Extinguished By', value: 'Water' },
