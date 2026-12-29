@@ -957,6 +957,23 @@ export class GameHUD {
         const nextW = this.state.researchSystem.powerThresholdForPoint();
         const bufKJ = (this.state.powerGrid.getAvailableEnergyJ() / 1000).toFixed(1);
         status = `Incoming: ${inW} W / Next RP: ${nextW} W • Buffer: ${bufKJ} kJ (Indestructible)`;
+      } else if (machine.type === MachineType.GOLD_BASIN) {
+        const stored = Math.floor(machine.storedGold ?? 0);
+        const cap = machine.maxGold ?? 500;
+        status = `Stored Gold: ${stored} / ${cap} g — Right-Click with Gold Dust/Nugget to deposit.`;
+      } else if (machine.type === MachineType.SLUICE_BOX) {
+        const trapped = Math.floor(machine.storedGold ?? 0);
+        const cap = machine.maxGold ?? 20;
+        const flow = (machine.waterFlux ?? 0).toFixed(2);
+        status = `Trapped Gold: ${trapped} / ${cap} g • Flow: ${flow} m/s — Left-Click with Hand to collect.`;
+      } else if (machine.type === MachineType.ROCK_CRUSHER) {
+        const drawW = Math.round(machine.outputW ?? 0);
+        const pct = Math.round((machine.spinRate ?? 0) * 100);
+        status = `Power Draw: ${drawW} / 450 W • Crush Progress: ${pct}%`;
+      } else if (machine.type === MachineType.ELECTROLYSIS_CELL) {
+        const drawW = Math.round(machine.outputW ?? 0);
+        const pct = Math.round((machine.spinRate ?? 0) * 100);
+        status = `Power Draw: ${drawW} / 1200 W • Refining Progress: ${pct}%`;
       }
       this.inspectorTitleEl.textContent = `${def.name} (${pKpa >= 0 ? '+' : ''}${pKpa} kPa)`;
       this.inspectorSubEl.textContent = `${thermoLine} — ${status}`;
@@ -1056,6 +1073,11 @@ export class GameHUD {
           [MachineType.PURIFICATION_PYLON]: 'PURIFICATION_PYLON',
           [MachineType.AIR_CANNON]: 'AIR_CANNON',
           [MachineType.LASER_TURRET]: 'LASER_TURRET',
+          [MachineType.GOLD_BASIN]: 'gold_basin',
+          [MachineType.GOLD_SHOP]: 'gold_shop',
+          [MachineType.SLUICE_BOX]: 'sluice_box',
+          [MachineType.ROCK_CRUSHER]: 'rock_crusher',
+          [MachineType.ELECTROLYSIS_CELL]: 'electrolysis_cell',
         };
         const mapped = keyMap[m.type];
         if (mapped) {

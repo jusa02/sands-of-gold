@@ -43,6 +43,9 @@ export const enum MachineType {
   ONE_WAY_VALVE = 33,
   GOLD_BASIN = 34,
   GOLD_SHOP = 35,
+  SLUICE_BOX = 36,
+  ROCK_CRUSHER = 37,
+  ELECTROLYSIS_CELL = 38,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -467,6 +470,42 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     color: '#312e81',
     accent: '#facc15',
   },
+  [MachineType.SLUICE_BOX]: {
+    type: MachineType.SLUICE_BOX,
+    name: 'Sluice Box',
+    shortName: 'Sluice',
+    description: '2×1 rotatable gravity trap. Water washes Dirt/Sand onward while dense Gold Dust sinks into riffles or a Gold Basin below.',
+    cost: { STONE: 6, WOOD_LOG: 4 },
+    solidToSand: false,
+    widthTiles: 2,
+    heightTiles: 1,
+    color: '#78350f',
+    accent: '#fbbf24',
+  },
+  [MachineType.ROCK_CRUSHER]: {
+    type: MachineType.ROCK_CRUSHER,
+    name: 'Rock Crusher',
+    shortName: 'Crusher',
+    description: '2×2 powered crusher (450 W). Pulverizes Stone & Ores into Crushed Ore for 1064 °C smelting or electrolysis.',
+    cost: { STONE: 12, IRON_ORE: 6 },
+    solidToSand: true,
+    widthTiles: 2,
+    heightTiles: 2,
+    color: '#475569',
+    accent: '#f97316',
+  },
+  [MachineType.ELECTROLYSIS_CELL]: {
+    type: MachineType.ELECTROLYSIS_CELL,
+    name: 'Electrolysis Cell',
+    shortName: 'Electrolysis',
+    description: '2×2 high-power refiner (1200 W). Refines Crushed Ore + Water into high-purity Gold Nuggets scaled by supplied power.',
+    cost: { STEEL_BLOCK: 4, COPPER_BLOCK: 4 },
+    solidToSand: true,
+    widthTiles: 2,
+    heightTiles: 2,
+    color: '#0f766e',
+    accent: '#2dd4bf',
+  },
 };
 
 export function isPowerConnectableMachine(type: MachineType): boolean {
@@ -483,7 +522,9 @@ export function isPowerConnectableMachine(type: MachineType): boolean {
     type === MachineType.BURNER ||
     type === MachineType.PURIFICATION_PYLON ||
     type === MachineType.AIR_CANNON ||
-    type === MachineType.LASER_TURRET
+    type === MachineType.LASER_TURRET ||
+    type === MachineType.ROCK_CRUSHER ||
+    type === MachineType.ELECTROLYSIS_CELL
   );
 }
 
@@ -528,7 +569,8 @@ export function isDirectionalMachine(type: MachineType): boolean {
     type === MachineType.STEAM_TURBINE ||
     type === MachineType.WATERWHEEL ||
     type === MachineType.AIR_CANNON ||
-    type === MachineType.LASER_TURRET
+    type === MachineType.LASER_TURRET ||
+    type === MachineType.SLUICE_BOX
   );
 }
 

@@ -365,6 +365,53 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
       { itemId: 'wood_block', amount: 4 },
     ],
   },
+  {
+    id: 'sluice_box_craft',
+    name: 'Sluice Box (Tier 1)',
+    outputItemId: 'sluice_box',
+    outputName: 'Sluice Box',
+    outputIcon: '🪵',
+    outputAmount: 1,
+    outputCategory: 'machine',
+    outputToolId: 'SLUICE_BOX',
+    requiredResearchId: 'sluice_refining',
+    ingredients: [
+      { itemId: 'wood_block', amount: 6 },
+      { itemId: 'stone_block', amount: 2 },
+    ],
+  },
+  {
+    id: 'rock_crusher_craft',
+    name: 'Rock Crusher (Tier 2)',
+    outputItemId: 'rock_crusher',
+    outputName: 'Rock Crusher',
+    outputIcon: '⚙',
+    outputAmount: 1,
+    outputCategory: 'machine',
+    outputToolId: 'ROCK_CRUSHER',
+    requiredResearchId: 'ore_crushing_smelting',
+    ingredients: [
+      { itemId: 'SEAL_WALL', amount: 4 },
+      { itemId: 'iron_ore', amount: 6 },
+      { itemId: 'copper_wire', amount: 4 },
+    ],
+  },
+  {
+    id: 'electrolysis_cell_craft',
+    name: 'Electrolysis Cell (Tier 3)',
+    outputItemId: 'electrolysis_cell',
+    outputName: 'Electrolysis Cell',
+    outputIcon: '⚡',
+    outputAmount: 1,
+    outputCategory: 'machine',
+    outputToolId: 'ELECTROLYSIS_CELL',
+    requiredResearchId: 'electrolysis_refining',
+    ingredients: [
+      { itemId: 'steel_block', amount: 4 },
+      { itemId: 'copper_block', amount: 4 },
+      { itemId: 'copper_wire', amount: 8 },
+    ],
+  },
 ];
 
 export interface CraftResult {

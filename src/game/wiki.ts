@@ -1607,6 +1607,105 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
       { label: 'Upgrades', value: 'Mining Tier, Panning, Magnet Reach' },
     ],
   },
+
+  sluice_box: {
+    id: 'sluice_box',
+    name: 'Sluice Box',
+    icon: '🪵',
+    category: 'Power & Storage',
+    summary: 'Tier 1 rotatable 2×1 gravity trap that washes Dirt/Sand onward while capturing heavy Gold Dust.',
+    howToUse: [
+      'Rotate with R and place in a Water stream above a Gold Collection Basin.',
+      'Use a One-Way Valve to regulate flow—excessive surge velocity washes gold past the riffles.',
+    ],
+    interactions: ['Drops captured Gold Dust into a Gold Basin below, or stores up to 20 Gold for Mouse 1 pickup.'],
+    warnings: ['Requires flowing Water inside the sluice channel.'],
+    relatedIds: ['gold_basin', 'gold_dust', 'one_way_valve'],
+    keywords: ['sluice', 'gravity', 'trap', 'gold', 'tier 1', 'panning'],
+    getLiveStats: () => [
+      { label: 'Footprint', value: '2×1 tiles (rotatable)' },
+      { label: 'Base Capture', value: '85% (drops at high surge)' },
+    ],
+  },
+
+  rock_crusher: {
+    id: 'rock_crusher',
+    name: 'Rock Crusher',
+    icon: '⚙',
+    category: 'Power & Storage',
+    summary: 'Tier 2 powered 2×2 machine (450 W) that pulverizes hard Stone and Ores into Crushed Ore.',
+    howToUse: [
+      'Connect to PowerGrid (supports behind-wall Copper Wire) and feed Stone or Ores onto its top intake.',
+      'Smelt the output Crushed Ore above 1064 °C to separate light Molten Slag from heavy Molten Gold.',
+    ],
+    interactions: ['Requires PowerGrid voltage; pauses when unpowered.'],
+    warnings: ['Keep the bottom output port clear so Crushed Ore can drop cleanly.'],
+    relatedIds: ['crushed_ore', 'copper_wire', 'electrolysis_cell'],
+    keywords: ['crusher', 'stone', 'ore', 'crushed', 'tier 2'],
+    getLiveStats: () => [
+      { label: 'Power Draw', value: '450 W' },
+      { label: 'Output', value: 'Crushed Ore (1064 °C smelt)' },
+    ],
+  },
+
+  electrolysis_cell: {
+    id: 'electrolysis_cell',
+    name: 'Electrolysis Cell',
+    icon: '⚡',
+    category: 'Power & Storage',
+    summary: 'Tier 3 high-power 2×2 refiner (1200 W) that converts Crushed Ore + Water into Gold Nuggets.',
+    howToUse: [
+      'Supply 1200 W via Copper Wire and feed Crushed Ore + Water onto the top intake.',
+      'Output Gold Nuggets drop from the bottom port into a Gold Basin (worth 2 Gold each).',
+    ],
+    interactions: ['Scales throughput with grid voltage ratio; pauses cleanly when underpowered.'],
+    warnings: ['High continuous power draw (1200 W) can brown out weak early grids.'],
+    relatedIds: ['crushed_ore', 'gold_nugget', 'gold_basin'],
+    keywords: ['electrolysis', 'refining', 'gold', 'nugget', 'tier 3', 'power'],
+    getLiveStats: () => [
+      { label: 'Power Draw', value: '1200 W' },
+      { label: 'Output', value: 'Gold Nugget (2 Gold value)' },
+    ],
+  },
+
+  crushed_ore: {
+    id: 'crushed_ore',
+    name: 'Crushed Ore',
+    icon: '🪨',
+    category: 'Resources',
+    summary: 'Pulverized rock and ore concentrate produced by the Rock Crusher.',
+    howToUse: [
+      'Heat above 1064 °C to melt into floating Molten Slag + sinking Molten Gold.',
+      'Or feed with Water into an Electrolysis Cell for direct Gold Nugget refining.',
+    ],
+    interactions: ['Melts at ≥1064 °C into Molten Gold (32%) and Molten Slag (68%).'],
+    warnings: ['Keep away from uncontained water when superheated.'],
+    relatedIds: ['rock_crusher', 'electrolysis_cell', 'gold_nugget'],
+    keywords: ['crushed', 'ore', 'smelt', 'slag', '1064'],
+    getLiveStats: () => [
+      { label: 'Smelt Temp', value: '1064 °C' },
+      { label: 'Gold Fraction', value: '32% Molten Gold / 68% Slag' },
+    ],
+  },
+
+  gold_nugget: {
+    id: 'gold_nugget',
+    name: 'Gold Nugget',
+    icon: '🪙',
+    category: 'Resources',
+    summary: 'High-purity refined gold nugget formed from cooled Molten Gold or Electrolysis Cells.',
+    howToUse: [
+      'Drop into a Gold Collection Basin (worth 2 Gold per nugget) or Right-Click to deposit.',
+    ],
+    interactions: ['High density (135) sinks through water, dirt, and sand into Gold Basins.'],
+    warnings: ['Must be deposited into a Gold Basin to spend at the Gold Shop.'],
+    relatedIds: ['gold_basin', 'gold_shop', 'electrolysis_cell'],
+    keywords: ['gold', 'nugget', 'refined', 'currency'],
+    getLiveStats: () => [
+      { label: 'Basin Value', value: '2 Gold per nugget' },
+      { label: 'Density', value: '135' },
+    ],
+  },
 };
 
 export function createFallbackWikiEntry(item: InventoryItem): WikiEntry {

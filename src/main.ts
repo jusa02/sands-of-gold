@@ -428,6 +428,12 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.GOLD_BASIN;
     case 'GOLD_SHOP':
       return MachineType.GOLD_SHOP;
+    case 'SLUICE_BOX':
+      return MachineType.SLUICE_BOX;
+    case 'ROCK_CRUSHER':
+      return MachineType.ROCK_CRUSHER;
+    case 'ELECTROLYSIS_CELL':
+      return MachineType.ELECTROLYSIS_CELL;
     default:
       return MachineType.NONE;
   }
@@ -558,8 +564,8 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     }
   }
 
-  // Right-clicking a Gold Basin while holding Gold Dust deposits 1 gold dust directly
-  if (isRight && state.activeTool === 'GOLD_DUST' && engine.inBounds(gx, gy)) {
+  // Right-clicking a Gold Basin while holding Gold Dust or Gold Nugget deposits directly
+  if (isRight && (state.activeTool === 'GOLD_DUST' || state.activeTool === 'GOLD_NUGGET') && engine.inBounds(gx, gy)) {
     const hoverTile = engine.getMachineAtPixel(gx, gy);
     if (hoverTile && hoverTile.type === MachineType.GOLD_BASIN) {
       const tx = Math.floor(gx / TILE_SIZE);
@@ -570,14 +576,46 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
       if (anchor) {
         const cap = anchor.maxGold ?? 500;
         const cur = anchor.storedGold ?? 0;
-        if (cur < cap && (state.economy.godMode || state.bag.consumeItem('gold_dust', 1))) {
-          anchor.storedGold = Math.min(cap, cur + 1);
+        const itemId = state.activeTool === 'GOLD_NUGGET' ? 'gold_nugget' : 'gold_dust';
+        const goldVal = state.activeTool === 'GOLD_NUGGET' ? 2 : 1;
+        if (cur < cap && (state.economy.godMode || state.bag.consumeItem(itemId, 1))) {
+          anchor.storedGold = Math.min(cap, cur + goldVal);
           sfx.playPlace(false);
           hud.renderHotbar();
           hud.syncTopBar();
         }
       }
       return;
+    }
+  }
+
+  // Left-clicking a Sluice Box with Hand collects trapped Gold Dust
+  if (!isRight && state.activeTool === 'HAND' && engine.inBounds(gx, gy)) {
+    const hoverTile = engine.getMachineAtPixel(gx, gy);
+    if (hoverTile && hoverTile.type === MachineType.SLUICE_BOX) {
+      const tx = Math.floor(gx / TILE_SIZE);
+      const ty = Math.floor(gy / TILE_SIZE);
+      const anchorTx = tx - (hoverTile.anchorDx ?? 0);
+      const anchorTy = ty - (hoverTile.anchorDy ?? 0);
+      const anchor = engine.getMachineTile(anchorTx, anchorTy);
+      if (anchor && (anchor.storedGold ?? 0) > 0) {
+        const take = Math.floor(anchor.storedGold!);
+        anchor.storedGold = 0;
+        state.bag.addItem({
+          itemId: 'gold_dust',
+          name: 'Gold Dust',
+          icon: '✨',
+          category: 'resource',
+          stackCount: take,
+          maxStack: Number.MAX_SAFE_INTEGER,
+          toolId: 'GOLD_DUST',
+        });
+        state.addFloatingText(tx * TILE_SIZE + 2, ty * TILE_SIZE - 8, `+${take} Gold Dust`, '#fbbf24');
+        sfx.playDig();
+        hud.renderHotbar();
+        leftDown = false;
+        return;
+      }
     }
   }
 
@@ -1509,6 +1547,77 @@ function renderScene(): void {
               ctx.fillText('SHOP', sx + mw / 2, sy + mh * 0.72);
             }
             drawCalls += 4;
+          }
+        } else if (m.type === MachineType.SLUICE_BOX) {
+          if (m.anchorDx === 0 && m.anchorDy === 0) {
+            const { w, h } = getRotatedMachineDimensions(m.type, m.rotation ?? 0);
+            const mw = w * size;
+            const mh = h * size;
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = Math.max(1.2, z * 0.22);
+            ctx.strokeRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            // Riffles
+            ctx.fillStyle = '#92400e';
+            const ribs = 4;
+            for (let r = 1; r <= ribs; r++) {
+              const rx = sx + (mw * r) / (ribs + 1);
+              ctx.fillRect(rx - 0.5, sy + mh * 0.55, Math.max(1, z * 0.22), mh * 0.4);
+            }
+            const trapped = m.storedGold ?? 0;
+            if (trapped > 0) {
+              ctx.fillStyle = '#facc15';
+              const ratio = Math.min(1, trapped / 20);
+              ctx.fillRect(sx + 2, sy + mh - 2 - (mh * 0.35) * ratio, mw - 4, Math.max(1.5, (mh * 0.35) * ratio));
+            }
+            drawCalls += 3;
+          }
+        } else if (m.type === MachineType.ROCK_CRUSHER) {
+          if (m.anchorDx === 0 && m.anchorDy === 0) {
+            const mw = 2 * size;
+            const mh = 2 * size;
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            ctx.strokeStyle = (m.outputW ?? 0) > 10 ? '#f97316' : '#64748b';
+            ctx.lineWidth = Math.max(1.4, z * 0.24);
+            ctx.strokeRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            // Animated crushing jaws
+            const jawOffset = (m.outputW ?? 0) > 10 ? Math.abs(Math.sin(engine.tick * 0.25)) * z * 0.45 : 0;
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(sx + z * 0.5 + jawOffset, sy + mh * 0.3, z * 0.6, mh * 0.4);
+            ctx.fillRect(sx + mw - z * 1.1 - jawOffset, sy + mh * 0.3, z * 0.6, mh * 0.4);
+            if ((m.spinRate ?? 0) > 0.02) {
+              ctx.fillStyle = '#fb923c';
+              ctx.fillRect(sx + 2, sy + mh - 4, (mw - 4) * Math.min(1, m.spinRate!), 2.5);
+            }
+            drawCalls += 5;
+          }
+        } else if (m.type === MachineType.ELECTROLYSIS_CELL) {
+          if (m.anchorDx === 0 && m.anchorDy === 0) {
+            const mw = 2 * size;
+            const mh = 2 * size;
+            ctx.fillStyle = '#134e4a';
+            ctx.fillRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            const active = (m.outputW ?? 0) > 10;
+            ctx.strokeStyle = active ? '#2dd4bf' : '#475569';
+            ctx.lineWidth = Math.max(1.4, z * 0.24);
+            ctx.strokeRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            // Anode/cathode plates
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(sx + z * 0.7, sy + z * 0.6, Math.max(1.5, z * 0.3), mh - z * 1.2);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(sx + mw - z * 1.0, sy + z * 0.6, Math.max(1.5, z * 0.3), mh - z * 1.2);
+            // Active bubbling/electroplating feedback when powered and processing
+            if (active && (m.spinRate ?? 0) > 0.01) {
+              ctx.fillStyle = '#5eead4';
+              for (let b = 0; b < 3; b++) {
+                const bx = sx + mw * (0.3 + b * 0.2);
+                const by = sy + mh * 0.75 - ((engine.tick * 0.3 + b * 5) % (mh * 0.45));
+                ctx.fillRect(bx, by, Math.max(1.5, z * 0.25), Math.max(1.5, z * 0.25));
+              }
+              ctx.fillStyle = '#facc15';
+              ctx.fillRect(sx + 2, sy + mh - 4, (mw - 4) * Math.min(1, m.spinRate!), 2.5);
+            }
+            drawCalls += 6;
           }
         } else if (m.type === MachineType.WIND_TURBINE || m.type === MachineType.STEAM_TURBINE) {
           if (m.anchorDx === 0 && m.anchorDy === 0) {

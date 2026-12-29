@@ -109,6 +109,8 @@ export const MATERIAL_LOOT_MAP: MaterialLootDef[] = [
   { material: 2, itemId: 'sand', name: 'Sand', icon: '🟨', toolId: 'SAND_BLOCK' }, // SAND
   { material: 4, itemId: 'wet_sand', name: 'Wet Sand', icon: '🟧' }, // WET_SAND
   { material: 7, itemId: 'gold_dust', name: 'Gold Dust', icon: '✨', toolId: 'GOLD_DUST' }, // GOLD
+  { material: 30, itemId: 'crushed_ore', name: 'Crushed Ore', icon: '🪨', toolId: 'CRUSHED_ORE' }, // CRUSHED_ORE
+  { material: 33, itemId: 'gold_nugget', name: 'Gold Nugget', icon: '🪙', toolId: 'GOLD_NUGGET' }, // GOLD_NUGGET
   { material: 17, itemId: 'COAL', name: 'Coal', icon: '◆', toolId: 'COAL_BLOCK' }, // COAL
   { material: 18, itemId: 'COAL', name: 'Coal', icon: '◆', toolId: 'COAL_BLOCK' }, // BURNING_COAL
   { material: 19, itemId: 'wood_log', name: 'Wood Log', icon: '🪵', toolId: 'RAW_WOOD' }, // WOOD_LOG

@@ -14,6 +14,16 @@ import { applyDeltaToAbgr, getDeterministicMicroShade } from '../ui/renderDetail
 import { canPassDiagonalCorner } from './cornerSeal';
 import { SimScheduler } from './scheduler';
 import { getGoldPanningYieldChance } from './goldPanning';
+import {
+  computeSlagSplitOnSmelt,
+  computeSluiceCaptureEfficiency,
+  ELECTROLYSIS_POWER_W,
+  GOLD_FREEZE_TEMP_C,
+  ROCK_CRUSHER_POWER_W,
+  SLAG_FREEZE_TEMP_C,
+  SLUICE_MAX_STORED_GOLD,
+  stepElectrolysisRate,
+} from './goldRefining';
 import { traceWireNetwork, WireNetworkTraceResult } from './wireLayer';
 import {
   CostMap,
@@ -875,6 +885,71 @@ export class SandEngine {
       this.updated[i] = stamp;
       this.wakeChunkAtPixel(x, y);
       return;
+    } else if (mat === Material.CRUSHED_ORE) {
+      const smelt = computeSlagSplitOnSmelt(pTemp, this.rand());
+      if (smelt.melted) {
+        this.cells[i] = smelt.phase === 'molten_gold' ? Material.MOLTEN_GOLD : Material.MOLTEN_SLAG;
+        this.updated[i] = stamp;
+        this.wakeChunkAtPixel(x, y);
+        return;
+      }
+    } else if (mat === Material.MOLTEN_GOLD) {
+      const tx = (x / TILE_SIZE) | 0;
+      const ty = (y / TILE_SIZE) | 0;
+      const localPressureKpa = this.air.getPressure(tx, ty);
+      let waterIdx = -1;
+      let waterX = x;
+      let waterY = y;
+      for (const [ox, oy] of [
+        [0, -1],
+        [-1, 0],
+        [1, 0],
+        [0, 1],
+      ]) {
+        const nx = x + ox;
+        const ny = y + oy;
+        if (!this.inBounds(nx, ny)) continue;
+        const ni = ny * GRID_W + nx;
+        if (this.cells[ni] === Material.WATER) {
+          waterIdx = ni;
+          waterX = nx;
+          waterY = ny;
+          break;
+        }
+      }
+      const stepDt = 1 / Math.max(10, this.scheduler.simHz);
+      const waterDepth = waterIdx >= 0 ? getWaterColumnDepth(this.cells, GRID_W, waterX, waterY, Material.WATER) : 1;
+      const res = stepMoltenMetalWaterTransfer(
+        pTemp,
+        waterIdx >= 0 ? this.temp[waterIdx] : tileTemp,
+        waterIdx >= 0,
+        stepDt,
+        waterDepth,
+        localPressureKpa,
+        this.rand()
+      );
+      const nextT = Number.isFinite(res.nextMetalTempC) ? res.nextMetalTempC : pTemp;
+      this.temp[i] = Math.round(nextT);
+      if (res.boilSteam && waterIdx >= 0) {
+        this.cells[waterIdx] = Material.STEAM;
+        this.life[waterIdx] = 180;
+        this.temp[waterIdx] = Math.round(res.steamTempC);
+        this.updated[waterIdx] = stamp;
+        this.wakeChunkAtPixel(waterX, waterY);
+      }
+      if (nextT < GOLD_FREEZE_TEMP_C) {
+        this.cells[i] = Material.GOLD_NUGGET;
+        this.updated[i] = stamp;
+        this.wakeChunkAtPixel(x, y);
+        return;
+      }
+    } else if (mat === Material.MOLTEN_SLAG) {
+      if (pTemp < SLAG_FREEZE_TEMP_C) {
+        this.cells[i] = Material.STONE;
+        this.updated[i] = stamp;
+        this.wakeChunkAtPixel(x, y);
+        return;
+      }
     }
     if (mat === Material.SNOW && ambient > 1 && this.rand() < 0.03) {
       this.cells[i] = Material.WATER;
@@ -1578,9 +1653,11 @@ export class SandEngine {
                   for (let dx = 0; dx < TILE_SIZE && cur < cap; dx++) {
                     const px = x0 + dx;
                     const gi = py * GRID_W + px;
-                    if (this.cells[gi] === Material.GOLD) {
+                    const cm = this.cells[gi] as Material;
+                    if (cm === Material.GOLD || cm === Material.GOLD_NUGGET) {
+                      const val = cm === Material.GOLD_NUGGET ? 2 : 1;
                       this.cells[gi] = Material.EMPTY;
-                      cur++;
+                      cur = Math.min(cap, cur + val);
                       anchor.storedGold = cur;
                       anchor.maxGold = cap;
                       tile.activeTick = this.tick;
@@ -1588,6 +1665,205 @@ export class SandEngine {
                       this.callbacks.onGoldCollected?.(px, py);
                     }
                   }
+                }
+                break;
+              }
+
+              case MachineType.SLUICE_BOX: {
+                if (tile.anchorDx !== 0 || tile.anchorDy !== 0) break;
+                const rot = tile.rotation ?? 0;
+                const flowDirX = rot === 2 ? -1 : rot === 0 ? 1 : 0;
+                const flowDirY = rot === 1 ? 1 : rot === 3 ? -1 : 0;
+                const mw = rot === 1 || rot === 3 ? TILE_SIZE : 2 * TILE_SIZE;
+                const mh = rot === 1 || rot === 3 ? 2 * TILE_SIZE : TILE_SIZE;
+                const airVx = this.air.airVelX[ty * TILES_W + tx] ?? 0;
+                const airVy = this.air.airVelY[ty * TILES_W + tx] ?? 0;
+                const flowSpeed = Math.hypot(airVx, airVy) * 0.4 + 0.8;
+                const captureEff = computeSluiceCaptureEfficiency(flowSpeed);
+                tile.waterFlux = flowSpeed;
+                tile.maxGold = SLUICE_MAX_STORED_GOLD;
+                let trapped = Number.isFinite(tile.storedGold) ? Math.max(0, Math.floor(tile.storedGold!)) : 0;
+
+                // Check for a GOLD_BASIN directly below the sluice
+                let basinBelow: MachineTile | null = null;
+                const belowTy = ty + (rot === 1 || rot === 3 ? 2 : 1);
+                if (belowTy < TILES_H) {
+                  for (let bdx = 0; bdx < (rot === 1 || rot === 3 ? 1 : 2); bdx++) {
+                    const bm = this.machines[belowTy * TILES_W + tx + bdx];
+                    if (bm && bm.type === MachineType.GOLD_BASIN) {
+                      const bax = Math.max(0, tx + bdx - (bm.anchorDx ?? 0));
+                      const bay = Math.max(0, belowTy - (bm.anchorDy ?? 0));
+                      basinBelow = this.machines[bay * TILES_W + bax];
+                      break;
+                    }
+                  }
+                }
+
+                let hasWater = false;
+                for (let py = y0; py < y0 + mh && !hasWater; py++) {
+                  for (let px = x0; px < x0 + mw; px++) {
+                    if (this.inBounds(px, py) && this.cells[py * GRID_W + px] === Material.WATER) {
+                      hasWater = true;
+                      break;
+                    }
+                  }
+                }
+
+                if (hasWater) {
+                  for (let py = y0; py < y0 + mh; py++) {
+                    for (let px = x0; px < x0 + mw; px++) {
+                      if (!this.inBounds(px, py)) continue;
+                      const ci = py * GRID_W + px;
+                      const cm = this.cells[ci] as Material;
+                      if (cm === Material.GOLD || cm === Material.GOLD_NUGGET) {
+                        const val = cm === Material.GOLD_NUGGET ? 2 : 1;
+                        if (this.rand() < captureEff) {
+                          if (basinBelow && (basinBelow.storedGold ?? 0) < (basinBelow.maxGold ?? 500)) {
+                            const bCap = basinBelow.maxGold ?? 500;
+                            basinBelow.storedGold = Math.min(bCap, (basinBelow.storedGold ?? 0) + val);
+                            this.cells[ci] = Material.EMPTY;
+                            tile.activeTick = this.tick;
+                            this.wakeChunkAtPixel(px, py);
+                            this.callbacks.onGoldCollected?.(px, py);
+                          } else if (trapped < SLUICE_MAX_STORED_GOLD) {
+                            trapped = Math.min(SLUICE_MAX_STORED_GOLD, trapped + val);
+                            tile.storedGold = trapped;
+                            this.cells[ci] = Material.EMPTY;
+                            tile.activeTick = this.tick;
+                            this.wakeChunkAtPixel(px, py);
+                          }
+                        } else {
+                          // Excessive surge velocity washes uncaptured gold past the trap
+                          const ox = px + flowDirX * 2;
+                          const oy = py + flowDirY * 2;
+                          if (this.inBounds(ox, oy) && !this.isSolidBlocked(ox, oy) && this.cells[oy * GRID_W + ox] === Material.EMPTY) {
+                            this.cells[oy * GRID_W + ox] = cm;
+                            this.cells[ci] = Material.EMPTY;
+                            this.wakeChunkAtPixel(ox, oy);
+                          }
+                        }
+                      } else if ((cm === Material.DIRT || cm === Material.SAND) && this.rand() < 0.08) {
+                        // Wash lighter dirt/sand onward while releasing trapped gold flecks
+                        if (cm === Material.DIRT && this.rand() < getGoldPanningYieldChance(this.panningLevel)) {
+                          if (basinBelow && (basinBelow.storedGold ?? 0) < (basinBelow.maxGold ?? 500)) {
+                            basinBelow.storedGold = Math.min(basinBelow.maxGold ?? 500, (basinBelow.storedGold ?? 0) + 1);
+                            this.callbacks.onGoldCollected?.(px, py);
+                          } else if (trapped < SLUICE_MAX_STORED_GOLD) {
+                            trapped = Math.min(SLUICE_MAX_STORED_GOLD, trapped + 1);
+                            tile.storedGold = trapped;
+                          }
+                        }
+                        const ox = px + flowDirX * TILE_SIZE;
+                        const oy = py + flowDirY * TILE_SIZE;
+                        if (this.inBounds(ox, oy) && !this.isSolidBlocked(ox, oy) && this.cells[oy * GRID_W + ox] === Material.EMPTY) {
+                          this.cells[oy * GRID_W + ox] = cm;
+                          this.cells[ci] = Material.EMPTY;
+                          tile.activeTick = this.tick;
+                          this.wakeChunkAtPixel(ox, oy);
+                        }
+                      }
+                    }
+                  }
+                }
+                break;
+              }
+
+              case MachineType.ROCK_CRUSHER: {
+                if (tile.anchorDx !== 0 || tile.anchorDy !== 0) break;
+                const vRatio = Number.isFinite(this.air.gridVoltageRatio) ? Math.max(0, this.air.gridVoltageRatio) : 0;
+                tile.outputW = vRatio > 0.05 ? Math.round(ROCK_CRUSHER_POWER_W * Math.min(1, vRatio)) : 0;
+                if (vRatio < 0.05) {
+                  tile.spinRate = 0;
+                  break;
+                }
+                const topY = y0 - 1;
+                const outY = y0 + 2 * TILE_SIZE;
+                let crushed = false;
+                if (topY >= 0 && outY < GRID_H) {
+                  for (let dx = 0; dx < 2 * TILE_SIZE; dx++) {
+                    const px = x0 + dx;
+                    const ti = topY * GRID_W + px;
+                    const mat = this.cells[ti] as Material;
+                    if (
+                      mat === Material.STONE ||
+                      mat === Material.LIMESTONE ||
+                      mat === Material.IRON_ORE ||
+                      mat === Material.COPPER_ORE ||
+                      mat === Material.LEAD_ORE ||
+                      mat === Material.SAND_GRAVEL
+                    ) {
+                      let prog = Number.isFinite(tile.spinRate) ? tile.spinRate! : 0;
+                      prog += vRatio * 0.05;
+                      if (prog >= 1) {
+                        const bi = outY * GRID_W + px;
+                        if (this.cells[bi] === Material.EMPTY || this.cells[bi] === Material.WATER) {
+                          this.cells[ti] = Material.EMPTY;
+                          this.cells[bi] = Material.CRUSHED_ORE;
+                          prog = 0;
+                          tile.activeTick = this.tick;
+                          this.wakeChunkAtPixel(px, topY);
+                          this.wakeChunkAtPixel(px, outY);
+                        } else {
+                          prog = 1;
+                        }
+                      }
+                      tile.spinRate = prog;
+                      crushed = true;
+                      break;
+                    }
+                  }
+                }
+                if (!crushed && (tile.spinRate ?? 0) > 0) {
+                  tile.spinRate = Math.max(0, (tile.spinRate ?? 0) - 0.02);
+                }
+                break;
+              }
+
+              case MachineType.ELECTROLYSIS_CELL: {
+                if (tile.anchorDx !== 0 || tile.anchorDy !== 0) break;
+                const vRatio = Number.isFinite(this.air.gridVoltageRatio) ? Math.max(0, this.air.gridVoltageRatio) : 0;
+                const stepDt = 1 / Math.max(10, this.scheduler.simHz);
+                const rate = stepElectrolysisRate(vRatio, stepDt);
+                tile.outputW = rate.active ? Math.round(ELECTROLYSIS_POWER_W * Math.min(1, vRatio)) : 0;
+                if (!rate.active) break;
+
+                const topY = y0 - 1;
+                const outY = y0 + 2 * TILE_SIZE;
+                let hasOreIdx = -1;
+                let hasWaterIdx = -1;
+                if (topY >= 0) {
+                  for (let dx = 0; dx < 2 * TILE_SIZE; dx++) {
+                    const px = x0 + dx;
+                    const ti = topY * GRID_W + px;
+                    const m = this.cells[ti] as Material;
+                    if (hasOreIdx === -1 && m === Material.CRUSHED_ORE) hasOreIdx = ti;
+                    if (hasWaterIdx === -1 && m === Material.WATER) hasWaterIdx = ti;
+                  }
+                }
+                if (hasOreIdx !== -1 && outY < GRID_H) {
+                  let prog = Number.isFinite(tile.spinRate) ? tile.spinRate! : 0;
+                  prog += rate.progressDelta * (hasWaterIdx !== -1 ? 1.25 : 0.75);
+                  if (prog >= 1) {
+                    for (let dx = 0; dx < 2 * TILE_SIZE; dx++) {
+                      const px = x0 + dx;
+                      const bi = outY * GRID_W + px;
+                      if (this.cells[bi] === Material.EMPTY || this.cells[bi] === Material.WATER) {
+                        this.cells[hasOreIdx] = Material.EMPTY;
+                        if (hasWaterIdx !== -1 && this.rand() < 0.35) {
+                          this.cells[hasWaterIdx] = Material.STEAM;
+                          this.life[hasWaterIdx] = 90;
+                        }
+                        this.cells[bi] = Material.GOLD_NUGGET;
+                        prog = 0;
+                        tile.activeTick = this.tick;
+                        this.wakeChunkAtPixel(px, outY);
+                        break;
+                      }
+                    }
+                  }
+                  tile.spinRate = Math.min(1, prog);
+                } else if ((tile.spinRate ?? 0) > 0) {
+                  tile.spinRate = Math.max(0, (tile.spinRate ?? 0) - 0.01);
                 }
                 break;
               }

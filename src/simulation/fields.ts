@@ -12,6 +12,7 @@ import {
 import { MACHINE_DEFS, MachineTile, MachineType, TILE_SIZE, TILES_H, TILES_W } from './machines';
 import { Material, MaterialState, MATERIALS } from './materials';
 import { ICE_MELT_TEMP_C, WATER_FREEZE_TEMP_C } from './waterBoiling';
+import { ELECTROLYSIS_POWER_W, ROCK_CRUSHER_POWER_W } from './goldRefining';
 
 export { DEFAULT_AIR_COOLING_DAMPING };
 export const DEFAULT_BURN_HEAT_MULTIPLIER = 0.5;
@@ -251,7 +252,8 @@ export class AirFields {
           m.type === MachineType.WATERWHEEL ||
           m.type === MachineType.RESEARCH_SINK ||
           m.type === MachineType.COPPER_WIRE ||
-          m.type === MachineType.INSULATED_TANK
+          m.type === MachineType.INSULATED_TANK ||
+          m.type === MachineType.SLUICE_BOX
         ) {
           blocked = false; // Hollow/flow-through air machines & insulated vessels
         } else if (m.type !== MachineType.NONE && mDef.solidToSand) {
@@ -370,6 +372,10 @@ export class AirFields {
             this.airTempGrid[ti] = Math.min(350, this.airTempGrid[ti] + Math.max(0, targetT - this.airTempGrid[ti]) * 0.22);
             this.cellTempGrid[ti] = Math.min(350, this.cellTempGrid[ti] + Math.max(0, targetT - this.cellTempGrid[ti]) * 0.22);
           }
+        } else if (m.type === MachineType.ROCK_CRUSHER && m.anchorDx === 0 && m.anchorDy === 0) {
+          stepDemandW += ROCK_CRUSHER_POWER_W;
+        } else if (m.type === MachineType.ELECTROLYSIS_CELL && m.anchorDx === 0 && m.anchorDy === 0) {
+          stepDemandW += ELECTROLYSIS_POWER_W;
         }
 
       }

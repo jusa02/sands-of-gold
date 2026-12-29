@@ -11,7 +11,10 @@ export type Tier1NodeId =
   | 'concrete_batching'
   | 'thermal_insulation'
   | 'housing_trade'
-  | 'pressurized_steam';
+  | 'pressurized_steam'
+  | 'sluice_refining'
+  | 'ore_crushing_smelting'
+  | 'electrolysis_refining';
 
 export interface ResearchNodeDef {
   id: Tier1NodeId;
@@ -86,6 +89,33 @@ export const TIER1_RESEARCH_NODES: ResearchNodeDef[] = [
     pointCost: 4,
     prerequisites: ['concrete_batching', 'thermal_insulation'],
     unlocksLabel: 'Tier 2 Steam & Coal Gate',
+  },
+  {
+    id: 'sluice_refining',
+    tier: 1,
+    name: 'Tier 1 Refining: Sluice Gravity Trap',
+    description: 'Unlocks Sluice Box channels to wash Dirt/Sand and trap dense Gold Dust into Gold Basins.',
+    pointCost: 1,
+    prerequisites: ['wood_combustion'],
+    unlocksLabel: 'Sluice Box (2×1)',
+  },
+  {
+    id: 'ore_crushing_smelting',
+    tier: 1,
+    name: 'Tier 2 Refining: Crushing & 1064 °C Smelting',
+    description: 'Unlocks Rock Crusher to pulverize Stone/Ores into Crushed Ore for high-temp slag separation.',
+    pointCost: 3,
+    prerequisites: ['concrete_batching', 'sluice_refining'],
+    unlocksLabel: 'Rock Crusher (450 W)',
+  },
+  {
+    id: 'electrolysis_refining',
+    tier: 1,
+    name: 'Tier 3 Refining: Electrolysis Cell',
+    description: 'Unlocks high-power Electrolysis Cells (1200 W) to refine Crushed Ore into pure Gold Nuggets.',
+    pointCost: 5,
+    prerequisites: ['pressurized_steam', 'ore_crushing_smelting'],
+    unlocksLabel: 'Electrolysis Cell (1200 W)',
   },
 ];
 

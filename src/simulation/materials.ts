@@ -29,6 +29,10 @@ export const enum Material {
   BURNING_WOOD = 27,
   LEAF = 28,
   MOLTEN_METAL = 29,
+  CRUSHED_ORE = 30,
+  MOLTEN_GOLD = 31,
+  MOLTEN_SLAG = 32,
+  GOLD_NUGGET = 33,
 }
 
 export const enum MaterialState {
@@ -446,6 +450,58 @@ export const MATERIALS: Record<Material, MaterialDef> = {
     noise: 24,
     dispersion: 3,
   },
+  [Material.CRUSHED_ORE]: {
+    id: Material.CRUSHED_ORE,
+    name: 'Crushed Ore',
+    description: 'Pulverized rock and ore concentrate. Smelt above 1064 °C or refine in an Electrolysis Cell.',
+    state: MaterialState.POWDER,
+    density: 56,
+    specificHeat: 0.78,
+    conductivity: 0.3,
+    flammable: false,
+    color: [162, 146, 118],
+    noise: 18,
+    dispersion: 0,
+  },
+  [Material.MOLTEN_GOLD]: {
+    id: Material.MOLTEN_GOLD,
+    name: 'Molten Gold',
+    description: 'Dense liquid gold (>1064 °C). Sinks beneath molten slag and solidifies into Gold Nuggets.',
+    state: MaterialState.LIQUID,
+    density: 145,
+    specificHeat: 0.15,
+    conductivity: 0.75,
+    flammable: false,
+    color: [255, 204, 38],
+    noise: 16,
+    dispersion: 2,
+  },
+  [Material.MOLTEN_SLAG]: {
+    id: Material.MOLTEN_SLAG,
+    name: 'Molten Slag',
+    description: 'Light silicate smelting byproduct. Floats above Molten Gold and solidifies into Stone.',
+    state: MaterialState.LIQUID,
+    density: 34,
+    specificHeat: 0.95,
+    conductivity: 0.25,
+    flammable: false,
+    color: [204, 92, 42],
+    noise: 18,
+    dispersion: 2,
+  },
+  [Material.GOLD_NUGGET]: {
+    id: Material.GOLD_NUGGET,
+    name: 'Gold Nugget',
+    description: 'Refined high-purity gold nugget (worth 2 Gold in a Gold Basin).',
+    state: MaterialState.POWDER,
+    density: 135,
+    specificHeat: 0.13,
+    conductivity: 0.95,
+    flammable: false,
+    color: [255, 218, 48],
+    noise: 14,
+    dispersion: 0,
+  },
 };
 
 export const MATERIAL_LIST: MaterialDef[] = Object.values(MATERIALS);
@@ -469,7 +525,7 @@ export function pixelColorFor(mat: Material, noiseByte: number, tick = 0): numbe
   let b = def.color[2] + delta;
 
   // Subtle gold glint
-  if (mat === Material.GOLD && ((noiseByte + tick) & 0x1f) === 0) {
+  if ((mat === Material.GOLD || mat === Material.GOLD_NUGGET) && ((noiseByte + tick) & 0x1f) === 0) {
     r = 255;
     g = 248;
     b = 175;
@@ -488,10 +544,10 @@ export function pixelColorFor(mat: Material, noiseByte: number, tick = 0): numbe
     r += shimmer;
     g += shimmer;
     b += shimmer;
-  } else if (mat === Material.MOLTEN_METAL) {
+  } else if (mat === Material.MOLTEN_METAL || mat === Material.MOLTEN_GOLD || mat === Material.MOLTEN_SLAG) {
     const glow = (noiseByte + tick * 2) & 0x0f;
-    r = 255;
-    g = 110 + glow * 6;
+    r = mat === Material.MOLTEN_SLAG ? 210 + glow * 2 : 255;
+    g = mat === Material.MOLTEN_GOLD ? 185 + glow * 4 : mat === Material.MOLTEN_SLAG ? 82 + glow * 4 : 110 + glow * 6;
     b = 22 + (glow >> 1) * 4;
   }
 
@@ -502,11 +558,11 @@ export function pixelColorFor(mat: Material, noiseByte: number, tick = 0): numbe
 }
 
 /**
- * Precomputed [Material (0..29) * 32 + (noise & 0x1f)] ABGR color LUT
+ * Precomputed [Material (0..33) * 32 + (noise & 0x1f)] ABGR color LUT
  * for zero-allocation, branch-free static material rendering.
  */
-export const COLOR_LUT = new Uint32Array(32 * 32);
-for (let m = 0; m <= 29; m++) {
+export const COLOR_LUT = new Uint32Array(64 * 32);
+for (let m = 0; m <= 33; m++) {
   const def = MATERIALS[m as Material];
   if (!def) continue;
   for (let n = 0; n < 32; n++) {
@@ -527,6 +583,8 @@ export function isDiggable(mat: Material): boolean {
     mat === Material.RESIDUE ||
     mat === Material.BURNT_RESIDUE ||
     mat === Material.GOLD ||
+    mat === Material.GOLD_NUGGET ||
+    mat === Material.CRUSHED_ORE ||
     mat === Material.STONE ||
     mat === Material.SEED ||
     mat === Material.WET_SEED ||

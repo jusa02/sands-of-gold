@@ -77,6 +77,11 @@ export type ToolId =
   | 'GOLD_BASIN'
   | 'GOLD_SHOP'
   | 'GOLD_DUST'
+  | 'SLUICE_BOX'
+  | 'ROCK_CRUSHER'
+  | 'ELECTROLYSIS_CELL'
+  | 'CRUSHED_ORE'
+  | 'GOLD_NUGGET'
   | 'DEMOLISH';
 
 export type OverlayMode = 'NONE' | 'PRESSURE' | 'HEAT' | 'WIND';
