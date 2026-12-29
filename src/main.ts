@@ -29,6 +29,7 @@ import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
+import { computeSolidNeighborMask, computeThermalGlowRatio, hash2D } from './ui/renderDetails';
 import { canPlaceInventoryItemInWorld, collectMinedMaterialsIntoBag, getGatherProfile } from './game/dirtWoodRules';
 import { tryStrikeFireAtCell } from './simulation/firstFireConcrete';
 import { getReachCircleRadiusScreenPx, isWithinReachTiles } from './game/energyUpgrades';
@@ -139,8 +140,60 @@ function rebuildMachineChunk(engineRef: SandEngine, mcx: number, mcy: number): v
       } else {
         cctx.fillStyle = def.color;
         cctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-        cctx.fillStyle = def.accent;
-        cctx.fillRect(px, py, TILE_SIZE, 1);
+        const h = hash2D(tx, ty);
+        if (m.type === MachineType.SEAL_WALL) {
+          // Concrete formwork seams & deterministic micro-pitting
+          cctx.fillStyle = (h & 1) === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.12)';
+          cctx.fillRect(px + (h & 3), py + ((h >> 2) & 3), 1, 1);
+          cctx.fillStyle = 'rgba(15,23,42,0.28)';
+          cctx.fillRect(px, py + TILE_SIZE - 1, TILE_SIZE, 1);
+        } else if (m.type === MachineType.STEEL_BLOCK || m.type === MachineType.COPPER_BLOCK) {
+          // Brushed metal sheen + corner rivets
+          cctx.fillStyle = 'rgba(255,255,255,0.16)';
+          cctx.fillRect(px, py + 1, TILE_SIZE, 1);
+          cctx.fillStyle = def.accent;
+          cctx.fillRect(px, py, 1, 1);
+          cctx.fillRect(px + TILE_SIZE - 1, py + TILE_SIZE - 1, 1, 1);
+        } else if (m.type === MachineType.INSULATION_BLOCK || m.type === MachineType.SUPER_INSULATION_BLOCK) {
+          // Ribbed thermal insulation layers
+          cctx.fillStyle = def.accent;
+          cctx.fillRect(px, py + 1, TILE_SIZE, 1);
+          cctx.fillStyle = 'rgba(15,23,42,0.25)';
+          cctx.fillRect(px, py + 2, TILE_SIZE, 1);
+        } else {
+          cctx.fillStyle = def.accent;
+          cctx.fillRect(px, py, TILE_SIZE, 1);
+        }
+
+        // Neighbor-aware solid-to-air framing & ambient occlusion
+        if (def.solidToSand) {
+          const nMask = computeSolidNeighborMask(
+            (nx, ny) =>
+              nx >= 0 &&
+              nx < TILES_W &&
+              ny >= 0 &&
+              ny < TILES_H &&
+              Boolean(MACHINE_DEFS[engineRef.machines[ny * TILES_W + nx].type]?.solidToSand),
+            tx,
+            ty
+          );
+          if ((nMask & 1) === 0) {
+            cctx.fillStyle = 'rgba(255,255,255,0.18)';
+            cctx.fillRect(px, py, TILE_SIZE, 1);
+          }
+          if ((nMask & 4) === 0) {
+            cctx.fillStyle = 'rgba(0,0,0,0.28)';
+            cctx.fillRect(px, py + TILE_SIZE - 1, TILE_SIZE, 1);
+          }
+          if ((nMask & 8) === 0) {
+            cctx.fillStyle = 'rgba(255,255,255,0.08)';
+            cctx.fillRect(px, py, 1, TILE_SIZE);
+          }
+          if ((nMask & 2) === 0) {
+            cctx.fillStyle = 'rgba(0,0,0,0.2)';
+            cctx.fillRect(px + TILE_SIZE - 1, py, 1, TILE_SIZE);
+          }
+        }
       }
     }
   }
@@ -1259,11 +1312,17 @@ function renderScene(): void {
           ctx.save();
           ctx.translate(sx + size / 2, sy + size / 2);
           ctx.rotate(angle);
+          // Intake grille on back + nozzle collar on front
+          ctx.strokeStyle = 'rgba(251, 146, 60, 0.7)';
+          ctx.lineWidth = Math.max(1, z * 0.2);
+          ctx.strokeRect(-size * 0.42, -size * 0.42, size * 0.84, size * 0.84);
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(-size * 0.44, -size * 0.28, z * 0.45, size * 0.56);
           ctx.fillStyle = (engine.tick & 4) === 0 ? '#fdba74' : '#fb923c';
           ctx.beginPath();
-          ctx.moveTo(z * 1.1, 0);
-          ctx.lineTo(-z * 0.7, -z * 0.8);
-          ctx.lineTo(-z * 0.7, z * 0.8);
+          ctx.moveTo(z * 1.15, 0);
+          ctx.lineTo(-z * 0.55, -z * 0.75);
+          ctx.lineTo(-z * 0.55, z * 0.75);
           ctx.closePath();
           ctx.fill();
           ctx.restore();
@@ -1308,6 +1367,14 @@ function renderScene(): void {
             ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
             ctx.lineWidth = Math.max(1, z * 0.14);
             ctx.strokeRect(sx + z * 0.6, sy + z * 0.6, mw - z * 1.2, mh - z * 1.2);
+            // Thermal indicator strip on right wall of tank
+            const tankTempC = engine.air.getAirTemp(tx, ty);
+            const thermRatio = computeThermalGlowRatio(tankTempC);
+            if (thermRatio > 0.01) {
+              const barH = Math.max(2, (mh - z * 1.4) * thermRatio);
+              ctx.fillStyle = thermRatio > 0.5 ? '#ef4444' : '#fb923c';
+              ctx.fillRect(sx + mw - z * 0.9, sy + mh - z * 0.7 - barH, Math.max(2, z * 0.45), barH);
+            }
             drawCalls++;
           }
         } else if (m.type === MachineType.WIND_TURBINE || m.type === MachineType.STEAM_TURBINE) {

@@ -10,6 +10,7 @@ import {
   resolveWaterFreezePhaseChange,
 } from './waterBoiling';
 import { MOLTEN_METAL_MELT_TEMP_C, stepMoltenMetalWaterTransfer } from './moltenMetal';
+import { applyDeltaToAbgr, getDeterministicMicroShade } from '../ui/renderDetails';
 import { canPassDiagonalCorner } from './cornerSeal';
 import { SimScheduler } from './scheduler';
 import {
@@ -1704,11 +1705,14 @@ export class SandEngine {
             mat === Material.FIRE ||
             mat === Material.BURNING_COAL ||
             mat === Material.WATER ||
-            mat === Material.GOLD
+            mat === Material.GOLD ||
+            mat === Material.MOLTEN_METAL
           ) {
             outPixels[rowOut + x] = pixelColorFor(mat, this.noise[gi], t);
           } else {
-            outPixels[rowOut + x] = COLOR_LUT[(mat << 5) | (this.noise[gi] & 0x1f)];
+            const baseCol = COLOR_LUT[(mat << 5) | (this.noise[gi] & 0x1f)];
+            const shade = getDeterministicMicroShade(mat, gx, gy);
+            outPixels[rowOut + x] = shade !== 0 ? applyDeltaToAbgr(baseCol, shade) : baseCol;
           }
         }
       }
