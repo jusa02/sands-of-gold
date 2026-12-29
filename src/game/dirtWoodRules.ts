@@ -2,6 +2,17 @@ import { InventorySystem, UNLIMITED_MAX_STACK } from './inventory.ts';
 import { SAPLING_DROP_CHANCE } from '../simulation/treeFarming.ts';
 
 export const DIRT_WATER_SOAK_TICKS = 12;
+export const DIRT_TO_SAND_RATIO = 0.6;
+export const WATER_CONSUMED_PER_SAND = 0.25;
+
+export interface DirtToSandAccumulator {
+  sandAccum: number;
+  waterAccum: number;
+}
+
+export function createDirtToSandAccumulator(): DirtToSandAccumulator {
+  return { sandAccum: 0.4, waterAccum: 0 };
+}
 
 export function isRawWoodItem(itemId: string | null | undefined): boolean {
   return itemId === 'wood_log';
@@ -20,6 +31,7 @@ export function canPlaceInventoryItemInWorld(itemId: string | null | undefined):
 /**
  * Pure helper mirroring SandEngine's dirt-to-sand conversion when submerged or
  * touching cardinal liquid water (material IDs: DIRT=1, SAND=2, WATER=4, EMPTY=0).
+ * Uses a sub-1:1 yield ratio (DIRT_TO_SAND_RATIO) and consumes water via a deterministic accumulator.
  */
 export function stepDirtWaterSoak(
   cells: Uint8Array,
@@ -28,15 +40,24 @@ export function stepDirtWaterSoak(
   height: number,
   x: number,
   y: number,
-  soakThreshold = DIRT_WATER_SOAK_TICKS
-): { converted: boolean; consumedWater: boolean } {
+  soakThreshold = DIRT_WATER_SOAK_TICKS,
+  accum: DirtToSandAccumulator = createDirtToSandAccumulator(),
+  dirtToSandRatio = DIRT_TO_SAND_RATIO,
+  waterConsumedPerConversion = WATER_CONSUMED_PER_SAND
+): { converted: boolean; sandProduced: number; consumedWater: boolean; waterIdx: number } {
   const MAT_EMPTY = 0;
   const MAT_DIRT = 1;
   const MAT_SAND = 2;
   const MAT_WATER = 4;
 
+  if (x < 0 || x >= width || y < 0 || y >= height) {
+    return { converted: false, sandProduced: 0, consumedWater: false, waterIdx: -1 };
+  }
+
   const i = y * width + x;
-  if (cells[i] !== MAT_DIRT) return { converted: false, consumedWater: false };
+  if (cells[i] !== MAT_DIRT) {
+    return { converted: false, sandProduced: 0, consumedWater: false, waterIdx: -1 };
+  }
 
   let waterIdx = -1;
   if (y > 0 && cells[(y - 1) * width + x] === MAT_WATER) waterIdx = (y - 1) * width + x;
@@ -47,21 +68,42 @@ export function stepDirtWaterSoak(
   if (waterIdx >= 0) {
     if (life[i] < soakThreshold) {
       life[i]++;
-      return { converted: false, consumedWater: false };
+      return { converted: false, sandProduced: 0, consumedWater: false, waterIdx };
     }
-    cells[i] = MAT_SAND;
+
+    const safeRatio = Number.isFinite(dirtToSandRatio) ? Math.max(0.05, Math.min(0.95, dirtToSandRatio)) : DIRT_TO_SAND_RATIO;
+    const safeWaterCost = Number.isFinite(waterConsumedPerConversion)
+      ? Math.max(0.05, Math.min(1.0, waterConsumedPerConversion))
+      : WATER_CONSUMED_PER_SAND;
+
+    if (!Number.isFinite(accum.sandAccum) || accum.sandAccum < 0) accum.sandAccum = 0;
+    if (!Number.isFinite(accum.waterAccum) || accum.waterAccum < 0) accum.waterAccum = 0;
+
+    accum.sandAccum += safeRatio;
+    let sandProduced = 0;
+    if (accum.sandAccum >= 1) {
+      accum.sandAccum -= 1;
+      cells[i] = MAT_SAND;
+      sandProduced = 1;
+    } else {
+      cells[i] = MAT_EMPTY;
+    }
     life[i] = 0;
+
+    accum.waterAccum += safeWaterCost;
     let consumedWater = false;
-    if (((x * 7 + y * 13) & 3) === 0) {
+    if (accum.waterAccum >= 1) {
+      accum.waterAccum -= 1;
       cells[waterIdx] = MAT_EMPTY;
       life[waterIdx] = 0;
       consumedWater = true;
     }
-    return { converted: true, consumedWater };
+
+    return { converted: true, sandProduced, consumedWater, waterIdx };
   }
 
   if (life[i] > 0) life[i]--;
-  return { converted: false, consumedWater: false };
+  return { converted: false, sandProduced: 0, consumedWater: false, waterIdx: -1 };
 }
 
 export interface GatherProfile {

@@ -1514,7 +1514,11 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     category: 'Resources',
     summary: 'Soft surface soil block with low structural health. Easy to dig or blast.',
     howToUse: ['Dig with the Shovel or blast with the Explosive Launcher.'],
-    interactions: ['Breaks in 2 hits from a base-level Explosive Launcher (2 HP).'],
+    interactions: [
+      'Breaks in 2 hits from a base-level Explosive Launcher (2 HP).',
+      'Soaking Dirt in Water converts it to Sand at a sub-1:1 yield (~60%) and consumes a small amount of Water; dry Dirt cannot convert.',
+      'Washing Dirt yields zero gold (only Sand produces gold_dust).',
+    ],
     warnings: [],
     relatedIds: ['stone', 'concrete', 'explosive_launcher'],
     keywords: ['dirt', 'soil', 'hp', 'block'],

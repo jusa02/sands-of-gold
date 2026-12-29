@@ -26,6 +26,11 @@ import {
 } from './goldRefining';
 import { traceWireNetwork, WireNetworkTraceResult } from './wireLayer';
 import {
+  createDirtToSandAccumulator,
+  DIRT_WATER_SOAK_TICKS,
+  stepDirtWaterSoak,
+} from '../game/dirtWoodRules';
+import {
   CostMap,
   GRID_H,
   GRID_W,
@@ -109,6 +114,7 @@ export class SandEngine {
   lastActiveCells = 0;
   panningLevel = 0;
   private rngState = 1337;
+  private dirtSoakState = createDirtToSandAccumulator();
   callbacks: SimulationCallbacks = {};
 
   constructor() {
@@ -1032,31 +1038,29 @@ export class SandEngine {
     }
 
     if (mat === Material.DIRT) {
-      let waterIdx = -1;
-      if (y > 0 && this.cells[(y - 1) * GRID_W + x] === Material.WATER) waterIdx = (y - 1) * GRID_W + x;
-      else if (y + 1 < GRID_H && this.cells[(y + 1) * GRID_W + x] === Material.WATER) waterIdx = (y + 1) * GRID_W + x;
-      else if (x > 0 && this.cells[y * GRID_W + (x - 1)] === Material.WATER) waterIdx = y * GRID_W + (x - 1);
-      else if (x + 1 < GRID_W && this.cells[y * GRID_W + (x + 1)] === Material.WATER) waterIdx = y * GRID_W + (x + 1);
-
-      if (waterIdx >= 0) {
-        if (this.life[i] < 12) {
-          this.life[i]++;
-          this.wakeChunkAtPixel(x, y);
-        } else {
-          this.cells[i] = Material.SAND;
-          this.life[i] = 0;
-          this.updated[i] = stamp;
-          if (((x * 7 + y * 13) & 3) === 0) {
-            this.cells[waterIdx] = Material.EMPTY;
-            this.life[waterIdx] = 0;
-            this.updated[waterIdx] = stamp;
-          }
-          this.wakeChunkAtPixel(x, y);
-          this.callbacks.onReaction?.('wet');
-          return;
+      const prevLife = this.life[i];
+      const soakRes = stepDirtWaterSoak(
+        this.cells,
+        this.life,
+        GRID_W,
+        GRID_H,
+        x,
+        y,
+        DIRT_WATER_SOAK_TICKS,
+        this.dirtSoakState
+      );
+      if (soakRes.converted) {
+        this.updated[i] = stamp;
+        if (soakRes.consumedWater && soakRes.waterIdx >= 0) {
+          this.updated[soakRes.waterIdx] = stamp;
+          this.wakeChunkAtPixel(soakRes.waterIdx % GRID_W, (soakRes.waterIdx / GRID_W) | 0);
         }
-      } else if (this.life[i] > 0) {
-        this.life[i]--;
+        this.wakeChunkAtPixel(x, y);
+        this.callbacks.onReaction?.('wet');
+        return;
+      }
+      if (this.life[i] !== prevLife && this.life[i] > 0) {
+        this.wakeChunkAtPixel(x, y);
       }
     } else if (mat === Material.SAND) {
       let waterIdx = -1;
