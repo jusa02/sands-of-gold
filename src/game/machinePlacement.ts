@@ -55,20 +55,24 @@ export function tryPlaceMachineFromBagOrEconomy(params: {
 
   const god = economy.godMode;
   const itemId = findItemIdForTool(toolId);
-  const bagCount = itemId ? bag.getCount(itemId) : 0;
+  const rawCount = itemId ? bag.getCount(itemId) : 0;
+  const bagCount = Number.isFinite(rawCount) ? Math.floor(rawCount) : 0;
 
   if (god) {
     const ok = grid.placeMachine(tx, ty, {});
     return { placed: ok, consumedFromBag: false, paid: {} };
   }
 
-  if (itemId && bagCount > 0) {
+  // Strictly enforce inventory count >= 1 for all registered bag items
+  if (itemId !== null) {
+    if (bagCount < 1) {
+      return { placed: false, consumedFromBag: false, paid: {} };
+    }
     if (!bag.consumeItem(itemId, 1)) {
       return { placed: false, consumedFromBag: false, paid: {} };
     }
     const ok = grid.placeMachine(tx, ty, {});
     if (!ok) {
-      // Rollback if engine placement failed
       const meta = ALL_REGISTERED_ITEMS.find((it) => it.itemId === itemId);
       if (meta) {
         bag.addItem({ ...meta, stackCount: 1 });
@@ -85,4 +89,20 @@ export function tryPlaceMachineFromBagOrEconomy(params: {
   }
 
   return { placed: false, consumedFromBag: false, paid: {} };
+}
+
+/**
+ * Atomic consume-before-place guard for granular/block items (gold_dust, dirt, sand, wood_block, etc.).
+ * Returns true if placement is authorized (and 1 unit was consumed when not in godMode).
+ */
+export function tryConsumeForPlacement(
+  bag: InventorySystem,
+  itemId: string | null | undefined,
+  godMode: boolean
+): boolean {
+  if (godMode) return true;
+  if (!itemId) return false;
+  const count = bag.getCount(itemId);
+  if (!Number.isFinite(count) || count < 1) return false;
+  return bag.consumeItem(itemId, 1);
 }

@@ -29,7 +29,7 @@ import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { STORAGE_ZONE_REFRESH_INTERVAL_TICKS } from './simulation/storageZone';
-import { findItemIdForTool, tryPlaceMachineFromBagOrEconomy } from './game/machinePlacement';
+import { findItemIdForTool, tryConsumeForPlacement, tryPlaceMachineFromBagOrEconomy } from './game/machinePlacement';
 
 const explicitTankIndices = new Int32Array(256);
 import { GameHUD } from './ui/hud';
@@ -642,6 +642,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
   const isPlaceableItem =
     state.activeTool === 'DIRT_BLOCK' ||
     state.activeTool === 'SAND_BLOCK' ||
+    state.activeTool === 'GOLD_DUST' ||
     state.activeTool === 'LEAVES_BLOCK' ||
     state.activeTool === 'SAPLING' ||
     state.activeTool === 'WOOD_BLOCK' ||
@@ -654,8 +655,9 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     heldMachineType !== MachineType.NONE &&
     heldMachineType !== MachineType.COPPER_WIRE &&
     (state.economy.godMode ||
-      (heldMachineItemId !== null && state.bag.getCount(heldMachineItemId) > 0) ||
-      state.economy.canAfford(heldMachineType));
+      (heldMachineItemId !== null
+        ? state.bag.getCount(heldMachineItemId) >= 1
+        : state.economy.canAfford(heldMachineType)));
 
   if (isRight && !isPlaceableItem) {
     const tx = Math.floor(gx / TILE_SIZE);
@@ -704,6 +706,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           placedTile.filterMaterial = state.filterMaterial;
           placedTile.filterMode = state.filterMode;
         }
+        state.syncActiveToolFromHotbar();
         sfx.playPlace(false);
         hud.renderHotbar();
         hud.renderTutorialGuide();
@@ -800,9 +803,18 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
 
   if (state.activeTool === 'DIRT_BLOCK') {
     if (engine.inBounds(gx, gy)) {
-      const dirtSlot = state.bag.slots.find((s) => s?.itemId === 'dirt' && s.stackCount > 0);
-      if (state.economy.godMode || dirtSlot) {
-        let placed = 0;
+      let hasEmpty = false;
+      for (let dy = -1; dy <= 1 && !hasEmpty; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = gx + dx;
+          const py = gy + dy;
+          if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
+            hasEmpty = true;
+            break;
+          }
+        }
+      }
+      if (hasEmpty && tryConsumeForPlacement(state.bag, 'dirt', state.economy.godMode)) {
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
@@ -810,15 +822,12 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
             if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.DIRT);
               state.blockHealth.clearTile(Math.floor(px / TILE_SIZE), Math.floor(py / TILE_SIZE));
-              placed++;
             }
           }
         }
-        if (placed > 0 && !state.economy.godMode && dirtSlot) {
-          state.bag.consumeItem('dirt', 1);
-          hud.renderHotbar();
-        }
-        if (placed > 0) sfx.playPlace(false);
+        state.syncActiveToolFromHotbar();
+        hud.renderHotbar();
+        sfx.playPlace(false);
       }
     }
     return;
@@ -826,24 +835,62 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
 
   if (state.activeTool === 'SAND_BLOCK') {
     if (engine.inBounds(gx, gy)) {
-      const sandSlot = state.bag.slots.find((s) => s?.itemId === 'sand' && s.stackCount > 0);
-      if (state.economy.godMode || sandSlot) {
-        let placed = 0;
+      let hasEmpty = false;
+      for (let dy = -1; dy <= 1 && !hasEmpty; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = gx + dx;
+          const py = gy + dy;
+          if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
+            hasEmpty = true;
+            break;
+          }
+        }
+      }
+      if (hasEmpty && tryConsumeForPlacement(state.bag, 'sand', state.economy.godMode)) {
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
             const py = gy + dy;
             if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.SAND);
-              placed++;
             }
           }
         }
-        if (placed > 0 && !state.economy.godMode && sandSlot) {
-          state.bag.consumeItem('sand', 1);
-          hud.renderHotbar();
+        state.syncActiveToolFromHotbar();
+        hud.renderHotbar();
+        sfx.playPlace(false);
+      }
+    }
+    return;
+  }
+
+  if (state.activeTool === 'GOLD_DUST') {
+    if (engine.inBounds(gx, gy)) {
+      let hasEmpty = false;
+      for (let dy = -1; dy <= 1 && !hasEmpty; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = gx + dx;
+          const py = gy + dy;
+          if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
+            hasEmpty = true;
+            break;
+          }
         }
-        if (placed > 0) sfx.playPlace(false);
+      }
+      if (hasEmpty && tryConsumeForPlacement(state.bag, 'gold_dust', state.economy.godMode)) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const px = gx + dx;
+            const py = gy + dy;
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
+              engine.setCell(px, py, Material.GOLD);
+              engine.wakeChunkAtPixel(px, py);
+            }
+          }
+        }
+        state.syncActiveToolFromHotbar();
+        hud.renderHotbar();
+        sfx.playPlace(false);
       }
     }
     return;
@@ -851,24 +898,30 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
 
   if (state.activeTool === 'LEAVES_BLOCK') {
     if (engine.inBounds(gx, gy)) {
-      const leafSlot = state.bag.slots.find((s) => s?.itemId === 'leaves' && s.stackCount > 0);
-      if (state.economy.godMode || leafSlot) {
-        let placed = 0;
+      let hasEmpty = false;
+      for (let dy = -1; dy <= 1 && !hasEmpty; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = gx + dx;
+          const py = gy + dy;
+          if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
+            hasEmpty = true;
+            break;
+          }
+        }
+      }
+      if (hasEmpty && tryConsumeForPlacement(state.bag, 'leaves', state.economy.godMode)) {
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
             const py = gy + dy;
             if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.LEAF);
-              placed++;
             }
           }
         }
-        if (placed > 0 && !state.economy.godMode && leafSlot) {
-          state.bag.consumeItem('leaves', 1);
-          hud.renderHotbar();
-        }
-        if (placed > 0) sfx.playPlace(false);
+        state.syncActiveToolFromHotbar();
+        hud.renderHotbar();
+        sfx.playPlace(false);
       }
     }
     return;
@@ -876,8 +929,8 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
 
   if (state.activeTool === 'SAPLING') {
     if (engine.inBounds(gx, gy) && engine.getMachineAtPixel(gx, gy)?.type !== MachineType.RESEARCH_SINK) {
-      const sapSlot = state.bag.slots.find((s) => s?.itemId === 'sapling' && s.stackCount > 0);
-      if (state.economy.godMode || sapSlot) {
+      const sapCount = state.bag.getCount('sapling');
+      if (state.economy.godMode || sapCount >= 1) {
         const res = state.treeFarm.dropOrPlantSapling(engine.cells, GRID_W, GRID_H, gx, gy, TILE_SIZE);
         if (!res.planted && !res.droppedLoose) {
           state.addFloatingText(gx, gy - 6, res.reason ?? 'Plant saplings on Dirt', '#f87171');
@@ -885,8 +938,9 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           return;
         }
         engine.wakeChunkAtPixel(res.x, res.y);
-        if (!state.economy.godMode && sapSlot) {
+        if (!state.economy.godMode) {
           state.bag.consumeItem('sapling', 1);
+          state.syncActiveToolFromHotbar();
           hud.renderHotbar();
         }
         if (res.droppedLoose) {
@@ -901,24 +955,30 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
 
   if (state.activeTool === 'WOOD_BLOCK') {
     if (engine.inBounds(gx, gy)) {
-      const woodSlot = state.bag.slots.find((s) => s?.itemId === 'wood_block' && s.stackCount > 0);
-      if (state.economy.godMode || woodSlot) {
-        let placed = 0;
+      let hasEmpty = false;
+      for (let dy = -1; dy <= 1 && !hasEmpty; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = gx + dx;
+          const py = gy + dy;
+          if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
+            hasEmpty = true;
+            break;
+          }
+        }
+      }
+      if (hasEmpty && tryConsumeForPlacement(state.bag, 'wood_block', state.economy.godMode)) {
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
             const py = gy + dy;
             if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.WOOD_LOG);
-              placed++;
             }
           }
         }
-        if (placed > 0 && !state.economy.godMode && woodSlot) {
-          state.bag.consumeItem('wood_block', 1);
-          hud.renderHotbar();
-        }
-        if (placed > 0) sfx.playPlace(false);
+        state.syncActiveToolFromHotbar();
+        hud.renderHotbar();
+        sfx.playPlace(false);
       }
     }
     return;
@@ -926,9 +986,18 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
 
   if (state.activeTool === 'STONE_BLOCK') {
     if (engine.inBounds(gx, gy)) {
-      const stoneSlot = state.bag.slots.find((s) => s?.itemId === 'stone_block' && s.stackCount > 0);
-      if (state.economy.godMode || stoneSlot) {
-        let placed = 0;
+      let hasEmpty = false;
+      for (let dy = -1; dy <= 1 && !hasEmpty; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = gx + dx;
+          const py = gy + dy;
+          if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
+            hasEmpty = true;
+            break;
+          }
+        }
+      }
+      if (hasEmpty && tryConsumeForPlacement(state.bag, 'stone_block', state.economy.godMode)) {
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
@@ -936,15 +1005,12 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
             if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.STONE);
               state.blockHealth.clearTile(Math.floor(px / TILE_SIZE), Math.floor(py / TILE_SIZE));
-              placed++;
             }
           }
         }
-        if (placed > 0 && !state.economy.godMode && stoneSlot) {
-          state.bag.consumeItem('stone_block', 1);
-          hud.renderHotbar();
-        }
-        if (placed > 0) sfx.playPlace(false);
+        state.syncActiveToolFromHotbar();
+        hud.renderHotbar();
+        sfx.playPlace(false);
       }
     }
     return;
@@ -952,24 +1018,30 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
 
   if (state.activeTool === 'COAL_BLOCK') {
     if (engine.inBounds(gx, gy)) {
-      const coalSlot = state.bag.slots.find((s) => s?.itemId === 'COAL' && s.stackCount > 0);
-      if (state.economy.godMode || coalSlot) {
-        let placed = 0;
+      let hasEmpty = false;
+      for (let dy = -1; dy <= 1 && !hasEmpty; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = gx + dx;
+          const py = gy + dy;
+          if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
+            hasEmpty = true;
+            break;
+          }
+        }
+      }
+      if (hasEmpty && tryConsumeForPlacement(state.bag, 'COAL', state.economy.godMode)) {
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
             const py = gy + dy;
             if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.COAL);
-              placed++;
             }
           }
         }
-        if (placed > 0 && !state.economy.godMode && coalSlot) {
-          coalSlot.stackCount = Math.max(0, coalSlot.stackCount - 1);
-          hud.renderHotbar();
-        }
-        if (placed > 0) sfx.playPlace(false);
+        state.syncActiveToolFromHotbar();
+        hud.renderHotbar();
+        sfx.playPlace(false);
       }
     }
     return;
@@ -1067,10 +1139,11 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     const tx = Math.floor(gx / TILE_SIZE);
     const ty = Math.floor(gy / TILE_SIZE);
     if (engine.hasWire(tx, ty)) return;
-    if (!state.economy.canAfford(MachineType.COPPER_WIRE)) return;
+    if (!state.economy.godMode && state.bag.getCount('copper_wire') < 1) return;
     if (!engine.placeWire(tx, ty)) return;
-    state.economy.spendForMachine(MachineType.COPPER_WIRE);
+    tryConsumeForPlacement(state.bag, 'copper_wire', state.economy.godMode);
     state.tutorial.completeStep('route_copper_wire');
+    state.syncActiveToolFromHotbar();
     sfx.playPlace(false);
     hud.renderHotbar();
     hud.renderTutorialGuide();
@@ -1133,6 +1206,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
         existing.filterMaterial = state.filterMaterial;
         existing.filterMode = state.filterMode;
       }
+      state.syncActiveToolFromHotbar();
       sfx.playPlace(false);
       hud.renderHotbar();
       hud.renderTutorialGuide();
@@ -2077,7 +2151,12 @@ function renderScene(): void {
 
     // Placement ghost preview with 4-way directional arrow for rotatable machines
     const mType = toolToMachine(state.activeTool);
-    if (mType !== MachineType.NONE) {
+    const ghostItemId = findItemIdForTool(state.activeTool);
+    const canShowMachineGhost =
+      mType !== MachineType.NONE &&
+      (state.economy.godMode ||
+        (ghostItemId !== null ? state.bag.getCount(ghostItemId) >= 1 : state.economy.canAfford(mType)));
+    if (canShowMachineGhost) {
       const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
       const tx = (gx / TILE_SIZE) | 0;
       const ty = (gy / TILE_SIZE) | 0;
@@ -2117,6 +2196,44 @@ function renderScene(): void {
           ctx.fill();
         }
         ctx.restore();
+      }
+    } else if (
+      state.activeTool === 'GOLD_DUST' ||
+      state.activeTool === 'DIRT_BLOCK' ||
+      state.activeTool === 'SAND_BLOCK' ||
+      state.activeTool === 'WOOD_BLOCK' ||
+      state.activeTool === 'STONE_BLOCK' ||
+      state.activeTool === 'LEAVES_BLOCK' ||
+      state.activeTool === 'COAL_BLOCK'
+    ) {
+      const canShowBlockGhost =
+        state.economy.godMode || (ghostItemId !== null && state.bag.getCount(ghostItemId) >= 1);
+      if (canShowBlockGhost) {
+        const { gx, gy } = screenToGrid(mouseScreenX, mouseScreenY);
+        const cx = gx | 0;
+        const cy = gy | 0;
+        if (cx >= 0 && cx < GRID_W && cy >= 0 && cy < GRID_H) {
+          const inReach =
+            state.economy.godMode ||
+            isWithinReachTiles(
+              (player.x + player.w / 2) / TILE_SIZE,
+              (player.y + player.h / 2) / TILE_SIZE,
+              (cx + 0.5) / TILE_SIZE,
+              (cy + 0.5) / TILE_SIZE,
+              state.playerReachTiles
+            );
+          const px = offsetX + (cx - 1) * z;
+          const py = offsetY + (cy - 1) * z;
+          const pw = 3 * z;
+          const ph = 3 * z;
+          ctx.save();
+          ctx.fillStyle = inReach ? 'rgba(250, 204, 21, 0.16)' : 'rgba(248, 113, 113, 0.16)';
+          ctx.strokeStyle = inReach ? 'rgba(250, 204, 21, 0.85)' : 'rgba(248, 113, 113, 0.85)';
+          ctx.lineWidth = Math.max(1.0, z * 0.2);
+          ctx.fillRect(px, py, pw, ph);
+          ctx.strokeRect(px, py, pw, ph);
+          ctx.restore();
+        }
       }
     }
   }

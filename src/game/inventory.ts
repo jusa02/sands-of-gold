@@ -12,6 +12,7 @@ export interface InventoryItem {
   uValue?: number;
   isCable?: boolean;
   wiringLayer?: boolean;
+  isPlaceable?: boolean;
 }
 
 export const HOTBAR_SIZE = 10;
@@ -266,12 +267,15 @@ export class InventorySystem {
     let total = 0;
     for (let i = 0; i < TOTAL_SLOTS; i++) {
       const slot = this.slots[i];
-      if (slot && slot.itemId === itemId) total += slot.stackCount;
+      if (slot && slot.itemId === itemId && Number.isFinite(slot.stackCount) && slot.stackCount > 0) {
+        total += Math.floor(slot.stackCount);
+      }
     }
     return total;
   }
 
   consumeItem(itemId: string, amount: number): boolean {
+    if (!itemId) return false;
     const req = Math.floor(amount);
     if (!Number.isFinite(req) || req <= 0) return req === 0;
     if (this.getCount(itemId) < req) return false;
@@ -279,8 +283,13 @@ export class InventorySystem {
     for (let i = 0; i < TOTAL_SLOTS && remaining > 0; i++) {
       const slot = this.slots[i];
       if (slot && slot.itemId === itemId) {
-        const take = Math.min(slot.stackCount, remaining);
-        slot.stackCount -= take;
+        const cur = Number.isFinite(slot.stackCount) ? Math.floor(slot.stackCount) : 0;
+        if (cur <= 0) {
+          this.slots[i] = null;
+          continue;
+        }
+        const take = Math.min(cur, remaining);
+        slot.stackCount = cur - take;
         remaining -= take;
         if (slot.stackCount <= 0) this.slots[i] = null;
       }
@@ -355,7 +364,7 @@ export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'sluice_box', name: 'Sluice Box', icon: '🪵', stackCount: 1, maxStack: 99, category: 'machine', toolId: 'SLUICE_BOX' },
   { itemId: 'rock_crusher', name: 'Rock Crusher', icon: '⚙', stackCount: 1, maxStack: 99, category: 'machine', toolId: 'ROCK_CRUSHER' },
   { itemId: 'electrolysis_cell', name: 'Electrolysis Cell', icon: '⚡', stackCount: 1, maxStack: 99, category: 'machine', toolId: 'ELECTROLYSIS_CELL' },
-  { itemId: 'gold_dust', name: 'Gold Dust', icon: '✨', stackCount: 0, maxStack: 999, category: 'resource', toolId: 'GOLD_DUST' },
+  { itemId: 'gold_dust', name: 'Gold Dust', icon: '✨', stackCount: 0, maxStack: 999, category: 'resource', toolId: 'GOLD_DUST', isPlaceable: true },
   { itemId: 'gold_nugget', name: 'Gold Nugget', icon: '🪙', stackCount: 0, maxStack: 999, category: 'resource', toolId: 'GOLD_NUGGET' },
   { itemId: 'crushed_ore', name: 'Crushed Ore', icon: '🪨', stackCount: 0, maxStack: 999, category: 'resource', toolId: 'CRUSHED_ORE' },
   { itemId: 'molten_metal', name: 'Molten Metal', icon: '🟠', stackCount: 0, maxStack: 999, category: 'resource' },

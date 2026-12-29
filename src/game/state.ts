@@ -389,6 +389,10 @@ export class GameState {
     }
   }
 
+  syncActiveToolFromHotbar(): void {
+    this.selectHotbarSlot(this.bag.activeHotbarIndex);
+  }
+
   isToolUnlocked(tool: ToolId): boolean {
     return isToolUnlockedByResearch(tool, this.researchSystem, this.economy.godMode);
   }
