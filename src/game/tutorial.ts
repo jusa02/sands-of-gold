@@ -11,8 +11,8 @@ export const STARTER_TUTORIAL_STEPS: StarterTutorialStep[] = [
   {
     id: 'wash_gold',
     category: 'Getting Gold',
-    title: 'Wash Dirt for Gold',
-    instruction: 'Wash dirt or sand with water to release heavy gold_dust.',
+    title: 'Wash Sand for Gold',
+    instruction: 'Wash sand with water to release heavy gold_dust.',
   },
   {
     id: 'collect_gold',

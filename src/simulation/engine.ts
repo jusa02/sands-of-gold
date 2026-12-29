@@ -1040,15 +1040,10 @@ export class SandEngine {
           this.life[i]++;
           this.wakeChunkAtPixel(x, y);
         } else {
-          const yieldGold = this.rand() < getGoldPanningYieldChance(this.panningLevel);
           this.cells[i] = Material.SAND;
           this.life[i] = 0;
           this.updated[i] = stamp;
-          if (yieldGold) {
-            this.cells[waterIdx] = Material.GOLD;
-            this.life[waterIdx] = 0;
-            this.updated[waterIdx] = stamp;
-          } else if (((x * 7 + y * 13) & 3) === 0) {
+          if (((x * 7 + y * 13) & 3) === 0) {
             this.cells[waterIdx] = Material.EMPTY;
             this.life[waterIdx] = 0;
             this.updated[waterIdx] = stamp;
@@ -1056,6 +1051,34 @@ export class SandEngine {
           this.wakeChunkAtPixel(x, y);
           this.callbacks.onReaction?.('wet');
           return;
+        }
+      } else if (this.life[i] > 0) {
+        this.life[i]--;
+      }
+    } else if (mat === Material.SAND) {
+      let waterIdx = -1;
+      if (y > 0 && this.cells[(y - 1) * GRID_W + x] === Material.WATER) waterIdx = (y - 1) * GRID_W + x;
+      else if (y + 1 < GRID_H && this.cells[(y + 1) * GRID_W + x] === Material.WATER) waterIdx = (y + 1) * GRID_W + x;
+      else if (x > 0 && this.cells[y * GRID_W + (x - 1)] === Material.WATER) waterIdx = y * GRID_W + (x - 1);
+      else if (x + 1 < GRID_W && this.cells[y * GRID_W + (x + 1)] === Material.WATER) waterIdx = y * GRID_W + (x + 1);
+
+      if (waterIdx >= 0) {
+        if (this.life[i] < 12) {
+          this.life[i]++;
+          this.wakeChunkAtPixel(x, y);
+        } else {
+          const yieldGold = this.rand() < getGoldPanningYieldChance(this.panningLevel);
+          this.life[i] = 0;
+          if (yieldGold) {
+            this.cells[i] = Material.WET_SAND;
+            this.cells[waterIdx] = Material.GOLD;
+            this.life[waterIdx] = 0;
+            this.updated[i] = stamp;
+            this.updated[waterIdx] = stamp;
+            this.wakeChunkAtPixel(x, y);
+            this.callbacks.onReaction?.('wet');
+            return;
+          }
         }
       } else if (this.life[i] > 0) {
         this.life[i]--;
@@ -1743,8 +1766,8 @@ export class SandEngine {
                           }
                         }
                       } else if ((cm === Material.DIRT || cm === Material.SAND) && this.rand() < 0.08) {
-                        // Wash lighter dirt/sand onward while releasing trapped gold flecks
-                        if (cm === Material.DIRT && this.rand() < getGoldPanningYieldChance(this.panningLevel)) {
+                        // Wash lighter dirt/sand onward while releasing gold only from sand
+                        if (cm === Material.SAND && this.rand() < getGoldPanningYieldChance(this.panningLevel)) {
                           if (basinBelow && (basinBelow.storedGold ?? 0) < (basinBelow.maxGold ?? 500)) {
                             basinBelow.storedGold = Math.min(basinBelow.maxGold ?? 500, (basinBelow.storedGold ?? 0) + 1);
                             this.callbacks.onGoldCollected?.(px, py);

@@ -17,7 +17,7 @@ import {
 } from '../game/wiki';
 import { STARTER_TUTORIAL_STEPS } from '../game/tutorial';
 import { TIER1_RESEARCH_NODES } from '../game/research';
-import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe, getCraftableRecipes, recycleItemStack, resolveCraftBatchCount } from '../game/crafting';
+import { craftRecipe, getCraftableRecipes, recycleItemStack, resolveCraftBatchCount } from '../game/crafting';
 import { BAG_COLS, BAG_ROWS, formatStackCount } from '../game/inventory';
 import { KEYBIND_ACTIONS, KeybindAction, isModifierOnlyKey } from '../game/keybinds';
 import { BiomeBannerController } from './biomeBanner';
@@ -1469,6 +1469,7 @@ export class GameHUD {
   }
 
   private renderModal(): void {
+    this.root.classList.toggle('research-fullscreen-active', this.researchOpen);
     if (!this.researchOpen && !this.settingsOpen && !this.wikiOpen && !this.goldShopOpen && !this.energyGraphModal.expanded) {
       this.modalContainer.style.display = 'none';
       this.modalContainer.innerHTML = '';
@@ -1517,7 +1518,7 @@ export class GameHUD {
           <div style="display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow-y:auto;">
             ${cards}
           </div>
-          <p style="margin-top:10px;font-size:11px;color:#94a3b8;">Wash Dirt with Water over a Gold Collection Basin to collect Gold Dust.</p>
+          <p style="margin-top:10px;font-size:11px;color:#94a3b8;">Wash Sand with Water over a Gold Collection Basin to collect Gold Dust.</p>
         </div>
       `;
 
@@ -1652,13 +1653,13 @@ export class GameHUD {
       }).join('');
 
       this.modalContainer.innerHTML = `
-        <div class="modal-card" style="max-height:85vh;overflow-y:auto;">
+        <div class="modal-card research-fullscreen-card">
           <div class="modal-header">
-            <h2>Research &amp; Exo-Upgrades <span style="color:#facc15;font-size:14px;margin-left:8px;">(${god ? '∞' : this.state.gold} Gold)</span></h2>
+            <h2>Research Tree <span style="color:#38bdf8;font-size:13px;margin-left:8px;">(${rs.researchPoints} RP &bull; Peak ${Math.round(rs.maxPowerProducedEver)} W)</span></h2>
             <div style="display:flex;gap:6px;align-items:center;">
               <button class="btn ${this.researchTab === 'tech' ? 'btn-primary' : ''}" id="tab-res-tech">Tech Tree (${rs.researchPoints} RP)</button>
               <button class="btn ${this.researchTab === 'exo' ? 'btn-primary' : ''}" id="tab-res-exo">Exo-Upgrades (${(availJ / 1000).toFixed(1)} kJ)</button>
-              <button class="btn" id="modal-close">Close</button>
+              <button class="btn" id="modal-close">Close (Esc)</button>
             </div>
           </div>
 
@@ -1672,196 +1673,93 @@ export class GameHUD {
             <div class="research-grid">${exoCards}</div>
           </div>
 
-          <div style="display:${this.researchTab === 'tech' ? 'block' : 'none'};">
-          <div style="background:rgba(15,23,42,0.7);border:1px solid #334155;border-radius:8px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-            <div>
-              <div style="font-weight:700;color:#38bdf8;">Tier 1 Energy Research (${rs.researchPoints} RP)</div>
-              <div style="font-size:12px;color:#94a3b8;">Auto RP Power: <b>${curWatts} W</b> / <b>${nextThresholdW} W</b> (scale ^${rs.researchCostExponent}) &bull; Grid Energy: <b>${availKJ} kJ</b> (Next: ${nextCostKJ} kJ)</div>
+          <div style="display:${this.researchTab === 'tech' ? 'flex' : 'none'};flex-direction:column;flex:1;min-height:0;">
+            <div style="background:rgba(15,23,42,0.7);border:1px solid #334155;border-radius:8px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:700;color:#38bdf8;">Energy Research (${rs.researchPoints} RP)</div>
+                <div style="font-size:12px;color:#94a3b8;">Auto RP Power: <b>${curWatts} W</b> / <b>${nextThresholdW} W</b> (scale ^${rs.researchCostExponent}) &bull; Grid Energy: <b>${availKJ} kJ</b> (Next: ${nextCostKJ} kJ)</div>
+              </div>
+              <button class="btn ${canBuyRP ? 'btn-primary' : ''}" id="btn-buy-rp" ${canBuyRP ? '' : 'disabled'}>Convert Energy &rarr; +1 RP</button>
             </div>
-            <button class="btn ${canBuyRP ? 'btn-primary' : ''}" id="btn-buy-rp" ${canBuyRP ? '' : 'disabled'}>Convert Energy &rarr; +1 RP</button>
-          </div>
 
-          <div class="research-tree-wrap" style="margin-bottom:14px;">
-            ${(() => {
-              // Position nodes in a directed tree layout (col, row)
-              const pos: Record<string, { x: number; y: number }> = {
-                wood_combustion: { x: 20, y: 112 },
-                concrete_batching: { x: 235, y: 12 },
-                waterwheel_power: { x: 235, y: 112 },
-                housing_trade: { x: 235, y: 212 },
-                thermal_insulation: { x: 450, y: 12 },
-                pressurized_steam: { x: 665, y: 12 },
-              };
-              const nodeW = 185;
-              const nodeH = 92;
-              const edges: string[] = [];
-              for (const n of TIER1_RESEARCH_NODES) {
-                const to = pos[n.id];
-                if (!to) continue;
-                for (const pid of n.prerequisites) {
-                  const from = pos[pid];
-                  if (!from) continue;
-                  const x1 = from.x + nodeW;
-                  const y1 = from.y + nodeH / 2;
-                  const x2 = to.x;
-                  const y2 = to.y + nodeH / 2;
-                  const active = god || rs.isUnlocked(pid);
-                  const stroke = active ? '#38bdf8' : '#475569';
-                  const midX = (x1 + x2) / 2;
-                  edges.push(
-                    `<path d="M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="2.2" marker-end="url(#rt-arrow-${active ? 'on' : 'off'})" />`
-                  );
+            <div class="research-tree-wrap">
+              ${(() => {
+                const pos: Record<string, { x: number; y: number }> = {
+                  wood_combustion: { x: 20, y: 165 },
+                  waterwheel_power: { x: 245, y: 16 },
+                  mining_efficiency: { x: 245, y: 118 },
+                  concrete_batching: { x: 245, y: 220 },
+                  sluice_refining: { x: 245, y: 325 },
+                  housing_trade: { x: 470, y: 16 },
+                  thermal_insulation: { x: 470, y: 165 },
+                  ore_crushing_smelting: { x: 470, y: 325 },
+                  pressurized_steam: { x: 695, y: 165 },
+                  electrolysis_refining: { x: 920, y: 245 },
+                };
+                const nodeW = 190;
+                const nodeH = 90;
+                const edges: string[] = [];
+                for (const n of TIER1_RESEARCH_NODES) {
+                  const to = pos[n.id];
+                  if (!to) continue;
+                  for (const pid of n.prerequisites) {
+                    const from = pos[pid];
+                    if (!from) continue;
+                    const x1 = from.x + nodeW;
+                    const y1 = from.y + nodeH / 2;
+                    const x2 = to.x;
+                    const y2 = to.y + nodeH / 2;
+                    const active = god || rs.isUnlocked(pid);
+                    const stroke = active ? '#38bdf8' : '#475569';
+                    const midX = (x1 + x2) / 2;
+                    edges.push(
+                      `<path d="M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="2.2" marker-end="url(#rt-arrow-${active ? 'on' : 'off'})" />`
+                    );
+                  }
                 }
-              }
-              const cards = TIER1_RESEARCH_NODES.map((n) => {
-                const p = pos[n.id] ?? { x: 20, y: 20 };
-                const unlocked = god || rs.isUnlocked(n.id);
-                const unmet = rs.getUnmetPrerequisites(n.id);
-                const prereqsMet = unmet.length === 0;
-                const canUnlock = !unlocked && rs.canUnlockNode(n.id);
-                const unmetNames = unmet
-                  .map((uid) => TIER1_RESEARCH_NODES.find((x) => x.id === uid)?.name ?? uid)
-                  .join(', ');
-                return `
-                  <div class="research-tree-node ${unlocked ? 'unlocked' : prereqsMet ? 'available' : 'locked'}" style="left:${p.x}px;top:${p.y}px;width:${nodeW}px;min-height:${nodeH}px;">
-                    <div class="research-tree-title">${n.name}</div>
-                    <div class="research-tree-desc">${n.description}</div>
-                    <div class="research-tree-footer">
-                      ${
-                        unlocked
-                          ? `<span style="color:#4ade80;font-weight:700;font-size:11px;">UNLOCKED</span>`
-                          : !prereqsMet
-                            ? `<span style="color:#f87171;font-size:10px;font-weight:600;">Requires: ${unmetNames}</span>`
-                            : `<button class="btn ${canUnlock ? 'btn-primary' : ''}" style="padding:3px 8px;font-size:11px;" data-t1-unlock="${n.id}" ${canUnlock ? '' : 'disabled'}>Unlock (${n.pointCost} RP)</button>`
-                      }
-                    </div>
-                  </div>
-                `;
-              }).join('');
-              return `
-                <div class="research-tree-canvas">
-                  <svg class="research-tree-svg" viewBox="0 0 870 315" width="870" height="315">
-                    <defs>
-                      <marker id="rt-arrow-on" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                        <path d="M0,0 L8,4 L0,8 Z" fill="#38bdf8" />
-                      </marker>
-                      <marker id="rt-arrow-off" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                        <path d="M0,0 L8,4 L0,8 Z" fill="#475569" />
-                      </marker>
-                    </defs>
-                    ${edges.join('')}
-                  </svg>
-                  ${cards}
-                </div>
-              `;
-            })()}
-          </div>
-
-          <div style="font-weight:700;color:#fbbf24;margin:10px 0 6px;">Concrete Batching &amp; Crafting</div>
-          <div class="research-grid" style="margin-bottom:14px;">
-            ${CRAFTING_RECIPES.map((rec) => {
-              const check = canCraftRecipe(rec.id, this.state.bag, rs, 1, god);
-              const ingLabel = rec.ingredients.map((i) => `${i.amount} ${i.itemId}`).join(' + ');
-              return `
-                <div class="research-item">
-                  <div class="research-info">
-                    <h4>${rec.outputIcon} ${rec.name} (&rarr; ${rec.outputAmount}x ${rec.outputName})</h4>
-                    <p>Cost: ${ingLabel}${check.reason ? ` &bull; <span style="color:#f87171;">${check.reason}</span>` : ''}</p>
-                  </div>
-                  <button class="btn ${check.canCraft ? 'btn-primary' : ''}" data-craft="${rec.id}" ${check.canCraft ? '' : 'disabled'}>Craft</button>
-                </div>
-              `;
-            }).join('')}
-          </div>
-
-          <div style="font-weight:700;color:#34d399;margin:10px 0 6px;">Starter NPC Merchants (Housing &amp; Trade)</div>
-          <div class="research-grid" style="margin-bottom:14px;">
-            ${this.state.housingManager.npcs
-              .map((npc) => {
-                const housed = Boolean(npc.houseId) || god || rs.isUnlocked('housing_trade');
-                return `
-                  <div class="research-item ${npc.houseId ? 'unlocked' : ''}">
-                    <div class="research-info">
-                      <h4>${npc.icon} ${npc.name} (${npc.role})</h4>
-                      <p>${npc.houseId ? `Housed (${npc.houseId})` : housed ? 'Ready to trade' : 'Requires Housing & Trade research'}</p>
-                      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
-                        ${npc.forSale
-                          .slice(0, 3)
-                          .map(
-                            (o) =>
-                              `<button class="btn" style="font-size:11px;padding:3px 6px;" data-npc-buy="${npc.id}:${o.itemId}" ${
-                                housed && (god || this.state.gold >= o.priceGold) ? '' : 'disabled'
-                              }>Buy ${o.name} (${o.priceGold}g)</button>`
-                          )
-                          .join('')}
+                const cards = TIER1_RESEARCH_NODES.map((n) => {
+                  const p = pos[n.id] ?? { x: 20, y: 20 };
+                  const unlocked = god || rs.isUnlocked(n.id);
+                  const unmet = rs.getUnmetPrerequisites(n.id);
+                  const prereqsMet = unmet.length === 0;
+                  const canUnlock = !unlocked && rs.canUnlockNode(n.id);
+                  const unmetNames = unmet
+                    .map((uid) => TIER1_RESEARCH_NODES.find((x) => x.id === uid)?.name ?? uid)
+                    .join(', ');
+                  return `
+                    <div class="research-tree-node ${unlocked ? 'unlocked' : prereqsMet ? 'available' : 'locked'}" style="left:${p.x}px;top:${p.y}px;width:${nodeW}px;min-height:${nodeH}px;">
+                      <div class="research-tree-title">${n.name}</div>
+                      <div class="research-tree-desc">${n.description}</div>
+                      <div class="research-tree-footer">
+                        ${
+                          unlocked
+                            ? `<span style="color:#4ade80;font-weight:700;font-size:11px;">UNLOCKED</span>`
+                            : !prereqsMet
+                              ? `<span style="color:#f87171;font-size:10px;font-weight:600;">Requires: ${unmetNames}</span>`
+                              : `<button class="btn ${canUnlock ? 'btn-primary' : ''}" style="padding:3px 8px;font-size:11px;" data-t1-unlock="${n.id}" ${canUnlock ? '' : 'disabled'}>Unlock (${n.pointCost} RP)</button>`
+                        }
                       </div>
                     </div>
+                  `;
+                }).join('');
+                return `
+                  <div class="research-tree-canvas">
+                    <svg class="research-tree-svg" viewBox="0 0 1120 440" width="1120" height="440">
+                      <defs>
+                        <marker id="rt-arrow-on" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                          <path d="M0,0 L8,4 L0,8 Z" fill="#38bdf8" />
+                        </marker>
+                        <marker id="rt-arrow-off" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                          <path d="M0,0 L8,4 L0,8 Z" fill="#475569" />
+                        </marker>
+                      </defs>
+                      ${edges.join('')}
+                    </svg>
+                    ${cards}
                   </div>
                 `;
-              })
-              .join('')}
-          </div>
-
-          <div style="font-weight:700;color:#fb7185;margin:10px 0 6px;">Explosive Bullet Launcher Upgrades</div>
-          <div class="research-grid" style="margin-bottom:14px;">
-            ${(() => {
-              const el = this.state.explosiveLauncher;
-              const nextDmgCost = el.getNextDamageCost();
-              const nextAreaCost = el.getNextAreaCost();
-              const curDmg = el.getDamage();
-              const curArea = el.getAreaSize();
-              const canDmg = nextDmgCost !== null && (god || this.state.gold >= nextDmgCost);
-              const canArea = nextAreaCost !== null && (god || this.state.gold >= nextAreaCost);
-              return `
-                <div class="research-item">
-                  <div class="research-info">
-                    <h4>💥 Blast Damage (Lv ${el.state.damageLevel}: ${curDmg} HP/hit)</h4>
-                    <p>Increases tile damage per detonation (1 &rarr; 2 &rarr; 3 &rarr; 5 &rarr; 10 HP).</p>
-                  </div>
-                  ${
-                    nextDmgCost === null
-                      ? `<span style="color:#4ade80;font-weight:700;font-size:12px;">MAX</span>`
-                      : `<button class="btn ${canDmg ? 'btn-primary' : ''}" id="btn-upg-blast-dmg" ${canDmg ? '' : 'disabled'}>${god ? 'Free' : `${nextDmgCost} Gold`}</button>`
-                  }
-                </div>
-                <div class="research-item">
-                  <div class="research-info">
-                    <h4>📐 Blast Area (Lv ${el.state.areaLevel}: ${curArea}×${curArea} tiles)</h4>
-                    <p>Expands explosion footprint (2×2 &rarr; 3×3 &rarr; 4×4 &rarr; 5×5).</p>
-                  </div>
-                  ${
-                    nextAreaCost === null
-                      ? `<span style="color:#4ade80;font-weight:700;font-size:12px;">MAX</span>`
-                      : `<button class="btn ${canArea ? 'btn-primary' : ''}" id="btn-upg-blast-area" ${canArea ? '' : 'disabled'}>${god ? 'Free' : `${nextAreaCost} Gold`}</button>`
-                  }
-                </div>
-              `;
-            })()}
-          </div>
-
-          <div style="font-weight:700;color:#cbd5e1;margin:10px 0 6px;">Factory Machinery Unlocks (Gold)</div>
-          <div class="research-grid">
-            ${this.state.research
-              .map((r) => {
-                const canAfford = god || this.state.gold >= r.cost;
-                return `
-                <div class="research-item ${r.unlocked ? 'unlocked' : ''}">
-                  <div class="research-info">
-                    <h4>${r.name}</h4>
-                    <p>${r.description}</p>
-                  </div>
-                  ${
-                    r.unlocked
-                      ? `<span style="color:#4ade80;font-weight:700;font-size:12px;">UNLOCKED</span>`
-                      : `<button class="btn ${canAfford ? 'btn-primary' : ''}" data-buy="${r.id}" ${canAfford ? '' : 'disabled'}>
-                          ${r.cost} Gold
-                        </button>`
-                  }
-                </div>
-              `;
-              })
-              .join('')}
-          </div>
+              })()}
+            </div>
           </div>
         </div>
       `;

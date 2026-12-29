@@ -14,3 +14,7 @@ export function getGoldPanningYieldChance(
   const mult = 1 + safeLvl * 0.35;
   return Math.max(0, Math.min(0.65, safeBase * mult));
 }
+
+export function canMaterialYieldPanningGold(matKind: 'DIRT' | 'SAND' | string): boolean {
+  return matKind === 'SAND';
+}

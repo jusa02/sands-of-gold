@@ -29,6 +29,7 @@ import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { STORAGE_ZONE_REFRESH_INTERVAL_TICKS } from './simulation/storageZone';
+import { findItemIdForTool, tryPlaceMachineFromBagOrEconomy } from './game/machinePlacement';
 
 const explicitTankIndices = new Int32Array(256);
 import { GameHUD } from './ui/hud';
@@ -647,9 +648,68 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     state.activeTool === 'STONE_BLOCK' ||
     state.activeTool === 'COAL_BLOCK';
 
+  const heldMachineType = toolToMachine(state.activeTool);
+  const heldMachineItemId = heldMachineType !== MachineType.NONE ? findItemIdForTool(state.activeTool) : null;
+  const hasPlaceableMachine =
+    heldMachineType !== MachineType.NONE &&
+    heldMachineType !== MachineType.COPPER_WIRE &&
+    (state.economy.godMode ||
+      (heldMachineItemId !== null && state.bag.getCount(heldMachineItemId) > 0) ||
+      state.economy.canAfford(heldMachineType));
+
   if (isRight && !isPlaceableItem) {
     const tx = Math.floor(gx / TILE_SIZE);
     const ty = Math.floor(gy / TILE_SIZE);
+    if (hasPlaceableMachine && state.isToolUnlocked(state.activeTool)) {
+      const { w, h } = getRotatedMachineDimensions(heldMachineType, state.placeRotation);
+      const res = tryPlaceMachineFromBagOrEconomy({
+        tx,
+        ty,
+        w,
+        h,
+        toolId: state.activeTool,
+        machineType: heldMachineType,
+        bag: state.bag,
+        economy: state.economy,
+        grid: {
+          tilesW: TILES_W,
+          tilesH: TILES_H,
+          isTileOccupied: (ox, oy) => {
+            const occ = engine.getMachineTile(ox, oy);
+            return Boolean(occ && occ.type !== MachineType.NONE);
+          },
+          placeMachine: (ptx, pty, paid) =>
+            engine.placeMachine(ptx, pty, heldMachineType, state.placeDir, paid, state.placeRotation),
+        },
+      });
+      if (res.placed) {
+        if (
+          heldMachineType === MachineType.HAND_CRANK ||
+          heldMachineType === MachineType.WATERWHEEL ||
+          heldMachineType === MachineType.WIND_TURBINE ||
+          heldMachineType === MachineType.STEAM_TURBINE
+        ) {
+          state.tutorial.completeStep('place_generator');
+        }
+        state.pushUndo({
+          tx,
+          ty,
+          prevType: MachineType.NONE,
+          prevDir: 1,
+          prevPaid: res.paid,
+          newType: heldMachineType,
+        });
+        const placedTile = engine.getMachineTile(tx, ty);
+        if (placedTile && heldMachineType === MachineType.FILTER) {
+          placedTile.filterMaterial = state.filterMaterial;
+          placedTile.filterMode = state.filterMode;
+        }
+        sfx.playPlace(false);
+        hud.renderHotbar();
+        hud.renderTutorialGuide();
+      }
+      return;
+    }
     if (state.activeTool === 'COPPER_WIRE' && engine.hasWire(tx, ty) && engine.removeWire(tx, ty)) {
       state.economy.refund90({ STONE: 1 });
       sfx.playPlace(true);
@@ -1028,22 +1088,31 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
         return;
       }
       if (existing.type === mType && existing.dir === state.placeDir && existing.rotation === state.placeRotation) return;
-      if (!state.economy.canAfford(mType)) return;
       const { w, h } = getRotatedMachineDimensions(mType, state.placeRotation);
       if (tx + w > TILES_W || ty + h > TILES_H) return;
       if (existing.type !== MachineType.NONE) {
         demolishAtTile(tx, ty);
       }
-      if (w > 1 || h > 1) {
-        for (let dy = 0; dy < h; dy++) {
-          for (let dx = 0; dx < w; dx++) {
-            const occ = engine.getMachineTile(tx + dx, ty + dy);
-            if (occ && occ.type !== MachineType.NONE) return;
-          }
-        }
-      }
-      const paid = state.economy.spendForMachine(mType);
-      if (!engine.placeMachine(tx, ty, mType, state.placeDir, paid, state.placeRotation)) return;
+      const res = tryPlaceMachineFromBagOrEconomy({
+        tx,
+        ty,
+        w,
+        h,
+        toolId: state.activeTool,
+        machineType: mType,
+        bag: state.bag,
+        economy: state.economy,
+        grid: {
+          tilesW: TILES_W,
+          tilesH: TILES_H,
+          isTileOccupied: (ox, oy) => {
+            const occ = engine.getMachineTile(ox, oy);
+            return Boolean(occ && occ.type !== MachineType.NONE);
+          },
+          placeMachine: (tx, ty, paid) => engine.placeMachine(tx, ty, mType, state.placeDir, paid, state.placeRotation),
+        },
+      });
+      if (!res.placed) return;
       if (
         mType === MachineType.HAND_CRANK ||
         mType === MachineType.WATERWHEEL ||
@@ -1057,7 +1126,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
         ty,
         prevType: MachineType.NONE,
         prevDir: 1,
-        prevPaid: {},
+        prevPaid: res.paid,
         newType: mType,
       });
       if (mType === MachineType.FILTER) {

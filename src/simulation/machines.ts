@@ -570,7 +570,8 @@ export function isDirectionalMachine(type: MachineType): boolean {
     type === MachineType.WATERWHEEL ||
     type === MachineType.AIR_CANNON ||
     type === MachineType.LASER_TURRET ||
-    type === MachineType.SLUICE_BOX
+    type === MachineType.SLUICE_BOX ||
+    type === MachineType.GOLD_BASIN
   );
 }
 
