@@ -8,7 +8,7 @@ import {
   DIRT_TO_SAND_RATIO,
   DIRT_WATER_SOAK_TICKS,
   stepDirtWaterSoak,
-  WATER_CONSUMED_PER_SAND,
+  WATER_BURN_RATIO,
 } from './dirtWoodRules.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -21,17 +21,17 @@ const MAT_SAND = 2;
 const MAT_WATER = 4;
 const MAT_SEAL_WALL = 8;
 
-test('1. Non-1:1 ratio: batch dirt-to-sand conversion yields strictly fewer sand units than dirt consumed', () => {
-  assert.ok(DIRT_TO_SAND_RATIO > 0 && DIRT_TO_SAND_RATIO < 1, 'DIRT_TO_SAND_RATIO must be strictly sub-1:1');
+test('1. 100-pixel batch ratios: 100 dirt in water produces 50 sand (50%) and consumes 1 water (1%) with no NaN', () => {
+  assert.equal(DIRT_TO_SAND_RATIO, 0.5);
+  assert.equal(WATER_BURN_RATIO, 0.01);
 
-  const w = 12;
+  const w = 104;
   const h = 4;
   const cells = new Uint8Array(w * h);
   const life = new Uint8Array(w * h);
   const accum = createDirtToSandAccumulator();
 
-  // 10 dirt cells in row 2, 10 water cells in row 1 directly above
-  const dirtCount = 10;
+  const dirtCount = 100;
   for (let x = 1; x <= dirtCount; x++) {
     cells[1 * w + x] = MAT_WATER;
     cells[2 * w + x] = MAT_DIRT;
@@ -39,62 +39,52 @@ test('1. Non-1:1 ratio: batch dirt-to-sand conversion yields strictly fewer sand
 
   let sandProduced = 0;
   let dirtConsumed = 0;
+  let waterConsumed = 0;
   for (let tick = 0; tick <= DIRT_WATER_SOAK_TICKS; tick++) {
     for (let x = 1; x <= dirtCount; x++) {
       const res = stepDirtWaterSoak(cells, life, w, h, x, 2, DIRT_WATER_SOAK_TICKS, accum);
       if (res.converted) {
         dirtConsumed++;
         sandProduced += res.sandProduced;
+        if (res.consumedWater) waterConsumed++;
       }
     }
   }
 
-  assert.equal(dirtConsumed, dirtCount);
-  assert.ok(sandProduced > 0, 'some sand should be produced');
-  assert.ok(sandProduced < dirtConsumed, `sandProduced (${sandProduced}) must be < dirtConsumed (${dirtConsumed})`);
+  assert.equal(dirtConsumed, 100);
+  assert.equal(sandProduced, 50, '100 dirt pixels must produce exactly 50 sand pixels (50%)');
+  assert.equal(waterConsumed, 1, '100 dirt pixels must consume exactly 1 water pixel (1%)');
+  assert.equal(Number.isFinite(accum.sandAccum), true);
+  assert.equal(Number.isFinite(accum.waterAccum), true);
 });
 
-test('2. Water consumption: conversion reduces nearby water cells, and 0 available water prevents conversion', () => {
-  assert.ok(WATER_CONSUMED_PER_SAND > 0 && WATER_CONSUMED_PER_SAND <= 1);
-
+test('2. Water-starved guard: dropping dirt onto dry/empty space or 0-water cells produces 0 sand', () => {
   const w = 12;
   const h = 4;
   const cells = new Uint8Array(w * h);
   const life = new Uint8Array(w * h);
   const accum = createDirtToSandAccumulator();
 
-  // Dry dirt (0 water) -> cannot convert
-  cells[2 * w + 1] = MAT_DIRT;
-  for (let tick = 0; tick <= DIRT_WATER_SOAK_TICKS + 2; tick++) {
-    const res = stepDirtWaterSoak(cells, life, w, h, 1, 2, DIRT_WATER_SOAK_TICKS, accum);
-    assert.equal(res.converted, false);
-  }
-  assert.equal(cells[2 * w + 1], MAT_DIRT, 'dry dirt must never convert to sand');
-
-  // Wet dirt batch: 8 dirt cells each with adjacent water -> consumes water cells
-  const batch = 8;
-  for (let x = 2; x < 2 + batch; x++) {
-    cells[1 * w + x] = MAT_WATER;
+  for (let x = 1; x <= 10; x++) {
     cells[2 * w + x] = MAT_DIRT;
   }
 
-  let waterConsumedCount = 0;
-  for (let tick = 0; tick <= DIRT_WATER_SOAK_TICKS; tick++) {
-    for (let x = 2; x < 2 + batch; x++) {
+  let sandProduced = 0;
+  for (let tick = 0; tick <= DIRT_WATER_SOAK_TICKS + 4; tick++) {
+    for (let x = 1; x <= 10; x++) {
       const res = stepDirtWaterSoak(cells, life, w, h, x, 2, DIRT_WATER_SOAK_TICKS, accum);
-      if (res.consumedWater) waterConsumedCount++;
+      assert.equal(res.converted, false);
+      sandProduced += res.sandProduced;
     }
   }
 
-  assert.ok(waterConsumedCount >= 1, 'converting dirt to sand must consume water cells');
-  let remainingWater = 0;
-  for (let x = 2; x < 2 + batch; x++) {
-    if (cells[1 * w + x] === MAT_WATER) remainingWater++;
+  assert.equal(sandProduced, 0);
+  for (let x = 1; x <= 10; x++) {
+    assert.equal(cells[2 * w + x], MAT_DIRT);
   }
-  assert.equal(remainingWater, batch - waterConsumedCount);
 });
 
-test('3. No NaN or corner leaks: accumulators stay finite and diagonal block seals prevent water reaction', () => {
+test('3. Chunk, cable, & corner-seal safety: diagonal block seals block reaction and NaN accumulators self-heal', () => {
   const w = 5;
   const h = 5;
   const cells = new Uint8Array(w * h);
@@ -125,9 +115,11 @@ test('3. No NaN or corner leaks: accumulators stay finite and diagonal block sea
   assert.equal(Number.isFinite(corruptAccum.waterAccum), true);
   assert.ok(cells[2 * w + 2] === MAT_SAND || cells[2 * w + 2] === MAT_EMPTY);
 
-  // Verify engine.ts uses stepDirtWaterSoak and wiki.ts documents the sub-1:1 + water cost
+  // Verify engine.ts wakes affected chunks and does not touch wires
   const engineSrc = fs.readFileSync(path.join(ROOT, 'src/simulation/engine.ts'), 'utf8');
   assert.match(engineSrc, /stepDirtWaterSoak\(/);
+  assert.match(engineSrc, /this\.wakeChunkAtPixel\(x,\s*y\)/);
   const wikiSrc = fs.readFileSync(path.join(ROOT, 'src/game/wiki.ts'), 'utf8');
-  assert.match(wikiSrc, /sub-1:1/);
+  assert.match(wikiSrc, /50% yield/);
+  assert.match(wikiSrc, /1% [Ww]ater/);
 });

@@ -1291,7 +1291,10 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
       'Dig sand from the world with Left-Click.',
       'Place back into the world as falling sand grains.',
     ],
-    interactions: ['Dirt soaked in water converts into Sand.'],
+    interactions: [
+      'Dirt soaked in water converts into Sand at a 50% yield (remaining fines dissolve) while consuming 1% water.',
+      'Washing Sand (not Dirt) with Water can release sinking gold_dust.',
+    ],
     warnings: [],
     relatedIds: ['sand_gravel', 'SEAL_WALL'],
     keywords: ['sand', 'dirt', 'falling', 'granular'],
@@ -1516,7 +1519,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     howToUse: ['Dig with the Shovel or blast with the Explosive Launcher.'],
     interactions: [
       'Breaks in 2 hits from a base-level Explosive Launcher (2 HP).',
-      'Soaking Dirt in Water converts it to Sand at a sub-1:1 yield (~60%) and consumes a small amount of Water; dry Dirt cannot convert.',
+      'Soaking Dirt in Water converts it to Sand at a 50% yield (other 50% dissolves) and consumes 1% Water; dry Dirt cannot convert.',
       'Washing Dirt yields zero gold (only Sand produces gold_dust).',
     ],
     warnings: [],

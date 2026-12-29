@@ -1,9 +1,10 @@
 import { InventorySystem, UNLIMITED_MAX_STACK } from './inventory.ts';
 import { SAPLING_DROP_CHANCE } from '../simulation/treeFarming.ts';
 
-export const DIRT_WATER_SOAK_TICKS = 12;
-export const DIRT_TO_SAND_RATIO = 0.6;
-export const WATER_CONSUMED_PER_SAND = 0.25;
+export const DIRT_WATER_SOAK_TICKS = 4;
+export const DIRT_TO_SAND_RATIO = 0.5;
+export const WATER_BURN_RATIO = 0.01;
+export const WATER_CONSUMED_PER_SAND = WATER_BURN_RATIO;
 
 export interface DirtToSandAccumulator {
   sandAccum: number;
@@ -11,7 +12,7 @@ export interface DirtToSandAccumulator {
 }
 
 export function createDirtToSandAccumulator(): DirtToSandAccumulator {
-  return { sandAccum: 0.4, waterAccum: 0 };
+  return { sandAccum: 0.5, waterAccum: 0 };
 }
 
 export function isRawWoodItem(itemId: string | null | undefined): boolean {
@@ -31,7 +32,7 @@ export function canPlaceInventoryItemInWorld(itemId: string | null | undefined):
 /**
  * Pure helper mirroring SandEngine's dirt-to-sand conversion when submerged or
  * touching cardinal liquid water (material IDs: DIRT=1, SAND=2, WATER=4, EMPTY=0).
- * Uses a sub-1:1 yield ratio (DIRT_TO_SAND_RATIO) and consumes water via a deterministic accumulator.
+ * Uses a 50% dirt-to-sand yield (other 50% dissolves as fines) and 1% water burn ratio.
  */
 export function stepDirtWaterSoak(
   cells: Uint8Array,
@@ -43,7 +44,7 @@ export function stepDirtWaterSoak(
   soakThreshold = DIRT_WATER_SOAK_TICKS,
   accum: DirtToSandAccumulator = createDirtToSandAccumulator(),
   dirtToSandRatio = DIRT_TO_SAND_RATIO,
-  waterConsumedPerConversion = WATER_CONSUMED_PER_SAND
+  waterConsumedPerConversion = WATER_BURN_RATIO
 ): { converted: boolean; sandProduced: number; consumedWater: boolean; waterIdx: number } {
   const MAT_EMPTY = 0;
   const MAT_DIRT = 1;
@@ -73,8 +74,8 @@ export function stepDirtWaterSoak(
 
     const safeRatio = Number.isFinite(dirtToSandRatio) ? Math.max(0.05, Math.min(0.95, dirtToSandRatio)) : DIRT_TO_SAND_RATIO;
     const safeWaterCost = Number.isFinite(waterConsumedPerConversion)
-      ? Math.max(0.05, Math.min(1.0, waterConsumedPerConversion))
-      : WATER_CONSUMED_PER_SAND;
+      ? Math.max(0.005, Math.min(1.0, waterConsumedPerConversion))
+      : WATER_BURN_RATIO;
 
     if (!Number.isFinite(accum.sandAccum) || accum.sandAccum < 0) accum.sandAccum = 0;
     if (!Number.isFinite(accum.waterAccum) || accum.waterAccum < 0) accum.waterAccum = 0;
@@ -92,8 +93,8 @@ export function stepDirtWaterSoak(
 
     accum.waterAccum += safeWaterCost;
     let consumedWater = false;
-    if (accum.waterAccum >= 1) {
-      accum.waterAccum -= 1;
+    if (accum.waterAccum >= 1 - 1e-9 && cells[waterIdx] === MAT_WATER) {
+      accum.waterAccum = Math.max(0, accum.waterAccum - 1);
       cells[waterIdx] = MAT_EMPTY;
       life[waterIdx] = 0;
       consumedWater = true;
