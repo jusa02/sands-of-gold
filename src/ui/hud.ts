@@ -25,6 +25,7 @@ import {
   formatWattsLabel,
 } from './energyGraph';
 import { ENERGY_UPGRADE_DEFS, EnergyUpgradeId } from '../game/energyUpgrades';
+import { formatStoredEnergy } from '../simulation/energyStorage';
 
 interface HotbarDef {
   id: ToolId;
@@ -100,6 +101,8 @@ export class GameHUD {
   private energyGraphMiniLabelEl!: HTMLElement;
   private researchPowerRatioEl!: HTMLElement;
   private researchPowerFillEl!: HTMLElement;
+  private storedEnergyValEl!: HTMLElement;
+  private storedEnergyRateEl!: HTMLElement;
   private pressureBtnEl!: HTMLButtonElement;
   private heatBtnEl!: HTMLButtonElement;
   private biomeBannerEl!: HTMLElement;
@@ -170,6 +173,10 @@ export class GameHUD {
         <canvas id="energy-graph-mini-canvas" width="136" height="28"></canvas>
         <span class="energy-graph-mini-title">POWER</span>
         <span class="energy-graph-mini-label" id="energy-graph-mini-label">0.0 W</span>
+      </button>
+      <button type="button" class="stored-energy-hud hud-interactive" id="hud-stored-energy" title="Stored Energy (Thermal / Pressure / Electric) — Click to expand">
+        <span id="hud-stored-energy-val">🔋 0 J</span>
+        <span class="stored-energy-hud-rate" id="hud-stored-energy-rate">+0 W</span>
       </button>
       <button class="btn" id="hud-pressure" title="Toggle Pressure Overlay" aria-pressed="false">Pressure</button>
       <button class="btn" id="hud-heat" title="Toggle Temperature Overlay" aria-pressed="false">Temp</button>
@@ -294,6 +301,14 @@ export class GameHUD {
 
     this.researchPowerRatioEl = researchPowerHud.querySelector('#hud-research-power-ratio')!;
     this.researchPowerFillEl = researchPowerHud.querySelector('#hud-research-power-fill')!;
+    this.storedEnergyValEl = topBar.querySelector('#hud-stored-energy-val')!;
+    this.storedEnergyRateEl = topBar.querySelector('#hud-stored-energy-rate')!;
+    const storedEnergyBtn = topBar.querySelector('#hud-stored-energy') as HTMLButtonElement;
+    storedEnergyBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.energyGraphModal.toggle();
+      this.renderModal();
+    });
     this.minimapCanvas = minimapBox.querySelector('#minimap-canvas')!;
     this.minimapCoordsEl = minimapBox.querySelector('#minimap-coords')!;
     this.climateEl = topBar.querySelector('#hud-climate')!;
@@ -698,6 +713,13 @@ export class GameHUD {
     this.researchPowerFillEl.style.width = `${(formatted.ratio * 100).toFixed(1)}%`;
   }
 
+  updateStoredEnergyHud(): void {
+    const s = this.state.storageRegistry.getSummary();
+    this.storedEnergyValEl.textContent = `🔋 ${formatStoredEnergy(s.totalJ)}`;
+    const sign = s.netChargeRateW >= 0 ? '+' : '-';
+    this.storedEnergyRateEl.textContent = `${sign}${formatWattsLabel(Math.abs(s.netChargeRateW))}`;
+  }
+
   recordEnergySample(dtSec: number, watts: number): void {
     this.energyGraphMiniLabelEl.textContent = formatWattsLabel(watts);
     this.updateResearchPowerHud();
@@ -997,6 +1019,8 @@ export class GameHUD {
           [MachineType.BLOWER]: 'BLOWER',
           [MachineType.DUCT]: 'DUCT',
           [MachineType.VALVE]: 'VALVE',
+          [MachineType.ONE_WAY_VALVE]: 'ONE_WAY_VALVE',
+          [MachineType.INSULATED_TANK]: 'INSULATED_TANK',
           [MachineType.AIRLOCK]: 'AIRLOCK',
           [MachineType.NOZZLE]: 'NOZZLE',
           [MachineType.SHAKER]: 'SHAKER',
@@ -1256,10 +1280,12 @@ export class GameHUD {
     if (this.energyGraphModal.expanded) {
       const stats = this.energyGraph.getStats();
       const nextRpW = this.state.researchSystem.powerThresholdForPoint();
+      const stored = this.state.storageRegistry.getSummary();
+      const rateSign = stored.netChargeRateW >= 0 ? '+' : '-';
       this.modalContainer.innerHTML = `
         <div class="modal-card energy-graph-modal">
           <div class="modal-header">
-            <h2>⚡ Energy Production (Rolling 60s)</h2>
+            <h2>⚡ Energy Production & Stored Reserves</h2>
             <button class="btn" id="modal-close">Close (Esc)</button>
           </div>
           <div class="energy-graph-stats">
@@ -1269,6 +1295,13 @@ export class GameHUD {
             <div class="energy-graph-stat">Next RP Threshold<b>${formatWattsLabel(nextRpW)}</b></div>
           </div>
           <canvas id="energy-graph-expanded-canvas" width="640" height="230" style="width:100%;height:auto;border-radius:8px;border:1px solid rgba(148,163,184,0.2);"></canvas>
+          <div class="stored-energy-breakdown" id="stored-energy-breakdown">
+            <div class="energy-graph-stat">Total Stored<b>${formatStoredEnergy(stored.totalJ)}</b></div>
+            <div class="energy-graph-stat">Thermal<b>${formatStoredEnergy(stored.thermalJ)}</b></div>
+            <div class="energy-graph-stat">Pressure<b>${formatStoredEnergy(stored.pressureJ)}</b></div>
+            <div class="energy-graph-stat">Electric / Mech<b>${formatStoredEnergy(stored.electricMechanicalJ)}</b></div>
+          </div>
+          <div style="margin-top:6px;font-size:11px;color:#94a3b8;text-align:right;">Net Charge/Discharge Rate: <b style="color:#f8fafc;">${rateSign}${formatWattsLabel(Math.abs(stored.netChargeRateW))}</b></div>
         </div>
       `;
       const expCanvas = this.modalContainer.querySelector('#energy-graph-expanded-canvas') as HTMLCanvasElement;

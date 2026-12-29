@@ -333,6 +333,10 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.DUCT;
     case 'VALVE':
       return MachineType.VALVE;
+    case 'ONE_WAY_VALVE':
+      return MachineType.ONE_WAY_VALVE;
+    case 'INSULATED_TANK':
+      return MachineType.INSULATED_TANK;
     case 'AIRLOCK':
       return MachineType.AIRLOCK;
     case 'NOZZLE':
@@ -731,6 +735,16 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
       }
     }
     return;
+  }
+
+  if (state.activeTool !== 'DEMOLISH' && engine.inBounds(gx, gy)) {
+    const hoverTile = engine.getMachineAtPixel(gx, gy);
+    if (hoverTile && hoverTile.type === MachineType.ONE_WAY_VALVE) {
+      hoverTile.valveOpen = !(hoverTile.valveOpen ?? true);
+      leftDown = false;
+      sfx.playPlace(false);
+      return;
+    }
   }
 
   if (state.activeTool === 'HAND' && engine.inBounds(gx, gy)) {
@@ -1258,6 +1272,44 @@ function renderScene(): void {
           ctx.fillStyle = m.airlockClosed ? '#3b82f6' : 'rgba(59, 130, 246, 0.2)';
           ctx.fillRect(sx + z * 0.6, sy + z * 0.6, size - z * 1.2, size - z * 1.2);
           drawCalls++;
+        } else if (m.type === MachineType.ONE_WAY_VALVE) {
+          const isOpen = m.valveOpen !== false;
+          const rot = m.rotation ?? (m.dir < 0 ? 2 : 0);
+          ctx.save();
+          ctx.translate(sx + size / 2, sy + size / 2);
+          ctx.rotate(rot * (Math.PI / 2));
+          ctx.strokeStyle = isOpen ? '#4ade80' : '#ef4444';
+          ctx.lineWidth = Math.max(1.2, z * 0.25);
+          ctx.strokeRect(-size * 0.42, -size * 0.42, size * 0.84, size * 0.84);
+          ctx.fillStyle = isOpen ? '#4ade80' : '#ef4444';
+          ctx.beginPath();
+          ctx.moveTo(z * 1.05, 0);
+          ctx.lineTo(-z * 0.65, -z * 0.72);
+          ctx.lineTo(-z * 0.65, z * 0.72);
+          ctx.closePath();
+          ctx.fill();
+          if (!isOpen) {
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = Math.max(1.5, z * 0.3);
+            ctx.beginPath();
+            ctx.moveTo(z * 0.9, -z * 0.95);
+            ctx.lineTo(z * 0.9, z * 0.95);
+            ctx.stroke();
+          }
+          ctx.restore();
+          drawCalls++;
+        } else if (m.type === MachineType.INSULATED_TANK) {
+          if (m.anchorDx === 0 && m.anchorDy === 0) {
+            const mw = 2 * size;
+            const mh = 2 * size;
+            ctx.strokeStyle = '#fb923c';
+            ctx.lineWidth = Math.max(1.5, z * 0.28);
+            ctx.strokeRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+            ctx.lineWidth = Math.max(1, z * 0.14);
+            ctx.strokeRect(sx + z * 0.6, sy + z * 0.6, mw - z * 1.2, mh - z * 1.2);
+            drawCalls++;
+          }
         } else if (m.type === MachineType.WIND_TURBINE || m.type === MachineType.STEAM_TURBINE) {
           if (m.anchorDx === 0 && m.anchorDy === 0) {
             const { w, h } = getRotatedMachineDimensions(m.type, m.rotation ?? 0);
@@ -1781,6 +1833,36 @@ function frame(now: number): void {
         }
       }
       engine.step(simX0, simY0, simX1, simY1, state.climate);
+      if ((engine.tick & 3) === 0) {
+        let thermalJ = 0;
+        let pressureJ = 0;
+        const tx0 = Math.max(0, (simX0 / TILE_SIZE) | 0);
+        const ty0 = Math.max(0, (simY0 / TILE_SIZE) | 0);
+        const tx1 = Math.min(TILES_W - 1, (simX1 / TILE_SIZE) | 0);
+        const ty1 = Math.min(TILES_H - 1, (simY1 / TILE_SIZE) | 0);
+        const ambientC = state.climate.ambientTemp;
+        for (let ty = ty0; ty <= ty1; ty++) {
+          for (let tx = tx0; tx <= tx1; tx++) {
+            const ti = ty * TILES_W + tx;
+            const p = engine.air.pressureGrid[ti];
+            if (p > 0.5) {
+              pressureJ += Math.min(5000, p) * 1000 * 0.12;
+            }
+            const tAir = engine.air.airTempGrid[ti];
+            const isTank = engine.machines[ti].type === MachineType.INSULATED_TANK;
+            if (tAir > ambientC + 5 && (isTank || engine.air.sealedMask[ti] === 0)) {
+              thermalJ += (tAir - ambientC) * (isTank ? 1800 : 120);
+            }
+          }
+        }
+        const prevSummary = state.storageRegistry.getSummary();
+        const prevTotal = prevSummary.thermalJ + prevSummary.pressureJ;
+        const nextTotal = thermalJ + pressureJ;
+        const rateW = (nextTotal - prevTotal) / (4 / 60);
+        state.storageRegistry.setWorldThermalStorage(thermalJ, rateW * 0.5);
+        state.storageRegistry.setWorldPressureStorage(pressureJ, rateW * 0.5);
+        hud.updateStoredEnergyHud();
+      }
       hud.recordEnergySample(1 / Math.max(10, state.settings.simTickRateHz), engine.air.gridSupplyW);
       const autoRp = state.researchSystem.stepAutoResearchFromPower(engine.air.gridSupplyW);
       if (autoRp.awarded > 0) {

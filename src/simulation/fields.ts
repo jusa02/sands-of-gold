@@ -234,6 +234,8 @@ export class AirFields {
 
         if (m.type === MachineType.AIRLOCK) {
           blocked = m.airlockClosed;
+        } else if (m.type === MachineType.ONE_WAY_VALVE) {
+          blocked = m.valveOpen === false;
         } else if (
           m.type === MachineType.DUCT ||
           m.type === MachineType.VALVE ||
@@ -248,9 +250,10 @@ export class AirFields {
           m.type === MachineType.HAND_CRANK ||
           m.type === MachineType.WATERWHEEL ||
           m.type === MachineType.RESEARCH_SINK ||
-          m.type === MachineType.COPPER_WIRE
+          m.type === MachineType.COPPER_WIRE ||
+          m.type === MachineType.INSULATED_TANK
         ) {
-          blocked = false; // Hollow/flow-through air machines
+          blocked = false; // Hollow/flow-through air machines & insulated vessels
         } else if (m.type !== MachineType.NONE && mDef.solidToSand) {
           blocked = true;
         } else if (solidPixels >= 8 || waterPixels >= 12) {
@@ -447,34 +450,59 @@ export class AirFields {
           let sumP = 0;
           let openCount = 0;
           const isValve = m.type === MachineType.VALVE;
+          const isOneWay = m.type === MachineType.ONE_WAY_VALVE;
           const isDuct = m.type === MachineType.DUCT;
 
-          // Right (+1, 0)
-          if (!this.sealedMask[iR]) {
-            if (!isValve || !((1 === m.dir && pCenter < 18) || (1 === -m.dir && pR < pCenter))) {
-              sumP += pR;
+          if (isOneWay) {
+            if (m.valveOpen === false) {
+              this.pressureNext[ti] = pCenter;
+              continue;
+            }
+            const rot = m.rotation ?? (m.dir < 0 ? 2 : 0);
+            const fdx = rot === 0 ? 1 : rot === 2 ? -1 : 0;
+            const fdy = rot === 1 ? 1 : rot === 3 ? -1 : 0;
+            const inIdx = (ty - fdy) * TILES_W + (tx - fdx);
+            const outIdx = (ty + fdy) * TILES_W + (tx + fdx);
+            const pIn = this.pressureGrid[inIdx];
+            const pOut = this.pressureGrid[outIdx];
+            // Intake side: accept forward pressure (pIn >= pCenter), block reverse bleed (pCenter > pIn)
+            if (!this.sealedMask[inIdx] && pIn >= pCenter) {
+              sumP += pIn;
               openCount++;
             }
-          }
-          // Left (-1, 0)
-          if (!this.sealedMask[iL]) {
-            if (!isValve || !((-1 === m.dir && pCenter < 18) || (-1 === -m.dir && pL < pCenter))) {
-              sumP += pL;
+            // Output side: allow forward discharge (pCenter >= pOut), block reverse back-pressure (pOut > pCenter)
+            if (!this.sealedMask[outIdx] && pCenter >= pOut) {
+              sumP += pOut;
               openCount++;
             }
-          }
-          // Down (0, +1)
-          if (!this.sealedMask[iD]) {
-            if (!isDuct || machines[iD].type !== MachineType.NONE) {
-              sumP += pD;
-              openCount++;
+          } else {
+            // Right (+1, 0)
+            if (!this.sealedMask[iR]) {
+              if (!isValve || !((1 === m.dir && pCenter < 18) || (1 === -m.dir && pR < pCenter))) {
+                sumP += pR;
+                openCount++;
+              }
             }
-          }
-          // Up (0, -1)
-          if (!this.sealedMask[iU]) {
-            if (!isDuct || machines[iU].type !== MachineType.NONE) {
-              sumP += pU;
-              openCount++;
+            // Left (-1, 0)
+            if (!this.sealedMask[iL]) {
+              if (!isValve || !((-1 === m.dir && pCenter < 18) || (-1 === -m.dir && pL < pCenter))) {
+                sumP += pL;
+                openCount++;
+              }
+            }
+            // Down (0, +1)
+            if (!this.sealedMask[iD]) {
+              if (!isDuct || machines[iD].type !== MachineType.NONE) {
+                sumP += pD;
+                openCount++;
+              }
+            }
+            // Up (0, -1)
+            if (!this.sealedMask[iU]) {
+              if (!isDuct || machines[iU].type !== MachineType.NONE) {
+                sumP += pU;
+                openCount++;
+              }
             }
           }
 
@@ -768,8 +796,13 @@ export class AirFields {
 
           // Height-based & travel-based cooling as hot air rises away from the fire core
           if (tAdv > ambient + 0.5) {
-            const plumeCoolSub = Math.min(0.18, (this.plumeCoolingPerTick * dtScale) / 4);
-            tAdv += (ambient - tAdv) * plumeCoolSub;
+            if (machines[ti].type === MachineType.INSULATED_TANK) {
+              const tankCoolSub = Math.min(0.18, (this.plumeCoolingPerTick * dtScale * 0.1) / 4);
+              tAdv += (ambient - tAdv) * tankCoolSub;
+            } else {
+              const plumeCoolSub = Math.min(0.18, (this.plumeCoolingPerTick * dtScale) / 4);
+              tAdv += (ambient - tAdv) * plumeCoolSub;
+            }
           }
 
           // Roof contact cooling: transfer a bounded fraction into the roof tile instead of trapping heat

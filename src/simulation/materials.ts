@@ -28,6 +28,7 @@ export const enum Material {
   QUARTZ_SILICON = 26,
   BURNING_WOOD = 27,
   LEAF = 28,
+  MOLTEN_METAL = 29,
 }
 
 export const enum MaterialState {
@@ -432,6 +433,19 @@ export const MATERIALS: Record<Material, MaterialDef> = {
     noise: 16,
     dispersion: 0,
   },
+  [Material.MOLTEN_METAL]: {
+    id: Material.MOLTEN_METAL,
+    name: 'Molten Metal',
+    description: 'High-temperature liquid metal thermal buffer. Boils contacting Water into Steam and solidifies when cooled.',
+    state: MaterialState.LIQUID,
+    density: 620,
+    specificHeat: 0.45,
+    conductivity: 0.85,
+    flammable: false,
+    color: [255, 132, 32],
+    noise: 24,
+    dispersion: 3,
+  },
 };
 
 export const MATERIAL_LIST: MaterialDef[] = Object.values(MATERIALS);
@@ -474,6 +488,11 @@ export function pixelColorFor(mat: Material, noiseByte: number, tick = 0): numbe
     r += shimmer;
     g += shimmer;
     b += shimmer;
+  } else if (mat === Material.MOLTEN_METAL) {
+    const glow = (noiseByte + tick * 2) & 0x0f;
+    r = 255;
+    g = 110 + glow * 6;
+    b = 22 + (glow >> 1) * 4;
   }
 
   r = r < 0 ? 0 : r > 255 ? 255 : r;
@@ -483,11 +502,11 @@ export function pixelColorFor(mat: Material, noiseByte: number, tick = 0): numbe
 }
 
 /**
- * Precomputed [Material (0..28) * 32 + (noise & 0x1f)] ABGR color LUT
+ * Precomputed [Material (0..29) * 32 + (noise & 0x1f)] ABGR color LUT
  * for zero-allocation, branch-free static material rendering.
  */
 export const COLOR_LUT = new Uint32Array(32 * 32);
-for (let m = 0; m <= 28; m++) {
+for (let m = 0; m <= 29; m++) {
   const def = MATERIALS[m as Material];
   if (!def) continue;
   for (let n = 0; n < 32; n++) {

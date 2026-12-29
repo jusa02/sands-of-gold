@@ -23,6 +23,7 @@ import { ExplosiveLauncherSystem } from '../simulation/explosiveLauncher';
 import { clampSimTickRateHz, DEFAULT_SIM_TICK_RATE_HZ } from '../simulation/scheduler';
 import { KeybindManager } from './keybinds';
 import { PlantedSapling, TreeFarmManager } from '../simulation/treeFarming';
+import { EnergyStorageRegistry } from '../simulation/energyStorage';
 import { EnergyUpgradeSystem, EnergyUpgradesSaveState } from './energyUpgrades';
 
 export type ToolId =
@@ -70,6 +71,8 @@ export type ToolId =
   | 'STEEL_BLOCK'
   | 'COPPER_BLOCK'
   | 'SUPER_INSULATION_BLOCK'
+  | 'INSULATED_TANK'
+  | 'ONE_WAY_VALVE'
   | 'DEMOLISH';
 
 export type OverlayMode = 'NONE' | 'PRESSURE' | 'HEAT' | 'WIND';
@@ -239,6 +242,7 @@ export class GameState {
   paused = false;
   started = false;
   activeSaveSlot = 1;
+  readonly storageRegistry = new EnergyStorageRegistry();
 
   activeTool: ToolId = 'HAND';
   placeDir: -1 | 1 = 1;

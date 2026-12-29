@@ -39,6 +39,8 @@ export const enum MachineType {
   WATERWHEEL = 29,
   RESEARCH_SINK = 30,
   COPPER_WIRE = 31,
+  INSULATED_TANK = 32,
+  ONE_WAY_VALVE = 33,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -57,6 +59,7 @@ export interface MachineTile {
   grounded: boolean;
   clogged: boolean;
   airlockClosed: boolean;
+  valveOpen?: boolean;
   paidMaterials: CostMap;
   activeTick: number;
   spinRate?: number;
@@ -413,6 +416,29 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     color: '#b45309',
     accent: '#f59e0b',
   },
+  [MachineType.INSULATED_TANK]: {
+    type: MachineType.INSULATED_TANK,
+    name: 'Insulated Thermal Tank',
+    shortName: 'Tank',
+    description: '2×2 insulated vessel storing hot water, pressurized steam, or molten metal with minimal heat loss.',
+    cost: { STONE: 8, SAND: 4 },
+    solidToSand: false,
+    widthTiles: 2,
+    heightTiles: 2,
+    uValue: 0.08,
+    color: '#334155',
+    accent: '#fb923c',
+  },
+  [MachineType.ONE_WAY_VALVE]: {
+    type: MachineType.ONE_WAY_VALVE,
+    name: 'One-Way Valve',
+    shortName: '1-Way',
+    description: 'Rotatable directional check valve for steam, water, or gas. Click in world to toggle OPEN/CLOSED; blocks reverse flow.',
+    cost: { STONE: 3, SAND: 1 },
+    solidToSand: false,
+    color: '#1e293b',
+    accent: '#4ade80',
+  },
 };
 
 export function isPowerConnectableMachine(type: MachineType): boolean {
@@ -445,6 +471,7 @@ export function createEmptyMachineTile(): MachineTile {
     grounded: true,
     clogged: false,
     airlockClosed: true,
+    valveOpen: true,
     paidMaterials: {},
     activeTick: -100,
   };
@@ -465,6 +492,7 @@ export function isDirectionalMachine(type: MachineType): boolean {
     type === MachineType.BLOWER ||
     type === MachineType.NOZZLE ||
     type === MachineType.VALVE ||
+    type === MachineType.ONE_WAY_VALVE ||
     type === MachineType.DUCT ||
     type === MachineType.LAUNCHER ||
     type === MachineType.PUMP ||

@@ -787,6 +787,84 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     ],
   },
 
+  INSULATED_TANK: {
+    id: 'INSULATED_TANK',
+    name: 'Insulated Thermal Tank',
+    icon: '🛢',
+    category: 'Power & Storage',
+    summary: '2×2 insulated storage vessel for hot Water, pressurized Steam, or Molten Metal with 10× slower heat loss.',
+    howToUse: [
+      'Place as a 2×2 vessel and fill with hot Water, Steam, or Molten Metal.',
+      'Pair with a One-Way Valve to release steam or heat on demand.',
+    ],
+    interactions: [
+      'Reduces thermal decay of stored fluids/gases inside its footprint (U = 0.08).',
+      'Stored Molten Metal boils contacting Water into Steam and solidifies below 1050 °C.',
+    ],
+    warnings: [
+      'Monitor Stored Energy readout for total Thermal + Pressure + Electric reserves.',
+    ],
+    relatedIds: ['MOLTEN_METAL', 'ONE_WAY_VALVE', 'ENERGY_STORAGE', 'STEAM_TURBINE'],
+    keywords: ['tank', 'insulated', 'thermal', 'storage', 'molten', 'vessel'],
+    getLiveStats: () => [
+      { label: 'Footprint', value: '2×2 tiles' },
+      { label: 'U-Value', value: '0.08 W/(m²·K)' },
+      { label: 'Heat Loss', value: '0.1× ambient' },
+    ],
+  },
+
+  ONE_WAY_VALVE: {
+    id: 'ONE_WAY_VALVE',
+    name: 'One-Way Check Valve',
+    icon: '⇥',
+    category: 'Fluids & Pipes',
+    summary: 'Rotatable 4-way directional check valve for Steam, Water, and Gas. Click in-world to toggle OPEN/CLOSED.',
+    howToUse: [
+      'Press R before placing to set the allowed flow direction (Right / Down / Left / Up).',
+      'Left-click a placed One-Way Valve in the world to toggle OPEN / CLOSED without mining it.',
+    ],
+    interactions: [
+      'Allows pressurized Steam, Water, and gas to pass forward along its facing arrow.',
+      'Completely blocks reverse flow, back-pressure, and diagonal corner bypasses.',
+    ],
+    warnings: [
+      'When CLOSED, acts as a full seal against both fluid and gas pressure.',
+    ],
+    relatedIds: ['VALVE', 'INSULATED_TANK', 'DUCT', 'BLOWER'],
+    keywords: ['one-way', 'valve', 'check', 'toggle', 'click', 'steam', 'pressure'],
+    getLiveStats: () => [
+      { label: 'Directional', value: '4-Way (R)' },
+      { label: 'Toggle', value: 'Left-Click (OPEN/CLOSED)' },
+      { label: 'Reverse Flow', value: 'Blocked' },
+    ],
+  },
+
+  MOLTEN_METAL: {
+    id: 'MOLTEN_METAL',
+    name: 'Molten Metal',
+    icon: '🟠',
+    category: 'Heat & Fuels',
+    summary: 'High-temperature liquid metal thermal storage medium that flash-boils Water into Steam on contact.',
+    howToUse: [
+      'Store inside an Insulated Thermal Tank to preserve heat over time.',
+      'Bring into contact with Water to generate high-pressure Steam bursts for turbines.',
+    ],
+    interactions: [
+      'Melts from Copper Ore at >= 1085 °C and solidifies below 1050 °C.',
+      'Sinks beneath Water due to high density (620) and transfers heat rapidly.',
+    ],
+    warnings: [
+      'Rapidly cools when boiling deep water pools; solidifies back to Copper Ore below 1050 °C.',
+    ],
+    relatedIds: ['INSULATED_TANK', 'STEAM_TURBINE', 'ENERGY_STORAGE'],
+    keywords: ['molten', 'metal', 'copper', 'thermal', 'storage', 'steam'],
+    getLiveStats: () => [
+      { label: 'Melt Temp', value: '1085 °C' },
+      { label: 'Solidify Temp', value: '1050 °C' },
+      { label: 'Specific Heat', value: '450 J/(kg·K)' },
+    ],
+  },
+
   SHAKER: {
     id: 'SHAKER',
     name: 'Gold Shaker',

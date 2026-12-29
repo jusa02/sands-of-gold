@@ -284,6 +284,37 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
       { itemId: 'lead_ore', amount: 1 },
     ],
   },
+  {
+    id: 'insulated_tank_craft',
+    name: 'Insulated Thermal Tank',
+    outputItemId: 'insulated_tank',
+    outputName: 'Insulated Tank',
+    outputIcon: '🛢',
+    outputAmount: 1,
+    outputCategory: 'machine',
+    outputToolId: 'INSULATED_TANK',
+    outputUValue: 0.08,
+    requiredResearchId: 'thermal_insulation',
+    ingredients: [
+      { itemId: 'insulation_block', amount: 2 },
+      { itemId: 'stone_block', amount: 2 },
+    ],
+  },
+  {
+    id: 'one_way_valve_craft',
+    name: 'One-Way Check Valve',
+    outputItemId: 'one_way_valve',
+    outputName: 'One-Way Valve',
+    outputIcon: '⇥',
+    outputAmount: 2,
+    outputCategory: 'pipe',
+    outputToolId: 'ONE_WAY_VALVE',
+    requiredResearchId: 'pressurized_steam',
+    ingredients: [
+      { itemId: 'stone_block', amount: 2 },
+      { itemId: 'copper_ore', amount: 1 },
+    ],
+  },
 ];
 
 export interface CraftResult {

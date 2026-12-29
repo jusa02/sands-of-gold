@@ -437,5 +437,177 @@ export class PumpedHydroStorage {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 5. Config-Driven Battery / Capacitor & Unified EnergyStorageRegistry
+// ---------------------------------------------------------------------------
+
+export type EnergyStorageMedium = 'thermal' | 'pressure' | 'electric_mechanical';
+
+export interface BatteryBufferConfig {
+  id: string;
+  capacityJ: number;
+  storedJ?: number;
+  maxChargeW?: number;
+  maxDischargeW?: number;
+  efficiency?: number;
+}
+
+export class BatteryBuffer {
+  readonly id: string;
+  capacityJ: number;
+  storedJ: number;
+  maxChargeW: number;
+  maxDischargeW: number;
+  efficiency: number;
+  lastPowerW = 0;
+
+  constructor(config: BatteryBufferConfig) {
+    this.id = config.id;
+    this.capacityJ = Math.max(100, Number.isFinite(config.capacityJ) ? config.capacityJ : 100_000);
+    const init = Number.isFinite(config.storedJ) ? config.storedJ! : 0;
+    this.storedJ = Math.max(0, Math.min(this.capacityJ, init));
+    this.maxChargeW = Math.max(10, Number.isFinite(config.maxChargeW) ? config.maxChargeW! : 5000);
+    this.maxDischargeW = Math.max(10, Number.isFinite(config.maxDischargeW) ? config.maxDischargeW! : 5000);
+    this.efficiency = Math.min(0.99, Math.max(0.5, Number.isFinite(config.efficiency) ? config.efficiency! : 0.92));
+  }
+
+  charge(availableW: number, dt: number): number {
+    if (!Number.isFinite(availableW) || availableW <= 0 || !Number.isFinite(dt) || dt <= 0) {
+      this.lastPowerW = 0;
+      return 0;
+    }
+    const drawW = Math.min(this.maxChargeW, availableW);
+    const roomJ = Math.max(0, this.capacityJ - this.storedJ);
+    const addedJ = Math.min(roomJ, drawW * this.efficiency * dt);
+    this.storedJ += addedJ;
+    this.lastPowerW = dt > 0 ? addedJ / (this.efficiency * dt) : 0;
+    return this.lastPowerW;
+  }
+
+  discharge(requestedW: number, dt: number): number {
+    if (!Number.isFinite(requestedW) || requestedW <= 0 || !Number.isFinite(dt) || dt <= 0 || this.storedJ <= 0) {
+      this.lastPowerW = 0;
+      return 0;
+    }
+    const wantW = Math.min(this.maxDischargeW, requestedW);
+    const usedJ = Math.min(this.storedJ, wantW * dt);
+    this.storedJ = Math.max(0, this.storedJ - usedJ);
+    const outW = dt > 0 ? (usedJ / dt) * this.efficiency : 0;
+    this.lastPowerW = -outW;
+    return outW;
+  }
+}
+
+export interface EnergyStorageSummary {
+  thermalJ: number;
+  pressureJ: number;
+  electricMechanicalJ: number;
+  totalJ: number;
+  netChargeRateW: number;
+}
+
+export function sanitizeEnergyJ(j: number): number {
+  if (!Number.isFinite(j) || j <= 0) return 0;
+  return j;
+}
+
+export function formatStoredEnergy(joules: number): string {
+  const safe = sanitizeEnergyJ(joules);
+  if (safe >= 1_000_000) {
+    return `${(safe / 1_000_000).toFixed(2)} MJ`;
+  }
+  if (safe >= 1000) {
+    return `${(safe / 1000).toFixed(1)} kJ`;
+  }
+  return `${Math.round(safe)} J`;
+}
+
+export class EnergyStorageRegistry {
+  readonly thermalBatteries = new Map<string, ThermalBattery>();
+  readonly pressureTanks = new Map<string, CompressedAirStorage>();
+  readonly flywheels = new Map<string, Flywheel>();
+  readonly pumpedHydros = new Map<string, PumpedHydroStorage>();
+  readonly electricBuffers = new Map<string, BatteryBuffer>();
+
+  private worldThermalJ = 0;
+  private worldThermalRateW = 0;
+  private worldPressureJ = 0;
+  private worldPressureRateW = 0;
+
+  registerThermalBattery(tb: ThermalBattery): void {
+    this.thermalBatteries.set(tb.id, tb);
+  }
+
+  registerPressureTank(tank: CompressedAirStorage): void {
+    this.pressureTanks.set(tank.id, tank);
+  }
+
+  registerFlywheel(fw: Flywheel): void {
+    this.flywheels.set(fw.id, fw);
+  }
+
+  registerPumpedHydro(ph: PumpedHydroStorage): void {
+    this.pumpedHydros.set(ph.id, ph);
+  }
+
+  registerElectricBuffer(buf: BatteryBuffer): void {
+    this.electricBuffers.set(buf.id, buf);
+  }
+
+  setWorldThermalStorage(joules: number, rateW = 0): void {
+    const nextJ = sanitizeEnergyJ(joules);
+    this.worldThermalRateW = Number.isFinite(rateW) ? rateW : 0;
+    this.worldThermalJ = nextJ;
+  }
+
+  setWorldPressureStorage(joules: number, rateW = 0): void {
+    const nextJ = sanitizeEnergyJ(joules);
+    this.worldPressureRateW = Number.isFinite(rateW) ? rateW : 0;
+    this.worldPressureJ = nextJ;
+  }
+
+  getSummary(): EnergyStorageSummary {
+    let thermalJ = this.worldThermalJ;
+    for (const tb of this.thermalBatteries.values()) {
+      const aboveAmbient = Math.max(0, tb.temperatureK - T_BASE_K);
+      thermalJ += sanitizeEnergyJ(tb.massKg * tb.specificHeatJKgK * aboveAmbient);
+    }
+
+    let pressureJ = this.worldPressureJ;
+    for (const tank of this.pressureTanks.values()) {
+      // P * V stored relative to 1 bar ambient (100 kPa * V m^3)
+      const overP = Math.max(0, tank.vessel.pressureBar - P_BASE_BAR) * BAR_TO_PA;
+      pressureJ += sanitizeEnergyJ(overP * tank.vessel.volume);
+    }
+
+    let electricMechanicalJ = 0;
+    let elecRateW = 0;
+    for (const fw of this.flywheels.values()) {
+      electricMechanicalJ += sanitizeEnergyJ(fw.storedEnergyJ);
+    }
+    for (const ph of this.pumpedHydros.values()) {
+      electricMechanicalJ += sanitizeEnergyJ(ph.potentialEnergyJ);
+      elecRateW += Number.isFinite(ph.pumpDrawW - ph.hydroPowerW) ? ph.pumpDrawW - ph.hydroPowerW : 0;
+    }
+    for (const buf of this.electricBuffers.values()) {
+      electricMechanicalJ += sanitizeEnergyJ(buf.storedJ);
+      elecRateW += Number.isFinite(buf.lastPowerW) ? buf.lastPowerW : 0;
+    }
+
+    const netChargeRateW =
+      (Number.isFinite(this.worldThermalRateW) ? this.worldThermalRateW : 0) +
+      (Number.isFinite(this.worldPressureRateW) ? this.worldPressureRateW : 0) +
+      elecRateW;
+
+    return {
+      thermalJ,
+      pressureJ,
+      electricMechanicalJ,
+      totalJ: thermalJ + pressureJ + electricMechanicalJ,
+      netChargeRateW: Number.isFinite(netChargeRateW) ? netChargeRateW : 0,
+    };
+  }
+}
+
 // Keep unused KELVIN_OFFSET import check clean if needed
 export { KELVIN_OFFSET };

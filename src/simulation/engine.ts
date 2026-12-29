@@ -9,6 +9,7 @@ import {
   resolveIcePhaseChange,
   resolveWaterFreezePhaseChange,
 } from './waterBoiling';
+import { MOLTEN_METAL_MELT_TEMP_C, stepMoltenMetalWaterTransfer } from './moltenMetal';
 import { canPassDiagonalCorner } from './cornerSeal';
 import { SimScheduler } from './scheduler';
 import {
@@ -578,10 +579,49 @@ export class SandEngine {
     return false;
   }
 
+  private isValveBlockedMove(x1: number, y1: number, x2: number, y2: number): boolean {
+    const tx1 = (x1 / TILE_SIZE) | 0;
+    const ty1 = (y1 / TILE_SIZE) | 0;
+    const tx2 = (x2 / TILE_SIZE) | 0;
+    const ty2 = (y2 / TILE_SIZE) | 0;
+    if (tx1 === tx2 && ty1 === ty2) return false;
+    const m1 = this.machines[ty1 * TILES_W + tx1];
+    const m2 = this.machines[ty2 * TILES_W + tx2];
+    const dtx = tx2 - tx1;
+    const dty = ty2 - ty1;
+    if (m1 && m1.type === MachineType.ONE_WAY_VALVE) {
+      if (m1.valveOpen === false) return true;
+      const rot = m1.rotation ?? (m1.dir < 0 ? 2 : 0);
+      const fdx = rot === 0 ? 1 : rot === 2 ? -1 : 0;
+      const fdy = rot === 1 ? 1 : rot === 3 ? -1 : 0;
+      if (dtx !== fdx || dty !== fdy) return true;
+    }
+    if (m2 && m2.type === MachineType.ONE_WAY_VALVE) {
+      if (m2.valveOpen === false) return true;
+      const rot = m2.rotation ?? (m2.dir < 0 ? 2 : 0);
+      const fdx = rot === 0 ? 1 : rot === 2 ? -1 : 0;
+      const fdy = rot === 1 ? 1 : rot === 3 ? -1 : 0;
+      if (dtx !== fdx || dty !== fdy) return true;
+    }
+    return false;
+  }
+
   private swapCells(x1: number, y1: number, x2: number, y2: number, stamp: number): void {
     const i1 = y1 * GRID_W + x1;
     const i2 = y2 * GRID_W + x2;
     const m1 = this.cells[i1];
+    const m2 = this.cells[i2];
+    if (
+      (m1 === Material.WATER ||
+        m1 === Material.STEAM ||
+        m1 === Material.MOLTEN_METAL ||
+        m2 === Material.WATER ||
+        m2 === Material.STEAM ||
+        m2 === Material.MOLTEN_METAL) &&
+      this.isValveBlockedMove(x1, y1, x2, y2)
+    ) {
+      return;
+    }
     const l1 = this.life[i1];
     const n1 = this.noise[i1];
     const t1 = this.temp[i1];
@@ -681,6 +721,60 @@ export class SandEngine {
           return;
         }
       }
+    } else if (mat === Material.MOLTEN_METAL) {
+      const tx = (x / TILE_SIZE) | 0;
+      const ty = (y / TILE_SIZE) | 0;
+      const localPressureKpa = this.air.getPressure(tx, ty);
+      let waterIdx = -1;
+      let waterX = x;
+      let waterY = y;
+      for (const [ox, oy] of [
+        [0, -1],
+        [-1, 0],
+        [1, 0],
+        [0, 1],
+      ]) {
+        const nx = x + ox;
+        const ny = y + oy;
+        if (!this.inBounds(nx, ny)) continue;
+        const ni = ny * GRID_W + nx;
+        if (this.cells[ni] === Material.WATER) {
+          waterIdx = ni;
+          waterX = nx;
+          waterY = ny;
+          break;
+        }
+      }
+      const stepDt = 1 / Math.max(10, this.scheduler.simHz);
+      const waterDepth = waterIdx >= 0 ? getWaterColumnDepth(this.cells, GRID_W, waterX, waterY, Material.WATER) : 1;
+      const res = stepMoltenMetalWaterTransfer(
+        pTemp,
+        waterIdx >= 0 ? this.temp[waterIdx] : tileTemp,
+        waterIdx >= 0,
+        stepDt,
+        waterDepth,
+        localPressureKpa,
+        this.rand()
+      );
+      this.temp[i] = Math.round(res.nextMetalTempC);
+      if (res.boilSteam && waterIdx >= 0) {
+        this.cells[waterIdx] = Material.STEAM;
+        this.life[waterIdx] = 180;
+        this.temp[waterIdx] = Math.round(res.steamTempC);
+        this.updated[waterIdx] = stamp;
+        this.wakeChunkAtPixel(waterX, waterY);
+      }
+      if (res.solidify) {
+        this.cells[i] = Material.COPPER_ORE;
+        this.updated[i] = stamp;
+        this.wakeChunkAtPixel(x, y);
+        return;
+      }
+    } else if (mat === Material.COPPER_ORE && pTemp >= MOLTEN_METAL_MELT_TEMP_C) {
+      this.cells[i] = Material.MOLTEN_METAL;
+      this.updated[i] = stamp;
+      this.wakeChunkAtPixel(x, y);
+      return;
     }
     if (mat === Material.SNOW && ambient > 1 && this.rand() < 0.03) {
       this.cells[i] = Material.WATER;
