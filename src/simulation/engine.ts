@@ -13,6 +13,7 @@ import { MOLTEN_METAL_MELT_TEMP_C, stepMoltenMetalWaterTransfer } from './molten
 import { applyDeltaToAbgr, getDeterministicMicroShade } from '../ui/renderDetails';
 import { canPassDiagonalCorner } from './cornerSeal';
 import { SimScheduler } from './scheduler';
+import { traceWireNetwork, WireNetworkTraceResult } from './wireLayer';
 import {
   CostMap,
   GRID_H,
@@ -26,6 +27,7 @@ import {
   createEmptyMachineTile,
   getRotatedMachineDimensions,
   isMachineSolid,
+  isPowerConnectableMachine,
 } from './machines';
 import {
   COLOR_LUT,
@@ -83,6 +85,7 @@ export class SandEngine {
   chunkActive: Uint8Array;
   chunkNext: Uint8Array;
   chunkMachineCount: Uint16Array;
+  wires: Uint8Array;
 
   minimapPixels: Uint32Array;
   private minimapScanRow = 0;
@@ -112,6 +115,7 @@ export class SandEngine {
     }
 
     this.machines = new Array(TILES_W * TILES_H);
+    this.wires = new Uint8Array(TILES_W * TILES_H);
     for (let i = 0; i < this.machines.length; i++) {
       this.machines[i] = createEmptyMachineTile();
     }
@@ -323,6 +327,63 @@ export class SandEngine {
       }
     }
     return info;
+  }
+
+  hasWire(tx: number, ty: number): boolean {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return false;
+    return this.wires[ty * TILES_W + tx] === 1;
+  }
+
+  /**
+   * Places a wire in the dedicated background wiring sub-layer without overwriting
+   * or unsealing foreground solid blocks (concrete, stone, dirt, or machines).
+   */
+  placeWire(tx: number, ty: number): boolean {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return false;
+    const ti = ty * TILES_W + tx;
+    if (this.wires[ti] === 1) return false;
+    this.wires[ti] = 1;
+    this.markMachineChunkDirty(tx, ty);
+    return true;
+  }
+
+  removeWire(tx: number, ty: number): boolean {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return false;
+    const ti = ty * TILES_W + tx;
+    if (this.wires[ti] === 0) return false;
+    this.wires[ti] = 0;
+    this.markMachineChunkDirty(tx, ty);
+    return true;
+  }
+
+  hasPowerConnectionAt(tx: number, ty: number): boolean {
+    if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return false;
+    const ti = ty * TILES_W + tx;
+    if (this.wires[ti] === 1) return true;
+    return isPowerConnectableMachine(this.machines[ti].type);
+  }
+
+  tracePowerNetworkFrom(tx: number, ty: number): WireNetworkTraceResult {
+    return traceWireNetwork(
+      {
+        tilesW: TILES_W,
+        tilesH: TILES_H,
+        wires: this.wires,
+        isPowerNode: (x, y) => isPowerConnectableMachine(this.machines[y * TILES_W + x].type),
+        isSinkNode: (x, y) => this.machines[y * TILES_W + x].type === MachineType.RESEARCH_SINK,
+        isProducerNode: (x, y) => {
+          const t = this.machines[y * TILES_W + x].type;
+          return (
+            t === MachineType.HAND_CRANK ||
+            t === MachineType.WATERWHEEL ||
+            t === MachineType.WIND_TURBINE ||
+            t === MachineType.STEAM_TURBINE
+          );
+        },
+      },
+      tx,
+      ty
+    );
   }
 
   /** Dig particles in a circular radius, optionally restricted to a single material */

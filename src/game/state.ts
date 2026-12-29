@@ -159,6 +159,7 @@ export interface SaveDataV1 {
     filterMode: FilterMode;
     paidMaterials?: CostMap;
   }>;
+  wireIndices?: number[];
 }
 
 export const SAVE_STORAGE_KEY = 'sands_of_gold_save_v1';
@@ -483,6 +484,11 @@ export class GameState {
       }
     }
 
+    const wireIndices: number[] = [];
+    for (let i = 0; i < engine.wires.length; i++) {
+      if (engine.wires[i] === 1) wireIndices.push(i);
+    }
+
     return {
       version: 1,
       savedAt: new Date().toISOString(),
@@ -502,6 +508,7 @@ export class GameState {
       camera: { ...this.camera },
       cellsRle,
       machinesList,
+      wireIndices,
     };
   }
 
@@ -559,15 +566,25 @@ export class GameState {
     }
 
     engine.chunkMachineCount.fill(0);
+    engine.wires.fill(0);
     for (let i = 0; i < TILES_W * TILES_H; i++) {
       engine.machines[i] = createEmptyMachineTile();
     }
     for (const m of data.machinesList ?? []) {
       if (m.tx >= 0 && m.tx < TILES_W && m.ty >= 0 && m.ty < TILES_H) {
+        if (m.type === MachineType.COPPER_WIRE) {
+          engine.placeWire(m.tx, m.ty);
+          continue;
+        }
         engine.placeMachine(m.tx, m.ty, m.type, m.dir, m.paidMaterials ?? {});
         const tile = engine.machines[m.ty * TILES_W + m.tx];
         tile.filterMaterial = m.filterMaterial;
         tile.filterMode = m.filterMode;
+      }
+    }
+    for (const wIdx of data.wireIndices ?? []) {
+      if (Number.isInteger(wIdx) && wIdx >= 0 && wIdx < engine.wires.length) {
+        engine.wires[wIdx] = 1;
       }
     }
     engine.rebuildMinimap();

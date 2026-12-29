@@ -30,6 +30,7 @@ import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { GameHUD } from './ui/hud';
 import { computeSolidNeighborMask, computeThermalGlowRatio, hash2D } from './ui/renderDetails';
+import { isWireToolActive, stepWireOverlayAlpha } from './ui/wireOverlay';
 import { canPlaceInventoryItemInWorld, collectMinedMaterialsIntoBag, getGatherProfile } from './game/dirtWoodRules';
 import { tryStrikeFireAtCell } from './simulation/firstFireConcrete';
 import { getReachCircleRadiusScreenPx, isWithinReachTiles } from './game/energyUpgrades';
@@ -224,6 +225,7 @@ engine.scheduler.setTickRateHz(state.settings.simTickRateHz);
 const sfx = new SoundFX();
 const player = new Player();
 let cameraPeeking = false;
+let wireWorldAlpha = 1.0;
 
 engine.callbacks.onGoldCollected = (x, y) => {
   if (!state.economy.godMode) {
@@ -536,7 +538,15 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     state.activeTool === 'COAL_BLOCK';
 
   if (isRight && !isPlaceableItem) {
-    demolishAtTile(Math.floor(gx / TILE_SIZE), Math.floor(gy / TILE_SIZE));
+    const tx = Math.floor(gx / TILE_SIZE);
+    const ty = Math.floor(gy / TILE_SIZE);
+    if (state.activeTool === 'COPPER_WIRE' && engine.hasWire(tx, ty) && engine.removeWire(tx, ty)) {
+      state.economy.refund90({ STONE: 1 });
+      sfx.playPlace(true);
+      hud.renderHotbar();
+      return;
+    }
+    demolishAtTile(tx, ty);
     return;
   }
 
@@ -873,6 +883,17 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
   }
 
   const mType = toolToMachine(state.activeTool);
+  if (mType === MachineType.COPPER_WIRE) {
+    const tx = Math.floor(gx / TILE_SIZE);
+    const ty = Math.floor(gy / TILE_SIZE);
+    if (engine.hasWire(tx, ty)) return;
+    if (!state.economy.canAfford(MachineType.COPPER_WIRE)) return;
+    if (!engine.placeWire(tx, ty)) return;
+    state.economy.spendForMachine(MachineType.COPPER_WIRE);
+    sfx.playPlace(false);
+    hud.renderHotbar();
+    return;
+  }
   if (mType !== MachineType.NONE) {
     const tx = Math.floor(gx / TILE_SIZE);
     const ty = Math.floor(gy / TILE_SIZE);
@@ -1190,7 +1211,11 @@ function renderScene(): void {
   const offsetX = vw / 2 - state.camera.x * z;
   const offsetY = vh / 2 - state.camera.y * z;
 
+  const wireModeActive = isWireToolActive(state.activeTool, state.bag.getActiveHotbarItem());
+  wireWorldAlpha = stepWireOverlayAlpha(wireWorldAlpha, wireModeActive, 1 / 60);
+
   ctx.save();
+  ctx.globalAlpha = wireWorldAlpha;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(simCanvas, offsetX + vx0 * z, offsetY + vy0 * z, bufW * lodStep * z, bufH * lodStep * z);
   drawCalls++;
@@ -1663,6 +1688,40 @@ function renderScene(): void {
 
   // Render playable character
   player.render(ctx, offsetX, offsetY, z, engine.tick);
+
+  // Restore 100% opacity for cables, junctions, terminals, and placement previews
+  ctx.globalAlpha = 1.0;
+  {
+    const size = TILE_SIZE * z;
+    const powered = engine.air.gridSupplyW > 0;
+    ctx.strokeStyle = powered ? '#fbbf24' : '#d97706';
+    ctx.fillStyle = powered ? '#fde68a' : '#f59e0b';
+    ctx.lineWidth = Math.max(2.2, Math.min(3.5, z * 0.55));
+    ctx.lineCap = 'round';
+    const dotR = Math.max(1.5, ctx.lineWidth * 0.6);
+    ctx.beginPath();
+    for (let ty = tyMin; ty <= tyMax; ty++) {
+      const row = ty * TILES_W;
+      for (let tx = txMin; tx <= txMax; tx++) {
+        if (engine.wires[row + tx] !== 1) continue;
+        const sx = offsetX + tx * size;
+        const sy = offsetY + ty * size;
+        const cx = sx + size / 2;
+        const cy = sy + size / 2;
+        const hasL = engine.hasPowerConnectionAt(tx - 1, ty);
+        const hasR = engine.hasPowerConnectionAt(tx + 1, ty);
+        const hasU = engine.hasPowerConnectionAt(tx, ty - 1);
+        const hasD = engine.hasPowerConnectionAt(tx, ty + 1);
+        if (hasL) { ctx.moveTo(cx, cy); ctx.lineTo(sx, cy); }
+        if (hasR) { ctx.moveTo(cx, cy); ctx.lineTo(sx + size, cy); }
+        if (hasU) { ctx.moveTo(cx, cy); ctx.lineTo(cx, sy); }
+        if (hasD) { ctx.moveTo(cx, cy); ctx.lineTo(cx, sy + size); }
+        ctx.fillRect(cx - dotR, cy - dotR, dotR * 2, dotR * 2);
+      }
+    }
+    ctx.stroke();
+    drawCalls++;
+  }
 
   // Render circular grab/reach range indicator around player in world space
   if (state.started && !hud.isModalOpen() && !state.economy.godMode) {
