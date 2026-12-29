@@ -73,6 +73,7 @@ export interface MachineTile {
   outputW?: number;
   waterFlux?: number;
   crankedTick?: number;
+  gridConnected?: boolean;
 }
 
 export interface MachineDef {

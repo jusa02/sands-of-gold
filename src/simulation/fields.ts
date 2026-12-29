@@ -191,7 +191,8 @@ export class AirFields {
     onRupture?: (tx: number, ty: number) => void,
     runSecondary = true,
     dt = 1 / 20,
-    onWakeTile?: (tx: number, ty: number) => void
+    onWakeTile?: (tx: number, ty: number) => void,
+    isMachineConnectedToSink?: (tx: number, ty: number) => boolean
   ): void {
     const x0 = Math.max(1, txMin);
     const x1 = Math.min(TILES_W - 2, txMax);
@@ -329,10 +330,13 @@ export class AirFields {
           let spin = Number.isFinite(m.spinRate) ? Math.max(0, m.spinRate!) : 0;
           spin = activelyCranked ? Math.min(1, spin + 0.12) : Math.max(0, spin - 0.04);
           if (spin < 1e-4) spin = 0;
-          const outW = 450 * spin;
+          const rawOutW = 450 * spin;
+          const connected = isMachineConnectedToSink ? Boolean(isMachineConnectedToSink(tx, ty)) : false;
+          const deliveredW = connected && Number.isFinite(rawOutW) ? Math.max(0, rawOutW) : 0;
           m.spinRate = spin;
-          m.outputW = outW;
-          stepSupplyW += outW;
+          m.gridConnected = connected;
+          m.outputW = deliveredW;
+          stepSupplyW += deliveredW;
         } else if (m.type === MachineType.WATERWHEEL) {
           if (m.anchorDx === 0 && m.anchorDy === 0) {
             let flux = 0;

@@ -159,6 +159,7 @@ export interface SaveDataV1 {
   energyUpgrades?: EnergyUpgradesSaveState;
   goldShop?: GoldShopSaveState;
   tutorial?: TutorialSaveState;
+  showHint?: boolean;
   saplings?: PlantedSapling[];
   gridEnergyJ?: number;
   settings: GameSettings;
@@ -528,6 +529,7 @@ export class GameState {
       energyUpgrades: this.energyUpgrades.toJSON(),
       goldShop: this.goldShop.toJSON(),
       tutorial: this.tutorial.toJSON(),
+      showHint: this.showHint,
       saplings: this.treeFarm.toJSON(),
       gridEnergyJ: this.powerGrid.getAvailableEnergyJ(),
       settings: { ...this.settings },
@@ -556,7 +558,7 @@ export class GameState {
     this.totalGoldEarned = data.totalGoldEarned ?? this.gold;
     this.floatingTexts = [];
     this.undoStack = [];
-    this.showHint = false;
+    this.showHint = Boolean(data.showHint ?? false);
 
     this.research = createInitialResearch();
     const unlockedSet = new Set(data.unlockedIds ?? []);

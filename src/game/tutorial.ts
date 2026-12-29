@@ -172,15 +172,18 @@ export const TECH_TUTORIAL_DEFS: Record<string, TechTutorialDef> = {
 export interface TutorialSaveState {
   completedSteps: string[];
   seenTechTutorials: string[];
+  dismissedToastIds?: string[];
   viewedWikiIds: string[];
   newWikiIds: string[];
   collapsed?: boolean;
   dismissed?: boolean;
+  starterGuideHidden?: boolean;
 }
 
 export class TutorialSystem {
   readonly completedStepIds = new Set<string>();
   readonly seenTechIds = new Set<string>();
+  readonly dismissedToastIds = new Set<string>();
   readonly viewedWikiIds = new Set<string>();
   readonly newWikiIds = new Set<string>();
   readonly techQueue: TechTutorialDef[] = [];
@@ -188,10 +191,25 @@ export class TutorialSystem {
   collapsed = false;
   dismissed = false;
 
+  get starterGuideHidden(): boolean {
+    return this.dismissed;
+  }
+
+  set starterGuideHidden(v: boolean) {
+    this.dismissed = Boolean(v);
+  }
+
+  dismissStarterGuide(): void {
+    this.dismissed = true;
+  }
+
   completeStep(stepId: string): boolean {
     if (!STARTER_TUTORIAL_STEPS.some((s) => s.id === stepId)) return false;
     if (this.completedStepIds.has(stepId)) return false;
     this.completedStepIds.add(stepId);
+    if (this.getStarterProgress().allDone) {
+      this.dismissed = true;
+    }
     return true;
   }
 
@@ -216,7 +234,7 @@ export class TutorialSystem {
       }
     }
 
-    if (this.seenTechIds.has(techId)) {
+    if (this.seenTechIds.has(techId) || this.dismissedToastIds.has(techId)) {
       return null;
     }
     this.seenTechIds.add(techId);
@@ -229,7 +247,15 @@ export class TutorialSystem {
   }
 
   dismissTechToast(): void {
-    this.activeTechToast = this.techQueue.shift() ?? null;
+    if (this.activeTechToast) {
+      this.dismissedToastIds.add(this.activeTechToast.techId);
+      this.seenTechIds.add(this.activeTechToast.techId);
+    }
+    let next = this.techQueue.shift() ?? null;
+    while (next && this.dismissedToastIds.has(next.techId)) {
+      next = this.techQueue.shift() ?? null;
+    }
+    this.activeTechToast = next;
   }
 
   markWikiViewed(wikiId: string): boolean {
@@ -245,6 +271,7 @@ export class TutorialSystem {
   reset(): void {
     this.completedStepIds.clear();
     this.seenTechIds.clear();
+    this.dismissedToastIds.clear();
     this.viewedWikiIds.clear();
     this.newWikiIds.clear();
     this.techQueue.length = 0;
@@ -257,10 +284,12 @@ export class TutorialSystem {
     return {
       completedSteps: [...this.completedStepIds],
       seenTechTutorials: [...this.seenTechIds],
+      dismissedToastIds: [...this.dismissedToastIds],
       viewedWikiIds: [...this.viewedWikiIds],
       newWikiIds: [...this.newWikiIds],
       collapsed: this.collapsed,
       dismissed: this.dismissed,
+      starterGuideHidden: this.dismissed,
     };
   }
 
@@ -277,6 +306,14 @@ export class TutorialSystem {
         if (typeof id === 'string') this.seenTechIds.add(id);
       }
     }
+    if (Array.isArray(data.dismissedToastIds)) {
+      for (const id of data.dismissedToastIds) {
+        if (typeof id === 'string') {
+          this.dismissedToastIds.add(id);
+          this.seenTechIds.add(id);
+        }
+      }
+    }
     if (Array.isArray(data.viewedWikiIds)) {
       for (const id of data.viewedWikiIds) {
         if (typeof id === 'string') this.viewedWikiIds.add(id);
@@ -290,6 +327,6 @@ export class TutorialSystem {
       }
     }
     this.collapsed = Boolean(data.collapsed);
-    this.dismissed = Boolean(data.dismissed);
+    this.dismissed = Boolean(data.dismissed ?? data.starterGuideHidden) || this.getStarterProgress().allDone;
   }
 }

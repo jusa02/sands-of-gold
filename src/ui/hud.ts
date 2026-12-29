@@ -119,6 +119,8 @@ export class GameHUD {
   private hintBoxEl!: HTMLElement;
   private tutorialGuideEl!: HTMLElement;
   private techToastEl!: HTMLElement;
+  private lastTutorialGuideKey = '';
+  private lastTechToastKey = '';
   private terrariaPanelEl!: HTMLElement;
   private inventoryBarEl!: HTMLElement;
   private craftingPanelEl!: HTMLElement;
@@ -375,9 +377,15 @@ export class GameHUD {
       this.syncTopBar();
     });
 
-    hintBox.querySelector('#btn-close-hint')!.addEventListener('click', () => {
+    hintBox.addEventListener('pointerdown', (e) => e.stopPropagation());
+    tutorialGuideEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    techToastEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+    hintBox.querySelector('#btn-close-hint')!.addEventListener('click', (e) => {
+      e.stopPropagation();
       this.state.showHint = false;
       this.hintBoxEl.style.display = 'none';
+      this.hintBoxEl.style.pointerEvents = 'none';
     });
 
     this.renderFilterBar();
@@ -865,6 +873,7 @@ export class GameHUD {
       ? '∞'
       : String(Math.floor(this.engine.getTotalBasinGold()));
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
+    this.hintBoxEl.style.pointerEvents = this.state.showHint ? 'auto' : 'none';
     this.renderTutorialGuide();
     this.renderTechToast();
     const pressureActive = this.state.overlayMode === 'PRESSURE';
@@ -971,7 +980,9 @@ export class GameHUD {
       } else if (machine.type === MachineType.HAND_CRANK) {
         const w = Math.round(machine.outputW ?? 0);
         const pct = Math.round((machine.spinRate ?? 0) * 100);
-        status = `Output: ${w} W • Spin: ${pct}% — Hold Left-Click with Hand to crank.`;
+        status = machine.gridConnected === false
+          ? `Disconnected — route wire to main battery • Spin: ${pct}% (0 W to grid)`
+          : `Output: ${w} W • Spin: ${pct}% — Hold Left-Click with Hand to crank.`;
       } else if (machine.type === MachineType.WATERWHEEL) {
         const w = Math.round(machine.outputW ?? 0);
         const pct = Math.round((machine.spinRate ?? 0) * 100);
@@ -1205,12 +1216,25 @@ export class GameHUD {
 
   renderTutorialGuide(): void {
     const tut = this.state.tutorial;
+    const prog = tut.getStarterProgress();
+    if (prog.allDone && !tut.dismissed) {
+      tut.dismissed = true;
+    }
     if (!this.state.started || tut.dismissed) {
-      this.tutorialGuideEl.style.display = 'none';
+      if (this.lastTutorialGuideKey !== 'hidden') {
+        this.lastTutorialGuideKey = 'hidden';
+        this.tutorialGuideEl.style.display = 'none';
+        this.tutorialGuideEl.style.pointerEvents = 'none';
+        this.tutorialGuideEl.innerHTML = '';
+      }
       return;
     }
-    const prog = tut.getStarterProgress();
+    const key = `${tut.collapsed ? 'c' : 'o'}:${prog.completed}:${[...tut.completedStepIds].sort().join(',')}`;
+    if (key === this.lastTutorialGuideKey) return;
+    this.lastTutorialGuideKey = key;
+
     this.tutorialGuideEl.style.display = 'block';
+    this.tutorialGuideEl.style.pointerEvents = 'auto';
     if (tut.collapsed) {
       this.tutorialGuideEl.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
@@ -1221,12 +1245,14 @@ export class GameHUD {
           </div>
         </div>
       `;
-      this.tutorialGuideEl.querySelector('#btn-tut-expand')?.addEventListener('click', () => {
+      this.tutorialGuideEl.querySelector('#btn-tut-expand')?.addEventListener('click', (e) => {
+        e.stopPropagation();
         tut.collapsed = false;
         this.renderTutorialGuide();
       });
-      this.tutorialGuideEl.querySelector('#btn-tut-dismiss')?.addEventListener('click', () => {
-        tut.dismissed = true;
+      this.tutorialGuideEl.querySelector('#btn-tut-dismiss')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        tut.dismissStarterGuide();
         this.renderTutorialGuide();
       });
       return;
@@ -1260,12 +1286,14 @@ export class GameHUD {
       </div>
       ${groupsHtml}
     `;
-    this.tutorialGuideEl.querySelector('#btn-tut-collapse')?.addEventListener('click', () => {
+    this.tutorialGuideEl.querySelector('#btn-tut-collapse')?.addEventListener('click', (e) => {
+      e.stopPropagation();
       tut.collapsed = true;
       this.renderTutorialGuide();
     });
-    this.tutorialGuideEl.querySelector('#btn-tut-dismiss')?.addEventListener('click', () => {
-      tut.dismissed = true;
+    this.tutorialGuideEl.querySelector('#btn-tut-dismiss')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      tut.dismissStarterGuide();
       this.renderTutorialGuide();
     });
   }
@@ -1273,10 +1301,20 @@ export class GameHUD {
   renderTechToast(): void {
     const toast = this.state.tutorial.activeTechToast;
     if (!toast || !this.state.started) {
-      this.techToastEl.style.display = 'none';
+      if (this.lastTechToastKey !== 'hidden') {
+        this.lastTechToastKey = 'hidden';
+        this.techToastEl.style.display = 'none';
+        this.techToastEl.style.pointerEvents = 'none';
+        this.techToastEl.innerHTML = '';
+      }
       return;
     }
+    const key = `show:${toast.techId}`;
+    if (key === this.lastTechToastKey) return;
+    this.lastTechToastKey = key;
+
     this.techToastEl.style.display = 'block';
+    this.techToastEl.style.pointerEvents = 'auto';
     const primaryWiki = toast.wikiEntryIds[0] ?? '';
     this.techToastEl.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
@@ -1291,15 +1329,18 @@ export class GameHUD {
         <button class="btn" id="btn-tech-toast-ok" style="padding:3px 8px;font-size:10px;">Got it</button>
       </div>
     `;
-    this.techToastEl.querySelector('#btn-tech-toast-close')?.addEventListener('click', () => {
+    this.techToastEl.querySelector('#btn-tech-toast-close')?.addEventListener('click', (e) => {
+      e.stopPropagation();
       this.state.tutorial.dismissTechToast();
       this.renderTechToast();
     });
-    this.techToastEl.querySelector('#btn-tech-toast-ok')?.addEventListener('click', () => {
+    this.techToastEl.querySelector('#btn-tech-toast-ok')?.addEventListener('click', (e) => {
+      e.stopPropagation();
       this.state.tutorial.dismissTechToast();
       this.renderTechToast();
     });
-    this.techToastEl.querySelector('#btn-tech-toast-wiki')?.addEventListener('click', () => {
+    this.techToastEl.querySelector('#btn-tech-toast-wiki')?.addEventListener('click', (e) => {
+      e.stopPropagation();
       const target = primaryWiki;
       this.state.tutorial.dismissTechToast();
       this.renderTechToast();
@@ -1472,11 +1513,13 @@ export class GameHUD {
     this.root.classList.toggle('research-fullscreen-active', this.researchOpen);
     if (!this.researchOpen && !this.settingsOpen && !this.wikiOpen && !this.goldShopOpen && !this.energyGraphModal.expanded) {
       this.modalContainer.style.display = 'none';
+      this.modalContainer.style.pointerEvents = 'none';
       this.modalContainer.innerHTML = '';
       return;
     }
 
     this.modalContainer.style.display = 'flex';
+    this.modalContainer.style.pointerEvents = 'auto';
     this.modalContainer.className = 'modal-backdrop hud-interactive';
 
     if (this.goldShopOpen) {

@@ -627,7 +627,9 @@ export class SandEngine {
         this.callbacks.onRupture?.(rtx * TILE_SIZE + 2, rty * TILE_SIZE + 2);
       },
       false,
-      1 / Math.max(10, this.scheduler.simHz)
+      1 / Math.max(10, this.scheduler.simHz),
+      undefined,
+      (gx, gy) => this.tracePowerNetworkFrom(gx, gy).connectedToSink
     );
     this.lastSimCoreMs = performance.now() - tCore0;
 
@@ -647,7 +649,8 @@ export class SandEngine {
         undefined,
         true,
         1 / Math.max(10, this.scheduler.simHz),
-        (wtx, wty) => this.wakeChunkAtPixel(wtx * TILE_SIZE, wty * TILE_SIZE)
+        (wtx, wty) => this.wakeChunkAtPixel(wtx * TILE_SIZE, wty * TILE_SIZE),
+        (gx, gy) => this.tracePowerNetworkFrom(gx, gy).connectedToSink
       );
       this.refreshMinimapRows(4);
       this.lastSimSecondaryMs = performance.now() - tSec0;
