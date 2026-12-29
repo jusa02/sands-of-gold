@@ -45,6 +45,21 @@ export interface WikiStat {
   value: string;
 }
 
+export type WikiUnlockRequirement =
+  | 'always'
+  | {
+      researchId?: string;
+      itemId?: string;
+      anyResearchIds?: string[];
+      anyItemIds?: string[];
+    };
+
+export interface WikiVisibilityContext {
+  unlockedResearchIds: ReadonlySet<string>;
+  ownedItemIds?: ReadonlySet<string>;
+  godMode?: boolean;
+}
+
 export interface WikiEntry {
   id: string;
   name: string;
@@ -56,6 +71,7 @@ export interface WikiEntry {
   warnings: string[];
   relatedIds: string[];
   keywords?: string[];
+  unlockRequirement?: WikiUnlockRequirement;
   getLiveStats: () => WikiStat[];
 }
 
@@ -1733,47 +1749,120 @@ export function createFallbackWikiEntry(item: InventoryItem): WikiEntry {
   };
 }
 
+export const WIKI_UNLOCK_REQUIREMENTS: Record<string, WikiUnlockRequirement> = {
+  waterwheel: { researchId: 'waterwheel_power', itemId: 'waterwheel' },
+  insulation_block: { researchId: 'thermal_insulation', itemId: 'insulation_block' },
+  super_insulation_block: { researchId: 'thermal_insulation', itemId: 'super_insulation_block' },
+  INSULATED_TANK: { researchId: 'thermal_insulation', itemId: 'insulated_tank' },
+  insulated_tank: { researchId: 'thermal_insulation', itemId: 'insulated_tank' },
+  MOLTEN_METAL: { researchId: 'thermal_insulation', itemId: 'molten_metal' },
+  molten_metal: { researchId: 'thermal_insulation', itemId: 'molten_metal' },
+  ONE_WAY_VALVE: { researchId: 'pressurized_steam', itemId: 'one_way_valve' },
+  one_way_valve: { researchId: 'pressurized_steam', itemId: 'one_way_valve' },
+  BLOWER: { researchId: 'pressurized_steam', itemId: 'BLOWER' },
+  STEAM_TURBINE: { researchId: 'pressurized_steam', itemId: 'STEAM_TURBINE' },
+  ELECTRIC_HEATER: { researchId: 'pressurized_steam', itemId: 'ELECTRIC_HEATER' },
+  CONDENSER: { researchId: 'pressurized_steam' },
+  ENERGY_STORAGE: { researchId: 'pressurized_steam' },
+  COAL_BOILER: { researchId: 'pressurized_steam' },
+  WIND_TURBINE: { researchId: 'pressurized_steam', itemId: 'WIND_TURBINE' },
+  steel_block: { researchId: 'ore_crushing_smelting', itemId: 'steel_block' },
+  copper_block: { researchId: 'ore_crushing_smelting', itemId: 'copper_block' },
+  rock_crusher: { researchId: 'ore_crushing_smelting', itemId: 'rock_crusher' },
+  crushed_ore: { researchId: 'ore_crushing_smelting', itemId: 'crushed_ore' },
+  gold_nugget: { anyResearchIds: ['ore_crushing_smelting', 'electrolysis_refining'], itemId: 'gold_nugget' },
+  electrolysis_cell: { researchId: 'electrolysis_refining', itemId: 'electrolysis_cell' },
+  PURIFICATION_PYLON: { researchId: 'pressurized_steam', itemId: 'PURIFICATION_PYLON' },
+  AIR_CANNON: { researchId: 'pressurized_steam', itemId: 'AIR_CANNON' },
+  LASER_TURRET: { researchId: 'pressurized_steam', itemId: 'LASER_TURRET' },
+  STEAM_VENT_TRAP: { researchId: 'pressurized_steam' },
+  TESLA_COIL: { researchId: 'electrolysis_refining' },
+  RAILGUN: { researchId: 'electrolysis_refining' },
+  FLAMETHROWER: { researchId: 'wood_combustion', itemId: 'FLAMETHROWER' },
+  explosive_launcher: { researchId: 'pressurized_steam', itemId: 'explosive_launcher' },
+  URANIUM: { researchId: 'electrolysis_refining', itemId: 'URANIUM' },
+};
+
+function withUnlockReq(entry: WikiEntry): WikiEntry {
+  const req = entry.unlockRequirement ?? WIKI_UNLOCK_REQUIREMENTS[entry.id] ?? 'always';
+  if (entry.unlockRequirement === req) return entry;
+  return { ...entry, unlockRequirement: req };
+}
+
+export function isWikiEntryUnlocked(entry: WikiEntry, ctx: WikiVisibilityContext): boolean {
+  if (ctx.godMode) return true;
+  const req = entry.unlockRequirement ?? WIKI_UNLOCK_REQUIREMENTS[entry.id] ?? 'always';
+  if (req === 'always') return true;
+  if (req.researchId && ctx.unlockedResearchIds.has(req.researchId)) return true;
+  if (req.itemId && ctx.ownedItemIds?.has(req.itemId)) return true;
+  if (req.anyResearchIds && req.anyResearchIds.some((id) => ctx.unlockedResearchIds.has(id))) return true;
+  if (req.anyItemIds && req.anyItemIds.some((id) => ctx.ownedItemIds?.has(id))) return true;
+  return false;
+}
+
 export function getWikiEntries(): WikiEntry[] {
-  const entries: WikiEntry[] = Object.values(WIKI_ENTRIES_MAP);
+  const entries: WikiEntry[] = Object.values(WIKI_ENTRIES_MAP).map(withUnlockReq);
   const knownIds = new Set(entries.map((e) => e.id));
 
   // Ensure every registered item in ALL_REGISTERED_ITEMS has an entry (or safe fallback)
   for (const item of ALL_REGISTERED_ITEMS) {
     if (!knownIds.has(item.itemId)) {
-      entries.push(createFallbackWikiEntry(item));
+      entries.push(withUnlockReq(createFallbackWikiEntry(item)));
       knownIds.add(item.itemId);
     }
   }
   return entries;
 }
 
+export function filterVisibleWikiEntries(
+  entries: WikiEntry[],
+  ctx: WikiVisibilityContext
+): WikiEntry[] {
+  return entries.filter((e) => isWikiEntryUnlocked(e, ctx));
+}
+
+export function getWikiUnlockCounts(ctx: WikiVisibilityContext): { unlocked: number; total: number } {
+  const all = getWikiEntries();
+  const unlocked = all.filter((e) => isWikiEntryUnlocked(e, ctx)).length;
+  return { unlocked, total: all.length };
+}
+
 export function getWikiEntry(id: string): WikiEntry {
   const direct = WIKI_ENTRIES_MAP[id];
-  if (direct) return direct;
+  if (direct) return withUnlockReq(direct);
 
   const byToolOrId = ALL_REGISTERED_ITEMS.find((it) => it.itemId === id || it.toolId === id);
   if (byToolOrId) {
-    return WIKI_ENTRIES_MAP[byToolOrId.itemId] ?? createFallbackWikiEntry(byToolOrId);
+    return withUnlockReq(WIKI_ENTRIES_MAP[byToolOrId.itemId] ?? createFallbackWikiEntry(byToolOrId));
   }
 
-  return createFallbackWikiEntry({
-    itemId: id,
-    name: id,
-    icon: '?',
-    stackCount: 1,
-    maxStack: 1,
-    category: 'resource',
-  });
+  return withUnlockReq(
+    createFallbackWikiEntry({
+      itemId: id,
+      name: id,
+      icon: '?',
+      stackCount: 1,
+      maxStack: 1,
+      category: 'resource',
+    })
+  );
 }
 
 export function getWikiEntryForItem(item: InventoryItem | null | undefined): WikiEntry | null {
   if (!item) return null;
-  return WIKI_ENTRIES_MAP[item.itemId] ?? (item.toolId ? WIKI_ENTRIES_MAP[item.toolId] : undefined) ?? createFallbackWikiEntry(item);
+  return withUnlockReq(
+    WIKI_ENTRIES_MAP[item.itemId] ?? (item.toolId ? WIKI_ENTRIES_MAP[item.toolId] : undefined) ?? createFallbackWikiEntry(item)
+  );
 }
 
-export function searchWikiEntries(query: string, category: WikiCategory | 'ALL' = 'ALL'): WikiEntry[] {
+export function searchWikiEntries(
+  query: string,
+  category: WikiCategory | 'ALL' = 'ALL',
+  ctx?: WikiVisibilityContext
+): WikiEntry[] {
   const q = query.trim().toLowerCase();
-  return getWikiEntries().filter((entry) => {
+  const base = ctx ? filterVisibleWikiEntries(getWikiEntries(), ctx) : getWikiEntries();
+  return base.filter((entry) => {
     if (category !== 'ALL' && entry.category !== category) return false;
     if (!q) return true;
     const statsText = entry
@@ -1793,6 +1882,14 @@ export function searchWikiEntries(query: string, category: WikiCategory | 'ALL' 
       .toLowerCase();
     return haystack.includes(q);
   });
+}
+
+export function searchVisibleWikiEntries(
+  query: string,
+  category: WikiCategory | 'ALL',
+  ctx: WikiVisibilityContext
+): WikiEntry[] {
+  return searchWikiEntries(query, category, ctx);
 }
 
 export function groupWikiEntriesByCategory(entries: WikiEntry[]): Record<WikiCategory, WikiEntry[]> {

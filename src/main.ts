@@ -232,8 +232,11 @@ engine.callbacks.onGoldCollected = (x, y) => {
     state.gold += 1;
     state.totalGoldEarned += 1;
   }
+  state.tutorial.completeStep('wash_gold');
+  state.tutorial.completeStep('collect_gold');
   state.addFloatingText(x, y - 2, '+1', '#facc15');
   sfx.playGoldChime();
+  hud.renderTutorialGuide();
 };
 
 engine.callbacks.onReaction = (type) => {
@@ -991,8 +994,10 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     if (!state.economy.canAfford(MachineType.COPPER_WIRE)) return;
     if (!engine.placeWire(tx, ty)) return;
     state.economy.spendForMachine(MachineType.COPPER_WIRE);
+    state.tutorial.completeStep('route_copper_wire');
     sfx.playPlace(false);
     hud.renderHotbar();
+    hud.renderTutorialGuide();
     return;
   }
   if (mType !== MachineType.NONE) {
@@ -1023,6 +1028,14 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
       }
       const paid = state.economy.spendForMachine(mType);
       if (!engine.placeMachine(tx, ty, mType, state.placeDir, paid, state.placeRotation)) return;
+      if (
+        mType === MachineType.HAND_CRANK ||
+        mType === MachineType.WATERWHEEL ||
+        mType === MachineType.WIND_TURBINE ||
+        mType === MachineType.STEAM_TURBINE
+      ) {
+        state.tutorial.completeStep('place_generator');
+      }
       state.pushUndo({
         tx,
         ty,
@@ -1037,6 +1050,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
       }
       sfx.playPlace(false);
       hud.renderHotbar();
+      hud.renderTutorialGuide();
     }
   }
 }
@@ -2213,6 +2227,8 @@ function frame(now: number): void {
       hud.recordEnergySample(1 / Math.max(10, state.settings.simTickRateHz), engine.air.gridSupplyW);
       const autoRp = state.researchSystem.stepAutoResearchFromPower(engine.air.gridSupplyW);
       if (autoRp.awarded > 0) {
+        state.tutorial.completeStep('earn_research_point');
+        hud.renderTutorialGuide();
         sfx.playUnlock();
         state.addFloatingText(player.x + player.w / 2, player.y - 8, '🔬 +1 Research Point!', '#38bdf8');
       }

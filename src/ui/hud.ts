@@ -8,10 +8,14 @@ import { MATERIALS, Material } from '../simulation/materials';
 import {
   WIKI_CATEGORIES,
   WikiCategory,
+  WikiVisibilityContext,
   getWikiEntry,
+  getWikiUnlockCounts,
   groupWikiEntriesByCategory,
-  searchWikiEntries,
+  isWikiEntryUnlocked,
+  searchVisibleWikiEntries,
 } from '../game/wiki';
+import { STARTER_TUTORIAL_STEPS } from '../game/tutorial';
 import { TIER1_RESEARCH_NODES } from '../game/research';
 import { CRAFTING_RECIPES, canCraftRecipe, craftRecipe, getCraftableRecipes, recycleItemStack, resolveCraftBatchCount } from '../game/crafting';
 import { BAG_COLS, BAG_ROWS, formatStackCount } from '../game/inventory';
@@ -113,6 +117,8 @@ export class GameHUD {
   private inspectorSubEl!: HTMLElement;
   private inspectorCostEl!: HTMLElement;
   private hintBoxEl!: HTMLElement;
+  private tutorialGuideEl!: HTMLElement;
+  private techToastEl!: HTMLElement;
   private terrariaPanelEl!: HTMLElement;
   private inventoryBarEl!: HTMLElement;
   private craftingPanelEl!: HTMLElement;
@@ -292,14 +298,31 @@ export class GameHUD {
     const titleOverlay = document.createElement('div');
     titleOverlay.className = 'modal-backdrop hud-interactive';
 
+    const tutorialGuideEl = document.createElement('div');
+    tutorialGuideEl.id = 'tutorial-guide-card';
+    tutorialGuideEl.className = 'hud-interactive';
+    tutorialGuideEl.style.cssText =
+      'position:fixed;top:156px;right:12px;width:254px;z-index:18;background:rgba(15,23,42,0.86);border:1px solid rgba(56,189,248,0.35);border-radius:10px;padding:8px 10px;color:#e2e8f0;font-size:11px;backdrop-filter:blur(6px);box-shadow:0 6px 20px rgba(0,0,0,0.4);';
+
+    const techToastEl = document.createElement('div');
+    techToastEl.id = 'tech-unlock-toast';
+    techToastEl.className = 'hud-interactive';
+    techToastEl.style.cssText =
+      'position:fixed;bottom:76px;right:12px;width:274px;z-index:22;display:none;background:rgba(15,23,42,0.92);border:1px solid rgba(251,191,36,0.55);border-radius:10px;padding:10px 12px;color:#f8fafc;font-size:11px;backdrop-filter:blur(8px);box-shadow:0 8px 24px rgba(0,0,0,0.55);';
+
     this.root.appendChild(topWrap);
     this.root.appendChild(researchPowerHud);
     this.root.appendChild(biomeBannerEl);
     this.root.appendChild(minimapBox);
+    this.root.appendChild(tutorialGuideEl);
+    this.root.appendChild(techToastEl);
     this.root.appendChild(midLayer);
     this.root.appendChild(bottomWrap);
     this.root.appendChild(modalContainer);
     this.root.appendChild(titleOverlay);
+
+    this.tutorialGuideEl = tutorialGuideEl;
+    this.techToastEl = techToastEl;
 
     this.researchPowerRatioEl = researchPowerHud.querySelector('#hud-research-power-ratio')!;
     this.researchPowerFillEl = researchPowerHud.querySelector('#hud-research-power-fill')!;
@@ -842,6 +865,8 @@ export class GameHUD {
       ? '∞'
       : String(Math.floor(this.engine.getTotalBasinGold()));
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
+    this.renderTutorialGuide();
+    this.renderTechToast();
     const pressureActive = this.state.overlayMode === 'PRESSURE';
     const heatActive = this.state.overlayMode === 'HEAT';
     const pKey = this.state.keybinds.getKey('togglePressureOverlay') || '—';
@@ -1113,6 +1138,7 @@ export class GameHUD {
     this.wikiOpen = false;
     this.energyGraphModal.close();
     this.goldShopOpen = true;
+    this.state.tutorial.completeStep('open_gold_shop');
     this.syncTopBar();
     this.renderModal();
   }
@@ -1163,10 +1189,135 @@ export class GameHUD {
     return this.researchOpen || this.settingsOpen || this.wikiOpen || this.goldShopOpen || this.energyGraphModal.expanded;
   }
 
+  getWikiVisibilityContext(): WikiVisibilityContext {
+    const ownedItemIds = new Set<string>();
+    for (const slot of this.state.bag.slots) {
+      if (slot && slot.stackCount > 0) {
+        ownedItemIds.add(slot.itemId);
+      }
+    }
+    return {
+      unlockedResearchIds: this.state.researchSystem.unlockedNodeIds,
+      ownedItemIds,
+      godMode: this.state.economy.godMode,
+    };
+  }
+
+  renderTutorialGuide(): void {
+    const tut = this.state.tutorial;
+    if (!this.state.started || tut.dismissed) {
+      this.tutorialGuideEl.style.display = 'none';
+      return;
+    }
+    const prog = tut.getStarterProgress();
+    this.tutorialGuideEl.style.display = 'block';
+    if (tut.collapsed) {
+      this.tutorialGuideEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <span style="font-weight:700;color:#38bdf8;">Guide (${prog.completed}/${prog.total})</span>
+          <div style="display:flex;gap:4px;">
+            <button class="btn" id="btn-tut-expand" style="padding:2px 6px;font-size:10px;">Show</button>
+            <button class="btn" id="btn-tut-dismiss" style="padding:2px 6px;font-size:10px;">✕</button>
+          </div>
+        </div>
+      `;
+      this.tutorialGuideEl.querySelector('#btn-tut-expand')?.addEventListener('click', () => {
+        tut.collapsed = false;
+        this.renderTutorialGuide();
+      });
+      this.tutorialGuideEl.querySelector('#btn-tut-dismiss')?.addEventListener('click', () => {
+        tut.dismissed = true;
+        this.renderTutorialGuide();
+      });
+      return;
+    }
+
+    const groupsHtml = (['Getting Gold', 'Producing Energy'] as const)
+      .map((cat) => {
+        const steps = STARTER_TUTORIAL_STEPS.filter((s) => s.category === cat);
+        const rows = steps
+          .map((s) => {
+            const done = tut.isStepCompleted(s.id);
+            return `
+              <div style="display:flex;gap:6px;align-items:flex-start;margin-top:3px;opacity:${done ? '0.6' : '1'};">
+                <span style="color:${done ? '#4ade80' : '#fbbf24'};font-weight:700;">${done ? '☑' : '☐'}</span>
+                <span style="line-height:1.3;${done ? 'text-decoration:line-through;color:#94a3b8;' : 'color:#e2e8f0;'}">${s.instruction}</span>
+              </div>
+            `;
+          })
+          .join('');
+        return `<div style="margin-top:6px;"><div style="font-weight:700;color:#93c5fd;font-size:10px;text-transform:uppercase;">${cat}</div>${rows}</div>`;
+      })
+      .join('');
+
+    this.tutorialGuideEl.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;border-bottom:1px solid rgba(148,163,184,0.2);padding-bottom:4px;">
+        <span style="font-weight:700;color:#38bdf8;">Starter Guide (${prog.completed}/${prog.total})</span>
+        <div style="display:flex;gap:4px;">
+          <button class="btn" id="btn-tut-collapse" style="padding:2px 6px;font-size:10px;">Hide</button>
+          <button class="btn" id="btn-tut-dismiss" style="padding:2px 6px;font-size:10px;">✕</button>
+        </div>
+      </div>
+      ${groupsHtml}
+    `;
+    this.tutorialGuideEl.querySelector('#btn-tut-collapse')?.addEventListener('click', () => {
+      tut.collapsed = true;
+      this.renderTutorialGuide();
+    });
+    this.tutorialGuideEl.querySelector('#btn-tut-dismiss')?.addEventListener('click', () => {
+      tut.dismissed = true;
+      this.renderTutorialGuide();
+    });
+  }
+
+  renderTechToast(): void {
+    const toast = this.state.tutorial.activeTechToast;
+    if (!toast || !this.state.started) {
+      this.techToastEl.style.display = 'none';
+      return;
+    }
+    this.techToastEl.style.display = 'block';
+    const primaryWiki = toast.wikiEntryIds[0] ?? '';
+    this.techToastEl.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+        <span style="font-weight:800;color:#fbbf24;">🔓 Tech Unlocked: ${toast.title}</span>
+        <button class="btn" id="btn-tech-toast-close" style="padding:2px 6px;font-size:10px;">✕</button>
+      </div>
+      <ul style="margin:0 0 8px 0;padding-left:16px;color:#e2e8f0;line-height:1.35;">
+        ${toast.bullets.map((b) => `<li>${b}</li>`).join('')}
+      </ul>
+      <div style="display:flex;justify-content:flex-end;gap:6px;">
+        ${primaryWiki ? `<button class="btn btn-primary" id="btn-tech-toast-wiki" style="padding:3px 8px;font-size:10px;">Open in Wiki</button>` : ''}
+        <button class="btn" id="btn-tech-toast-ok" style="padding:3px 8px;font-size:10px;">Got it</button>
+      </div>
+    `;
+    this.techToastEl.querySelector('#btn-tech-toast-close')?.addEventListener('click', () => {
+      this.state.tutorial.dismissTechToast();
+      this.renderTechToast();
+    });
+    this.techToastEl.querySelector('#btn-tech-toast-ok')?.addEventListener('click', () => {
+      this.state.tutorial.dismissTechToast();
+      this.renderTechToast();
+    });
+    this.techToastEl.querySelector('#btn-tech-toast-wiki')?.addEventListener('click', () => {
+      const target = primaryWiki;
+      this.state.tutorial.dismissTechToast();
+      this.renderTechToast();
+      this.openWikiForItem(target);
+    });
+  }
+
   private renderWikiContent(): void {
-    const filtered = searchWikiEntries(this.wikiSearch, 'ALL');
+    const ctx = this.getWikiVisibilityContext();
+    const counts = getWikiUnlockCounts(ctx);
+    const filtered = searchVisibleWikiEntries(this.wikiSearch, 'ALL', ctx);
     const grouped = groupWikiEntriesByCategory(filtered);
-    const selected = getWikiEntry(this.wikiSelectedId);
+    let selected = getWikiEntry(this.wikiSelectedId);
+    if (!isWikiEntryUnlocked(selected, ctx)) {
+      selected = filtered[0] ?? getWikiEntry('dirt');
+      this.wikiSelectedId = selected.id;
+    }
+    this.state.tutorial.markWikiViewed(selected.id);
     const liveStats = selected.getLiveStats();
 
     const listHtml = WIKI_CATEGORIES.map((cat) => {
@@ -1184,14 +1335,16 @@ export class GameHUD {
               ? ''
               : `<div style="display:flex;flex-direction:column;gap:2px;margin-top:4px;padding-left:4px;">
                   ${items
-                    .map(
-                      (e) => `
+                    .map((e) => {
+                      const isNew = this.state.tutorial.isWikiNew(e.id);
+                      return `
                     <button class="wiki-item-btn" data-id="${e.id}" style="text-align:left;padding:5px 8px;border-radius:5px;border:1px solid ${e.id === selected.id ? '#38bdf8' : 'transparent'};background:${e.id === selected.id ? 'rgba(56,189,248,0.18)' : 'transparent'};color:${e.id === selected.id ? '#f8fafc' : '#cbd5e1'};font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;">
                       <span>${e.icon}</span>
-                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.name}</span>
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${e.name}</span>
+                      ${isNew ? '<span style="font-size:9px;font-weight:800;padding:1px 5px;border-radius:4px;background:#fbbf24;color:#0f172a;">NEW</span>' : ''}
                     </button>
-                  `
-                    )
+                  `;
+                    })
                     .join('')}
                 </div>`
           }
@@ -1210,16 +1363,17 @@ export class GameHUD {
       )
       .join('');
 
+    const visibleRelated = selected.relatedIds
+      .map((rid) => getWikiEntry(rid))
+      .filter((rel) => isWikiEntryUnlocked(rel, ctx));
+
     const relatedHtml =
-      selected.relatedIds.length > 0
+      visibleRelated.length > 0
         ? `<div style="margin-top:12px;">
             <div style="font-size:11px;font-weight:700;color:#94a3b8;margin-bottom:6px;text-transform:uppercase;">Related Items</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
-              ${selected.relatedIds
-                .map((rid) => {
-                  const rel = getWikiEntry(rid);
-                  return `<button class="btn wiki-related-btn" data-id="${rel.id}" style="font-size:11px;padding:4px 8px;">${rel.icon} ${rel.name}</button>`;
-                })
+              ${visibleRelated
+                .map((rel) => `<button class="btn wiki-related-btn" data-id="${rel.id}" style="font-size:11px;padding:4px 8px;">${rel.icon} ${rel.name}</button>`)
                 .join('')}
             </div>
           </div>`
@@ -1228,7 +1382,7 @@ export class GameHUD {
     this.modalContainer.innerHTML = `
       <div class="modal-card" style="max-width:860px;width:92vw;max-height:84vh;display:flex;flex-direction:column;">
         <div class="modal-header">
-          <h2>In-Game Encyclopedia <span style="font-size:12px;color:#94a3b8;font-weight:400;margin-left:8px;">(Live Simulation Stats)</span></h2>
+          <h2>In-Game Encyclopedia <span style="font-size:12px;color:#94a3b8;font-weight:400;margin-left:8px;">(${counts.unlocked} / ${counts.total} entries unlocked)</span></h2>
           <button class="btn" id="modal-close">Close (H / Esc)</button>
         </div>
         <div style="display:grid;grid-template-columns:250px 1fr;gap:14px;min-height:420px;max-height:68vh;">
@@ -1725,7 +1879,9 @@ export class GameHUD {
         btn.addEventListener('click', () => {
           const id = (btn as HTMLElement).dataset.t1Unlock!;
           if (this.state.researchSystem.unlockNode(id)) {
+            this.state.tutorial.onTechUnlocked(id);
             this.sfx.playUnlock();
+            this.renderTechToast();
             this.renderModal();
           }
         });

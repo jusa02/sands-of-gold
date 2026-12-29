@@ -26,6 +26,7 @@ import { PlantedSapling, TreeFarmManager } from '../simulation/treeFarming';
 import { EnergyStorageRegistry } from '../simulation/energyStorage';
 import { EnergyUpgradeSystem, EnergyUpgradesSaveState } from './energyUpgrades';
 import { GoldShopSaveState, GoldShopSystem } from './goldShop';
+import { TutorialSaveState, TutorialSystem } from './tutorial';
 
 export type ToolId =
   | 'HAND'
@@ -155,6 +156,7 @@ export interface SaveDataV1 {
   tier1Research?: ResearchSaveState;
   energyUpgrades?: EnergyUpgradesSaveState;
   goldShop?: GoldShopSaveState;
+  tutorial?: TutorialSaveState;
   saplings?: PlantedSapling[];
   gridEnergyJ?: number;
   settings: GameSettings;
@@ -256,6 +258,7 @@ export class GameState {
   activeSaveSlot = 1;
   readonly storageRegistry = new EnergyStorageRegistry();
   readonly goldShop = new GoldShopSystem();
+  readonly tutorial = new TutorialSystem();
 
   activeTool: ToolId = 'HAND';
   placeDir: -1 | 1 = 1;
@@ -516,6 +519,7 @@ export class GameState {
       tier1Research: this.researchSystem.toJSON(),
       energyUpgrades: this.energyUpgrades.toJSON(),
       goldShop: this.goldShop.toJSON(),
+      tutorial: this.tutorial.toJSON(),
       saplings: this.treeFarm.toJSON(),
       gridEnergyJ: this.powerGrid.getAvailableEnergyJ(),
       settings: { ...this.settings },
@@ -553,6 +557,7 @@ export class GameState {
     this.researchSystem.fromJSON(data.tier1Research);
     this.energyUpgrades.fromJSON(data.energyUpgrades);
     this.goldShop.fromJSON(data.goldShop);
+    this.tutorial.fromJSON(data.tutorial);
     this.treeFarm.fromJSON(data.saplings);
     this.powerGrid.surplusEnergyJ = Math.max(0, data.gridEnergyJ ?? 0);
     if (data.godMode) {
