@@ -106,7 +106,7 @@ export const TECH_TUTORIAL_DEFS: Record<string, TechTutorialDef> = {
       'Press R to rotate One-Way Valves & Blowers. Click a valve to toggle OPEN/CLOSED.',
       'Route pressurized steam through Steam Turbines for high power.',
     ],
-    wikiEntryIds: ['STEAM_TURBINE', 'ONE_WAY_VALVE', 'BLOWER', 'ELECTRIC_HEATER'],
+    wikiEntryIds: ['PUMP', 'PIPE', 'ONE_WAY_VALVE', 'BLOWER', 'STEAM_TURBINE', 'ELECTRIC_HEATER'],
   },
   sluice_refining: {
     techId: 'sluice_refining',

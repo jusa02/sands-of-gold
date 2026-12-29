@@ -32,7 +32,7 @@ test('1. Wiki progressive visibility: hides endgame articles on fresh save and r
   assert.equal(isWikiEntryUnlocked(getWikiEntry('gold_dust'), freshCtx), true);
   assert.equal(isWikiEntryUnlocked(getWikiEntry('gold_basin'), freshCtx), true);
   assert.equal(isWikiEntryUnlocked(getWikiEntry('gold_shop'), freshCtx), true);
-  assert.equal(isWikiEntryUnlocked(getWikiEntry('sluice_box'), freshCtx), true);
+  assert.equal(isWikiEntryUnlocked(getWikiEntry('sluice_box'), freshCtx), false);
 
   // Endgame entries hidden from both list and search
   assert.equal(searchVisibleWikiEntries('electrolysis', 'ALL', freshCtx).length, 0);

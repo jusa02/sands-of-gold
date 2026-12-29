@@ -609,6 +609,32 @@ export class GameState {
         if (typeof m.storedGold === 'number' && Number.isFinite(m.storedGold)) {
           tile.storedGold = Math.max(0, Math.min(tile.maxGold ?? 500, m.storedGold));
         }
+        // Safe migration for legacy saves without tier1Research that already placed industrial hardware
+        if (!data.tier1Research) {
+          if (
+            m.type === MachineType.PUMP ||
+            m.type === MachineType.PIPE ||
+            m.type === MachineType.ONE_WAY_VALVE ||
+            m.type === MachineType.BLOWER
+          ) {
+            this.researchSystem.unlockedNodeIds.add('wood_combustion');
+            this.researchSystem.unlockedNodeIds.add('concrete_batching');
+            this.researchSystem.unlockedNodeIds.add('thermal_insulation');
+            this.researchSystem.unlockedNodeIds.add('pressurized_steam');
+          } else if (m.type === MachineType.INSULATED_TANK) {
+            this.researchSystem.unlockedNodeIds.add('wood_combustion');
+            this.researchSystem.unlockedNodeIds.add('concrete_batching');
+            this.researchSystem.unlockedNodeIds.add('thermal_insulation');
+          } else if (m.type === MachineType.SLUICE_BOX) {
+            this.researchSystem.unlockedNodeIds.add('wood_combustion');
+            this.researchSystem.unlockedNodeIds.add('sluice_refining');
+          } else if (m.type === MachineType.ROCK_CRUSHER) {
+            this.researchSystem.unlockedNodeIds.add('wood_combustion');
+            this.researchSystem.unlockedNodeIds.add('concrete_batching');
+            this.researchSystem.unlockedNodeIds.add('sluice_refining');
+            this.researchSystem.unlockedNodeIds.add('ore_crushing_smelting');
+          }
+        }
       }
     }
     for (const wIdx of data.wireIndices ?? []) {
