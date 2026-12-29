@@ -25,6 +25,7 @@ import {
   formatWattsLabel,
 } from './energyGraph';
 import { ENERGY_UPGRADE_DEFS, EnergyUpgradeId } from '../game/energyUpgrades';
+import { GOLD_UPGRADE_DEFS, GoldUpgradeId, sanitizeGold } from '../game/goldShop';
 import { formatStoredEnergy } from '../simulation/energyStorage';
 
 interface HotbarDef {
@@ -85,6 +86,7 @@ export class GameHUD {
   private researchTab: 'tech' | 'exo' = 'tech';
   private settingsOpen = false;
   private wikiOpen = false;
+  private goldShopOpen = false;
   private wikiSearch = '';
   private wikiSelectedId = 'SEAL_WALL';
   private wikiCollapsedCategories = new Set<WikiCategory>();
@@ -836,7 +838,9 @@ export class GameHUD {
     const sign = c.ambientTemp >= 0 ? '+' : '';
     this.climateEl.textContent = `${c.season} • ${sign}${Math.round(c.ambientTemp)}°C • ${c.getWindLabel()}`;
     this.energyGraphMiniLabelEl.textContent = formatWattsLabel(this.engine.air.gridSupplyW);
-    this.goldEl.textContent = this.state.economy.godMode ? '∞' : String(this.state.gold);
+    this.goldEl.textContent = this.state.economy.godMode
+      ? '∞'
+      : String(Math.floor(this.engine.getTotalBasinGold()));
     this.hintBoxEl.style.display = this.state.showHint ? 'block' : 'none';
     const pressureActive = this.state.overlayMode === 'PRESSURE';
     const heatActive = this.state.overlayMode === 'HEAT';
@@ -1081,12 +1085,23 @@ export class GameHUD {
     this.openWikiForItem(activeItem?.itemId ?? 'SEAL_WALL');
   }
 
+  openGoldShop(): void {
+    this.researchOpen = false;
+    this.settingsOpen = false;
+    this.wikiOpen = false;
+    this.energyGraphModal.close();
+    this.goldShopOpen = true;
+    this.syncTopBar();
+    this.renderModal();
+  }
+
   closeModals(): void {
     this.state.keybinds.cancelListening();
     this.controlsStatusMsg = '';
     this.researchOpen = false;
     this.settingsOpen = false;
     this.wikiOpen = false;
+    this.goldShopOpen = false;
     this.energyGraphModal.close();
     this.syncTopBar();
     this.renderModal();
@@ -1123,7 +1138,7 @@ export class GameHUD {
   }
 
   isModalOpen(): boolean {
-    return this.researchOpen || this.settingsOpen || this.wikiOpen || this.energyGraphModal.expanded;
+    return this.researchOpen || this.settingsOpen || this.wikiOpen || this.goldShopOpen || this.energyGraphModal.expanded;
   }
 
   private renderWikiContent(): void {
@@ -1278,7 +1293,7 @@ export class GameHUD {
   }
 
   private renderModal(): void {
-    if (!this.researchOpen && !this.settingsOpen && !this.wikiOpen && !this.energyGraphModal.expanded) {
+    if (!this.researchOpen && !this.settingsOpen && !this.wikiOpen && !this.goldShopOpen && !this.energyGraphModal.expanded) {
       this.modalContainer.style.display = 'none';
       this.modalContainer.innerHTML = '';
       return;
@@ -1286,6 +1301,76 @@ export class GameHUD {
 
     this.modalContainer.style.display = 'flex';
     this.modalContainer.className = 'modal-backdrop hud-interactive';
+
+    if (this.goldShopOpen) {
+      const god = this.state.economy.godMode;
+      const totalGold = sanitizeGold(this.engine.getTotalBasinGold());
+      const gs = this.state.goldShop;
+      const cards = GOLD_UPGRADE_DEFS.map((def) => {
+        const lvl = gs.getLevel(def.id);
+        const maxed = lvl >= def.maxLevel;
+        const cost = gs.getNextCostGold(def.id);
+        const canBuy = !maxed && (god || totalGold >= cost);
+        const curStat = def.formatStat(lvl);
+        const nextStat = maxed ? 'MAX' : def.formatStat(lvl + 1);
+        return `
+          <div class="research-item ${lvl > 0 ? 'unlocked' : ''}">
+            <div class="research-info">
+              <h4>${def.icon} ${def.name} (Lv ${lvl}/${def.maxLevel})</h4>
+              <p>${def.description} &bull; <b>${curStat}</b>${maxed ? '' : ` &rarr; <span style="color:#fbbf24;">${nextStat}</span>`}</p>
+            </div>
+            ${
+              maxed
+                ? `<span style="color:#4ade80;font-weight:700;font-size:12px;">MAX</span>`
+                : `<button class="btn ${canBuy ? 'btn-primary' : ''}" data-gold-buy="${def.id}" ${canBuy ? '' : 'disabled'}>${god ? 'Free' : `🪙 ${cost}`}</button>`
+            }
+          </div>
+        `;
+      }).join('');
+
+      this.modalContainer.innerHTML = `
+        <div class="modal-card" style="max-width:540px;">
+          <div class="modal-header">
+            <h2>🏪 Gold Shop — Player Upgrades</h2>
+            <button class="btn" id="modal-close">✕</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding:8px 10px;border-radius:8px;background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.3);">
+            <span style="font-size:12px;color:#fef3c7;">Physical Basin Gold Available:</span>
+            <span style="font-size:15px;font-weight:800;color:#fbbf24;">🪙 ${god ? '∞' : Math.floor(totalGold)}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow-y:auto;">
+            ${cards}
+          </div>
+          <p style="margin-top:10px;font-size:11px;color:#94a3b8;">Wash Dirt with Water over a Gold Collection Basin to collect Gold Dust.</p>
+        </div>
+      `;
+
+      this.modalContainer.querySelector('#modal-close')!.addEventListener('click', () => this.closeModals());
+      this.modalContainer.onclick = (e) => {
+        if (e.target === this.modalContainer) this.closeModals();
+      };
+      this.modalContainer.querySelectorAll<HTMLButtonElement>('[data-gold-buy]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.goldBuy as GoldUpgradeId | undefined;
+          if (!id) return;
+          if (god) {
+            const def = GOLD_UPGRADE_DEFS.find((d) => d.id === id);
+            if (def && gs.getLevel(id) < def.maxLevel) {
+              gs.levels[id] = gs.getLevel(id) + 1;
+              this.sfx.playUnlock();
+            }
+          } else {
+            const basins = this.engine.machines.filter((m) => m.type === MachineType.GOLD_BASIN);
+            if (gs.purchase(id, basins)) {
+              this.sfx.playUnlock();
+            }
+          }
+          this.syncTopBar();
+          this.renderModal();
+        });
+      });
+      return;
+    }
 
     if (this.energyGraphModal.expanded) {
       const stats = this.energyGraph.getStats();

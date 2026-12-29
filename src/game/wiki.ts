@@ -1543,8 +1543,68 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     relatedIds: ['wood_log', 'fire_striker', 'concrete'],
     keywords: ['wood', 'block', 'building', 'tier 0'],
     getLiveStats: () => [
-      { label: 'Craft Recipe', value: '1 Wood Log -> 4 Wood Block' },
+      { label: 'Craft Recipe', value: '1 Wood Log -> 2 Wood Block' },
       { label: 'Block HP', value: `${computeBlockMaxHp('wood_block')} HP` },
+    ],
+  },
+
+  gold_dust: {
+    id: 'gold_dust',
+    name: 'Gold Dust',
+    icon: '✨',
+    category: 'Resources',
+    summary: 'Heavy physical gold particles washed out of Dirt when contacted by flowing Water.',
+    howToUse: [
+      'Wash Dirt with flowing Water above a Gold Collection Basin so heavy Gold Dust sinks into it.',
+      'Hold Gold Dust in your hotbar and Right-Click (Mouse 2) a Gold Basin to deposit it directly.',
+    ],
+    interactions: ['High density (120) causes Gold Dust to sink straight through Water, Dirt, and Sand.'],
+    warnings: ['Gold must be stored inside a physical Gold Basin to be spent at the Gold Shop.'],
+    relatedIds: ['gold_basin', 'gold_shop', 'dirt'],
+    keywords: ['gold', 'dust', 'currency', 'panning', 'wash'],
+    getLiveStats: () => [
+      { label: 'Density', value: '120 (sinks in water/sand)' },
+      { label: 'Panning Source', value: 'Water washing Dirt' },
+    ],
+  },
+
+  gold_basin: {
+    id: 'gold_basin',
+    name: 'Gold Collection Basin',
+    icon: '🪙',
+    category: 'Power & Storage',
+    summary: '2×1 physical vessel that catches sinking Gold Dust and stores spendable gold currency.',
+    howToUse: [
+      'Place below Dirt-washing streams to catch sinking Gold Dust automatically.',
+      'All Gold Shops draw spendable currency directly from your placed Gold Basins.',
+    ],
+    interactions: ['Right-Click with Gold Dust to deposit; demolishing refunds stored Gold Dust.'],
+    warnings: ['Capacity is 500 gold per basin—build additional basins as your operation scales.'],
+    relatedIds: ['gold_dust', 'gold_shop'],
+    keywords: ['gold', 'basin', 'hopper', 'storage', 'currency'],
+    getLiveStats: () => [
+      { label: 'Footprint', value: '2×1 tiles' },
+      { label: 'Capacity', value: '500 Gold' },
+    ],
+  },
+
+  gold_shop: {
+    id: 'gold_shop',
+    name: 'Gold Shop',
+    icon: '🏪',
+    category: 'Power & Storage',
+    summary: '2×2 merchant terminal where physical gold from your Gold Basins buys permanent player upgrades.',
+    howToUse: [
+      'Click the Gold Shop (within reach) to browse Mining Power, Panning Efficiency, and Magnet Reach upgrades.',
+      'Craft and place additional Gold Shops anywhere in your factory.',
+    ],
+    interactions: ['Deducts gold directly from physical Gold Basin storage across the map.'],
+    warnings: ['Requires physical gold stored inside at least one Gold Basin.'],
+    relatedIds: ['gold_basin', 'gold_dust'],
+    keywords: ['gold', 'shop', 'upgrade', 'mining', 'panning', 'magnet'],
+    getLiveStats: () => [
+      { label: 'Footprint', value: '2×2 tiles (solid)' },
+      { label: 'Upgrades', value: 'Mining Tier, Panning, Magnet Reach' },
     ],
   },
 };

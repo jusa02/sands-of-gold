@@ -337,6 +337,34 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
       { itemId: 'copper_wire', amount: 4 },
     ],
   },
+  {
+    id: 'gold_basin_craft',
+    name: 'Gold Collection Basin',
+    outputItemId: 'gold_basin',
+    outputName: 'Gold Basin',
+    outputIcon: '🥣',
+    outputAmount: 1,
+    outputCategory: 'machine',
+    outputToolId: 'GOLD_BASIN',
+    ingredients: [
+      { itemId: 'stone_block', amount: 2 },
+      { itemId: 'wood_block', amount: 2 },
+    ],
+  },
+  {
+    id: 'gold_shop_craft',
+    name: 'Gold Upgrade Shop',
+    outputItemId: 'gold_shop',
+    outputName: 'Gold Shop',
+    outputIcon: '🏪',
+    outputAmount: 1,
+    outputCategory: 'machine',
+    outputToolId: 'GOLD_SHOP',
+    ingredients: [
+      { itemId: 'stone_block', amount: 4 },
+      { itemId: 'wood_block', amount: 4 },
+    ],
+  },
 ];
 
 export interface CraftResult {

@@ -13,6 +13,7 @@ import { MOLTEN_METAL_MELT_TEMP_C, stepMoltenMetalWaterTransfer } from './molten
 import { applyDeltaToAbgr, getDeterministicMicroShade } from '../ui/renderDetails';
 import { canPassDiagonalCorner } from './cornerSeal';
 import { SimScheduler } from './scheduler';
+import { getGoldPanningYieldChance } from './goldPanning';
 import { traceWireNetwork, WireNetworkTraceResult } from './wireLayer';
 import {
   CostMap,
@@ -96,6 +97,7 @@ export class SandEngine {
   lastSimCoreMs = 0;
   lastSimSecondaryMs = 0;
   lastActiveCells = 0;
+  panningLevel = 0;
   private rngState = 1337;
   callbacks: SimulationCallbacks = {};
 
@@ -294,7 +296,7 @@ export class SandEngine {
     return true;
   }
 
-  removeMachine(tx: number, ty: number): { type: MachineType; paidMaterials: CostMap } | null {
+  removeMachine(tx: number, ty: number): { type: MachineType; paidMaterials: CostMap; storedGold?: number } | null {
     if (tx < 0 || tx >= TILES_W || ty < 0 || ty >= TILES_H) return null;
     const clicked = this.machines[ty * TILES_W + tx];
     if (clicked.type === MachineType.NONE) return null;
@@ -304,7 +306,12 @@ export class SandEngine {
     const anchor = this.machines[ay * TILES_W + ax];
     const type = anchor.type !== MachineType.NONE ? anchor.type : clicked.type;
     if (type === MachineType.RESEARCH_SINK) return null;
-    const info = { type, paidMaterials: { ...(anchor.type !== MachineType.NONE ? anchor.paidMaterials : clicked.paidMaterials) } };
+    const storedGold = type === MachineType.GOLD_BASIN ? Math.max(0, Math.floor(anchor.storedGold ?? 0)) : 0;
+    const info = {
+      type,
+      paidMaterials: { ...(anchor.type !== MachineType.NONE ? anchor.paidMaterials : clicked.paidMaterials) },
+      storedGold,
+    };
     const { w, h } = getRotatedMachineDimensions(type, anchor.rotation ?? clicked.rotation ?? 0);
 
     for (let dy = 0; dy < h; dy++) {
@@ -327,6 +334,37 @@ export class SandEngine {
       }
     }
     return info;
+  }
+
+  getTotalBasinGold(): number {
+    let total = 0;
+    for (let i = 0; i < this.machines.length; i++) {
+      const m = this.machines[i];
+      if (m.type === MachineType.GOLD_BASIN && m.anchorDx === 0 && m.anchorDy === 0) {
+        const g = m.storedGold ?? 0;
+        if (Number.isFinite(g) && g > 0) total += Math.floor(g);
+      }
+    }
+    return total;
+  }
+
+  deductBasinGold(amount: number): boolean {
+    if (!Number.isFinite(amount) || amount <= 0) return true;
+    const cost = Math.floor(amount);
+    if (this.getTotalBasinGold() < cost) return false;
+    let remaining = cost;
+    for (let i = 0; i < this.machines.length; i++) {
+      const m = this.machines[i];
+      if (m.type === MachineType.GOLD_BASIN && m.anchorDx === 0 && m.anchorDy === 0) {
+        const cur = Number.isFinite(m.storedGold) && m.storedGold! > 0 ? Math.floor(m.storedGold!) : 0;
+        if (cur <= 0) continue;
+        const take = Math.min(cur, remaining);
+        m.storedGold = cur - take;
+        remaining -= take;
+        if (remaining <= 0) break;
+      }
+    }
+    return remaining === 0;
   }
 
   hasWire(tx: number, ty: number): boolean {
@@ -927,10 +965,15 @@ export class SandEngine {
           this.life[i]++;
           this.wakeChunkAtPixel(x, y);
         } else {
+          const yieldGold = this.rand() < getGoldPanningYieldChance(this.panningLevel);
           this.cells[i] = Material.SAND;
           this.life[i] = 0;
           this.updated[i] = stamp;
-          if (((x * 7 + y * 13) & 3) === 0) {
+          if (yieldGold) {
+            this.cells[waterIdx] = Material.GOLD;
+            this.life[waterIdx] = 0;
+            this.updated[waterIdx] = stamp;
+          } else if (((x * 7 + y * 13) & 3) === 0) {
             this.cells[waterIdx] = Material.EMPTY;
             this.life[waterIdx] = 0;
             this.updated[waterIdx] = stamp;
@@ -1516,6 +1559,33 @@ export class SandEngine {
                       this.cells[y * GRID_W + sx] = Material.EMPTY;
                       tile.activeTick = this.tick;
                       this.callbacks.onGoldCollected?.(sx, y);
+                    }
+                  }
+                }
+                break;
+              }
+
+              case MachineType.GOLD_BASIN: {
+                const ax = Math.max(0, tx - (tile.anchorDx ?? 0));
+                const ay = Math.max(0, ty - (tile.anchorDy ?? 0));
+                const anchor = this.machines[ay * TILES_W + ax];
+                const cap = Number.isFinite(anchor.maxGold) && anchor.maxGold! > 0 ? anchor.maxGold! : 500;
+                let cur = Number.isFinite(anchor.storedGold) && anchor.storedGold! > 0 ? Math.floor(anchor.storedGold!) : 0;
+                if (cur >= cap) break;
+                for (let dy = -1; dy < TILE_SIZE && cur < cap; dy++) {
+                  const py = y0 + dy;
+                  if (py < 0 || py >= GRID_H) continue;
+                  for (let dx = 0; dx < TILE_SIZE && cur < cap; dx++) {
+                    const px = x0 + dx;
+                    const gi = py * GRID_W + px;
+                    if (this.cells[gi] === Material.GOLD) {
+                      this.cells[gi] = Material.EMPTY;
+                      cur++;
+                      anchor.storedGold = cur;
+                      anchor.maxGold = cap;
+                      tile.activeTick = this.tick;
+                      this.wakeChunkAtPixel(px, py);
+                      this.callbacks.onGoldCollected?.(px, py);
                     }
                   }
                 }

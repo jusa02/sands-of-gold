@@ -149,10 +149,10 @@ export const MATERIALS: Record<Material, MaterialDef> = {
   },
   [Material.GOLD]: {
     id: Material.GOLD,
-    name: 'Gold',
-    description: 'Heavy gleaming gold grain. Route into a Collector.',
+    name: 'Gold Dust',
+    description: 'Heavy precious metal extracted by washing Dirt & Sand with Water. Sinks straight into Gold Basins.',
     state: MaterialState.POWDER,
-    density: 95,
+    density: 120,
     specificHeat: 0.13,
     conductivity: 0.9,
     flammable: false,

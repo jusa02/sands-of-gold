@@ -252,6 +252,11 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   const sinkTy = Math.floor((SKY_Y + 185) / TILE_SIZE) - 6;
   engine.placeMachine(sinkTx, sinkTy, 30 /* MachineType.RESEARCH_SINK */, 1, {}, 0);
 
+  // Starter 2x1 Gold Collection Basin & 2x2 Gold Shop on the starting clearing
+  const groundTy = Math.floor((SKY_Y + 185) / TILE_SIZE);
+  engine.placeMachine(sinkTx - 5, groundTy - 1, 34 /* MachineType.GOLD_BASIN */, 1, {}, 0);
+  engine.placeMachine(sinkTx + 8, groundTy - 2, 35 /* MachineType.GOLD_SHOP */, 1, {}, 0);
+
   // Unified single-biome atmosphere (15°C ambient baseline, 1.0 bar)
   engine.air.reset(15);
 

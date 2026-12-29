@@ -55,7 +55,7 @@ test('2. Sand & all materials: gathering sand and all world materials adds match
   assert.equal(inv.getCount('leaves'), 1);
   assert.equal(inv.getCount('iron_ore'), 1);
   assert.equal(inv.getCount('copper_ore'), 1);
-  assert.equal(inv.getCount('gold_ore'), 1);
+  assert.equal(inv.getCount('gold_dust'), 1);
 
   // Additional sand merges into existing sand stack
   collectMinedMaterialsIntoBag([2, 2, 2, 2], inv, 1);

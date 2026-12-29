@@ -424,6 +424,10 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.COPPER_BLOCK;
     case 'SUPER_INSULATION_BLOCK':
       return MachineType.SUPER_INSULATION_BLOCK;
+    case 'GOLD_BASIN':
+      return MachineType.GOLD_BASIN;
+    case 'GOLD_SHOP':
+      return MachineType.GOLD_SHOP;
     default:
       return MachineType.NONE;
   }
@@ -448,6 +452,21 @@ function demolishAtTile(tx: number, ty: number): void {
   }
   const removed = engine.removeMachine(tx, ty);
   if (!removed) return;
+  if (removed.storedGold && removed.storedGold > 0) {
+    const refundGold = Math.floor(removed.storedGold);
+    if (refundGold > 0) {
+      state.bag.addItem({
+        itemId: 'gold_dust',
+        name: 'Gold Dust',
+        icon: '✨',
+        category: 'resource',
+        stackCount: refundGold,
+        maxStack: Number.MAX_SAFE_INTEGER,
+        toolId: 'GOLD_DUST',
+      });
+      state.addFloatingText(tx * TILE_SIZE + 2, ty * TILE_SIZE - 8, `+${refundGold} Gold Dust`, '#fbbf24');
+    }
+  }
   const refunded = state.economy.refund90(removed.paidMaterials);
   state.pushUndo({
     tx,
@@ -465,6 +484,7 @@ function demolishAtTile(tx: number, ty: number): void {
   }
   sfx.playPlace(true);
   hud.renderHotbar();
+  hud.syncTopBar();
 }
 
 function performUndo(): void {
@@ -528,6 +548,39 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
+  // Clicking a placed Gold Shop within reach opens the Gold Shop modal
+  if (!isRight && state.activeTool !== 'DEMOLISH' && engine.inBounds(gx, gy)) {
+    const hoverTile = engine.getMachineAtPixel(gx, gy);
+    if (hoverTile && hoverTile.type === MachineType.GOLD_SHOP) {
+      hud.openGoldShop();
+      leftDown = false;
+      return;
+    }
+  }
+
+  // Right-clicking a Gold Basin while holding Gold Dust deposits 1 gold dust directly
+  if (isRight && state.activeTool === 'GOLD_DUST' && engine.inBounds(gx, gy)) {
+    const hoverTile = engine.getMachineAtPixel(gx, gy);
+    if (hoverTile && hoverTile.type === MachineType.GOLD_BASIN) {
+      const tx = Math.floor(gx / TILE_SIZE);
+      const ty = Math.floor(gy / TILE_SIZE);
+      const anchorTx = tx - (hoverTile.anchorDx ?? 0);
+      const anchorTy = ty - (hoverTile.anchorDy ?? 0);
+      const anchor = engine.getMachineTile(anchorTx, anchorTy);
+      if (anchor) {
+        const cap = anchor.maxGold ?? 500;
+        const cur = anchor.storedGold ?? 0;
+        if (cur < cap && (state.economy.godMode || state.bag.consumeItem('gold_dust', 1))) {
+          anchor.storedGold = Math.min(cap, cur + 1);
+          sfx.playPlace(false);
+          hud.renderHotbar();
+          hud.syncTopBar();
+        }
+      }
+      return;
+    }
+  }
+
   const isPlaceableItem =
     state.activeTool === 'DIRT_BLOCK' ||
     state.activeTool === 'SAND_BLOCK' ||
@@ -576,15 +629,20 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           'HAND',
           matKind,
           state.researchSystem.isUnlocked('mining_efficiency'),
-          state.energyUpgrades.getGatherSpeedMultiplier()
+          state.energyUpgrades.getGatherSpeedMultiplier() * state.goldShop.getMiningSpeedMultiplier()
         );
         if (profile.cooldownTicks > 1 && engine.tick % profile.cooldownTicks !== 0) {
           return;
         }
-        const scooped = engine.digCircle(gx, gy, profile.radius, lockedDigMaterial);
+        const digRadius = profile.radius + state.goldShop.getPickupRadiusBonus();
+        const scooped = engine.digCircle(gx, gy, digRadius, lockedDigMaterial);
         if (scooped.length > 0) {
           for (const m of scooped) state.economy.addScoopedMaterial(m);
-          collectMinedMaterialsIntoBag(scooped, state.bag, profile.stoneYieldMultiplier);
+          collectMinedMaterialsIntoBag(
+            scooped,
+            state.bag,
+            profile.stoneYieldMultiplier + state.goldShop.getMiningYieldBonus()
+          );
           sfx.playDig();
           hud.renderHotbar();
         }
@@ -829,6 +887,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           mat === Material.SAND ||
           mat === Material.WET_SAND ||
           mat === Material.SAND_GRAVEL ||
+          mat === Material.GOLD ||
           mat === Material.STONE ||
           mat === Material.SNOW ||
           mat === Material.SEED ||
@@ -852,12 +911,12 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           'HAND',
           matKind,
           state.researchSystem.isUnlocked('mining_efficiency'),
-          state.energyUpgrades.getGatherSpeedMultiplier()
+          state.energyUpgrades.getGatherSpeedMultiplier() * state.goldShop.getMiningSpeedMultiplier()
         );
         if (profile.cooldownTicks > 1 && engine.tick % profile.cooldownTicks !== 0) {
           return;
         }
-        const digRadius = profile.radius;
+        const digRadius = profile.radius + state.goldShop.getPickupRadiusBonus();
         const scooped = engine.digCircle(
           gx,
           gy,
@@ -868,7 +927,11 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           for (const m of scooped) {
             state.economy.addScoopedMaterial(m);
           }
-          collectMinedMaterialsIntoBag(scooped, state.bag, profile.stoneYieldMultiplier);
+          collectMinedMaterialsIntoBag(
+            scooped,
+            state.bag,
+            profile.stoneYieldMultiplier + state.goldShop.getMiningYieldBonus()
+          );
           sfx.playDig();
           hud.renderHotbar();
         }
@@ -1401,6 +1464,51 @@ function renderScene(): void {
               ctx.fillRect(sx + mw - z * 0.9, sy + mh - z * 0.7 - barH, Math.max(2, z * 0.45), barH);
             }
             drawCalls++;
+          }
+        } else if (m.type === MachineType.GOLD_BASIN) {
+          if (m.anchorDx === 0 && m.anchorDy === 0) {
+            const mw = 2 * size;
+            const mh = size;
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = Math.max(1.2, z * 0.22);
+            ctx.strokeRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            const cap = m.maxGold ?? 500;
+            const cur = m.storedGold ?? 0;
+            const ratio = Math.max(0, Math.min(1, cur / Math.max(1, cap)));
+            if (ratio > 0.001) {
+              const fillH = Math.max(1.5, (mh - 4) * ratio);
+              ctx.fillStyle = '#facc15';
+              ctx.fillRect(sx + 3, sy + mh - 2 - fillH, mw - 6, fillH);
+            }
+            if (z >= 4) {
+              ctx.fillStyle = '#fef08a';
+              ctx.font = `bold ${Math.max(8, Math.floor(z * 1.1))}px sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.fillText(`${Math.floor(cur)}g`, sx + mw / 2, sy + mh * 0.68);
+            }
+            drawCalls += 3;
+          }
+        } else if (m.type === MachineType.GOLD_SHOP) {
+          if (m.anchorDx === 0 && m.anchorDy === 0) {
+            const mw = 2 * size;
+            const mh = 2 * size;
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = Math.max(1.5, z * 0.26);
+            ctx.strokeRect(sx + 1, sy + 1, mw - 2, mh - 2);
+            // Striped awning
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(sx + 2, sy + 2, mw - 4, Math.max(2, mh * 0.24));
+            if (z >= 3.5) {
+              ctx.fillStyle = '#fef3c7';
+              ctx.font = `bold ${Math.max(8, Math.floor(z * 1.15))}px sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.fillText('SHOP', sx + mw / 2, sy + mh * 0.72);
+            }
+            drawCalls += 4;
           }
         } else if (m.type === MachineType.WIND_TURBINE || m.type === MachineType.STEAM_TURBINE) {
           if (m.anchorDx === 0 && m.anchorDy === 0) {
@@ -1958,7 +2066,11 @@ function frame(now: number): void {
           applyActiveToolAt(gx, gy, true);
         }
       }
+      engine.panningLevel = state.goldShop.getLevel('panning_efficiency');
       engine.step(simX0, simY0, simX1, simY1, state.climate);
+      if ((engine.tick & 15) === 0) {
+        hud.syncTopBar();
+      }
       if ((engine.tick & 3) === 0) {
         let thermalJ = 0;
         let pressureJ = 0;

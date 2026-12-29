@@ -41,6 +41,8 @@ export const enum MachineType {
   COPPER_WIRE = 31,
   INSULATED_TANK = 32,
   ONE_WAY_VALVE = 33,
+  GOLD_BASIN = 34,
+  GOLD_SHOP = 35,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -60,6 +62,8 @@ export interface MachineTile {
   clogged: boolean;
   airlockClosed: boolean;
   valveOpen?: boolean;
+  storedGold?: number;
+  maxGold?: number;
   paidMaterials: CostMap;
   activeTick: number;
   spinRate?: number;
@@ -438,6 +442,30 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     solidToSand: false,
     color: '#1e293b',
     accent: '#4ade80',
+  },
+  [MachineType.GOLD_BASIN]: {
+    type: MachineType.GOLD_BASIN,
+    name: 'Gold Collection Basin',
+    shortName: 'Basin',
+    description: '2×1 physical currency basin. Catches sinking Gold Dust and holds spendable Gold for the Gold Shop.',
+    cost: { STONE: 4 },
+    solidToSand: false,
+    widthTiles: 2,
+    heightTiles: 1,
+    color: '#422006',
+    accent: '#facc15',
+  },
+  [MachineType.GOLD_SHOP]: {
+    type: MachineType.GOLD_SHOP,
+    name: 'Gold Upgrade Shop',
+    shortName: 'Shop',
+    description: '2×2 upgrade terminal. Click to spend physical Gold from Gold Basins on Mining Power and Panning upgrades.',
+    cost: { STONE: 6 },
+    solidToSand: true,
+    widthTiles: 2,
+    heightTiles: 2,
+    color: '#312e81',
+    accent: '#facc15',
   },
 };
 

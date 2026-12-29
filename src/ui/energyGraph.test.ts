@@ -65,7 +65,7 @@ test('2. Toggle expand/collapse: modal state toggles cleanly, Esc closes, and wh
 
   const hudSrc = fs.readFileSync(path.join(rootDir, 'src/ui/hud.ts'), 'utf8');
   assert.match(hudSrc, /energyGraphBtn\.addEventListener\('mousedown', stopPtr\)/);
-  assert.match(hudSrc, /return this\.researchOpen \|\| this\.settingsOpen \|\| this\.wikiOpen \|\| this\.energyGraphModal\.expanded;/);
+  assert.match(hudSrc, /return this\.researchOpen \|\| this\.settingsOpen \|\| this\.wikiOpen \|\| this\.goldShopOpen \|\| this\.energyGraphModal\.expanded;/);
 });
 
 test('3. Old HUD text removed: #hud-grid is absent while auto Research Point payouts stay intact', () => {

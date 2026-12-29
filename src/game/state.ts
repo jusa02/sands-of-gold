@@ -25,6 +25,7 @@ import { KeybindManager } from './keybinds';
 import { PlantedSapling, TreeFarmManager } from '../simulation/treeFarming';
 import { EnergyStorageRegistry } from '../simulation/energyStorage';
 import { EnergyUpgradeSystem, EnergyUpgradesSaveState } from './energyUpgrades';
+import { GoldShopSaveState, GoldShopSystem } from './goldShop';
 
 export type ToolId =
   | 'HAND'
@@ -73,6 +74,9 @@ export type ToolId =
   | 'SUPER_INSULATION_BLOCK'
   | 'INSULATED_TANK'
   | 'ONE_WAY_VALVE'
+  | 'GOLD_BASIN'
+  | 'GOLD_SHOP'
+  | 'GOLD_DUST'
   | 'DEMOLISH';
 
 export type OverlayMode = 'NONE' | 'PRESSURE' | 'HEAT' | 'WIND';
@@ -145,6 +149,7 @@ export interface SaveDataV1 {
   unlockedIds: string[];
   tier1Research?: ResearchSaveState;
   energyUpgrades?: EnergyUpgradesSaveState;
+  goldShop?: GoldShopSaveState;
   saplings?: PlantedSapling[];
   gridEnergyJ?: number;
   settings: GameSettings;
@@ -158,6 +163,7 @@ export interface SaveDataV1 {
     filterMaterial: Material;
     filterMode: FilterMode;
     paidMaterials?: CostMap;
+    storedGold?: number;
   }>;
   wireIndices?: number[];
 }
@@ -244,6 +250,7 @@ export class GameState {
   started = false;
   activeSaveSlot = 1;
   readonly storageRegistry = new EnergyStorageRegistry();
+  readonly goldShop = new GoldShopSystem();
 
   activeTool: ToolId = 'HAND';
   placeDir: -1 | 1 = 1;
@@ -479,6 +486,7 @@ export class GameState {
             filterMaterial: m.filterMaterial,
             filterMode: m.filterMode,
             paidMaterials: { ...m.paidMaterials },
+            ...(m.storedGold ? { storedGold: m.storedGold } : {}),
           });
         }
       }
@@ -502,6 +510,7 @@ export class GameState {
       unlockedIds: this.research.filter((r) => r.unlocked).map((r) => r.id),
       tier1Research: this.researchSystem.toJSON(),
       energyUpgrades: this.energyUpgrades.toJSON(),
+      goldShop: this.goldShop.toJSON(),
       saplings: this.treeFarm.toJSON(),
       gridEnergyJ: this.powerGrid.getAvailableEnergyJ(),
       settings: { ...this.settings },
@@ -538,6 +547,7 @@ export class GameState {
     }
     this.researchSystem.fromJSON(data.tier1Research);
     this.energyUpgrades.fromJSON(data.energyUpgrades);
+    this.goldShop.fromJSON(data.goldShop);
     this.treeFarm.fromJSON(data.saplings);
     this.powerGrid.surplusEnergyJ = Math.max(0, data.gridEnergyJ ?? 0);
     if (data.godMode) {
@@ -580,6 +590,9 @@ export class GameState {
         const tile = engine.machines[m.ty * TILES_W + m.tx];
         tile.filterMaterial = m.filterMaterial;
         tile.filterMode = m.filterMode;
+        if (typeof m.storedGold === 'number' && Number.isFinite(m.storedGold)) {
+          tile.storedGold = Math.max(0, Math.min(tile.maxGold ?? 500, m.storedGold));
+        }
       }
     }
     for (const wIdx of data.wireIndices ?? []) {

@@ -108,6 +108,7 @@ export const MATERIAL_LOOT_MAP: MaterialLootDef[] = [
   { material: 1, itemId: 'dirt', name: 'Dirt', icon: '🟫', toolId: 'DIRT_BLOCK' }, // DIRT
   { material: 2, itemId: 'sand', name: 'Sand', icon: '🟨', toolId: 'SAND_BLOCK' }, // SAND
   { material: 4, itemId: 'wet_sand', name: 'Wet Sand', icon: '🟧' }, // WET_SAND
+  { material: 7, itemId: 'gold_dust', name: 'Gold Dust', icon: '✨', toolId: 'GOLD_DUST' }, // GOLD
   { material: 17, itemId: 'COAL', name: 'Coal', icon: '◆', toolId: 'COAL_BLOCK' }, // COAL
   { material: 18, itemId: 'COAL', name: 'Coal', icon: '◆', toolId: 'COAL_BLOCK' }, // BURNING_COAL
   { material: 19, itemId: 'wood_log', name: 'Wood Log', icon: '🪵', toolId: 'RAW_WOOD' }, // WOOD_LOG
@@ -121,7 +122,6 @@ export const MATERIAL_LOOT_MAP: MaterialLootDef[] = [
   { material: 25, itemId: 'lead_ore', name: 'Lead Ore', icon: '⬛' }, // LEAD_ORE
   { material: 26, itemId: 'quartz_silicon', name: 'Quartz/Silicon', icon: '💎' }, // QUARTZ_SILICON
   { material: 8, itemId: 'stone', name: 'Stone', icon: '🪨' }, // STONE
-  { material: 7, itemId: 'gold_ore', name: 'Gold Dust', icon: '🪙' }, // GOLD
   { material: 15, itemId: 'snow', name: 'Snow', icon: '❄' }, // SNOW
   { material: 12, itemId: 'seed', name: 'Seed', icon: '🌱' }, // SEED
   { material: 13, itemId: 'seed', name: 'Seed', icon: '🌱' }, // WET_SEED
