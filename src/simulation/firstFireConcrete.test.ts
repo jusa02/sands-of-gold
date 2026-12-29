@@ -96,9 +96,10 @@ test('2. Calcination & under-heating: losing heat preserves partial progress and
 test('3. Research-gated batching: concrete_batch blocked until Concrete Batching unlocked and ingredients held', () => {
   const inv = new InventorySystem();
   const rs = new ResearchSystem();
-  inv.addItem({ itemId: 'cement_powder', name: 'Cement Powder', icon: '🌫', stackCount: 2, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
-  inv.addItem({ itemId: 'sand', name: 'Sand', icon: '🟨', stackCount: 2, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
-  inv.addItem({ itemId: 'water', name: 'Water', icon: '🪣', stackCount: 1, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
+  inv.addItem({ itemId: 'cement_powder', name: 'Cement Powder', icon: '🌫', stackCount: 4, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
+  inv.addItem({ itemId: 'sand', name: 'Sand', icon: '🟨', stackCount: 4, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
+  inv.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 4, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
+  inv.addItem({ itemId: 'water', name: 'Water', icon: '🪣', stackCount: 2, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
 
   // Blocked before research
   assert.equal(getCraftableRecipes(inv, rs, false).some((c) => c.recipe.id === 'concrete_batch'), false);
@@ -117,6 +118,7 @@ test('3. Research-gated batching: concrete_batch blocked until Concrete Batching
   assert.equal(inv.getCount('SEAL_WALL'), 4);
   assert.equal(inv.getCount('cement_powder'), 0);
   assert.equal(inv.getCount('sand'), 0);
+  assert.equal(inv.getCount('stone'), 0);
   assert.equal(inv.getCount('water'), 0);
 });
 

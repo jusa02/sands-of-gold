@@ -39,19 +39,19 @@ test('stone_block crafting recipe converts 2 stone into 1 stone_block', () => {
     itemId: 'stone',
     name: 'Stone',
     icon: '🪨',
-    stackCount: 5,
+    stackCount: 12,
     maxStack: 999,
     category: 'resource',
   });
 
   const craftable = getCraftableRecipes(bag, research);
   const stoneRecipe = craftable.find((entry) => entry.recipe.id === 'stone_block_craft');
-  assert.ok(stoneRecipe, 'stone_block_craft should appear when player has >= 2 stone');
+  assert.ok(stoneRecipe, 'stone_block_craft should appear when player has >= 5 stone');
   assert.equal(stoneRecipe.maxBatches, 2);
 
   const res = craftRecipe('stone_block_craft', bag, research);
   assert.equal(res.success, true);
-  assert.equal(bag.getCount('stone'), 3);
+  assert.equal(bag.getCount('stone'), 7);
   assert.equal(bag.getCount('stone_block'), 1);
 
   const stoneBlockSlot = bag.slots.find((s) => s?.itemId === 'stone_block');

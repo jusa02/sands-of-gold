@@ -597,7 +597,17 @@ export class GameHUD {
       const rec = entry.recipe;
       const btn = document.createElement('button');
       btn.className = 'terraria-craft-item';
-      const ingText = rec.ingredients.map((i) => `${i.amount} ${i.itemId}`).join(' + ');
+      const ingText = rec.ingredients
+        .map((i) => `${i.itemId} ${this.state.bag.getCount(i.itemId)}/${i.amount}`)
+        .join(' • ');
+      const ingHtml = rec.ingredients
+        .map((i) => {
+          const have = this.state.bag.getCount(i.itemId);
+          const ok = this.state.economy.godMode || have >= i.amount;
+          const color = ok ? '#4ade80' : '#f87171';
+          return `<span style="color:${color};">${i.itemId} ${formatStackCount(have)}/${i.amount}</span>`;
+        })
+        .join(' · ');
       const updateTooltip = (mods?: { shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }) => {
         const info = resolveCraftBatchCount(rec, this.state.bag, this.state.researchSystem, mods, this.state.economy.godMode);
         const totalOut = info.executed * rec.outputAmount;
@@ -614,7 +624,7 @@ export class GameHUD {
         <span class="terraria-craft-icon">${rec.outputIcon}</span>
         <span class="terraria-craft-meta">
           <span class="terraria-craft-name">${rec.outputName}${rec.outputAmount > 1 ? ` ×${rec.outputAmount}` : ''}</span>
-          <span class="terraria-craft-cost">${ingText}</span>
+          <span class="terraria-craft-cost">${ingHtml}</span>
         </span>
         <span class="terraria-craft-qty">${entry.maxBatches === Number.MAX_SAFE_INTEGER ? '∞' : formatStackCount(entry.maxBatches)}</span>
       `;

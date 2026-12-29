@@ -98,6 +98,7 @@ test('4. Research gating, stability & Wiki: waterwheel gated behind waterwheel_p
   inv.addItem({ itemId: 'wood_block', name: 'Wood Block', icon: '🪵', stackCount: 10, maxStack: UNLIMITED_MAX_STACK, category: 'block' });
   inv.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 10, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
   inv.addItem({ itemId: 'iron_ore', name: 'Iron Ore', icon: '⛓', stackCount: 10, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
+  inv.addItem({ itemId: 'copper_wire', name: 'Copper Wire', icon: '〰', stackCount: 4, maxStack: UNLIMITED_MAX_STACK, category: 'pipe' });
 
   // HAND_CRANK is Tier 0 free; WATERWHEEL is gated
   assert.equal(isToolUnlockedByResearch('HAND_CRANK', rs, false), true);

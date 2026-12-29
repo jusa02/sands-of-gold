@@ -1469,7 +1469,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     warnings: [],
     relatedIds: ['WATER', 'concrete', 'limestone'],
     keywords: ['water', 'bucket', 'concrete', 'crafting'],
-    getLiveStats: () => [{ label: 'Concrete Ratio', value: '1 Water -> 4 Concrete' }],
+    getLiveStats: () => [{ label: 'Concrete Ratio', value: '2 Water + 4 Cement + 4 Sand + 4 Stone -> 4 Concrete' }],
   },
 
   concrete: {
@@ -1478,7 +1478,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     icon: '🧱',
     category: 'Blocks & Insulation',
     summary: 'Refined structural building block crafted via Concrete Batching.',
-    howToUse: ['Craft from Limestone, Sand/Gravel, and Water, then place from your hotbar.'],
+    howToUse: ['Craft from 4 Cement Powder, 4 Sand, 4 Stone, and 2 Water, then place from your hotbar.'],
     interactions: ['Seals rooms and conducts heat at U = 2.15 W/(m²·K).'],
     warnings: ['Can crack under extreme overpressure compared to Steel.'],
     relatedIds: ['SEAL_WALL', 'limestone', 'sand_gravel'],

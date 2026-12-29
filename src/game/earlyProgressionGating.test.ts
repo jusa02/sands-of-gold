@@ -43,9 +43,10 @@ test('3. Research gating: technical blocks and machines are locked until researc
   }
 
   // Concrete recipe is rejected before concrete_batching research
-  inv.addItem({ itemId: 'cement_powder', name: 'Cement Powder', icon: '🌫', stackCount: 2, maxStack: 999, category: 'resource' });
-  inv.addItem({ itemId: 'sand', name: 'Sand', icon: '🟨', stackCount: 2, maxStack: 999, category: 'resource' });
-  inv.addItem({ itemId: 'water', name: 'Water', icon: '🪣', stackCount: 1, maxStack: 999, category: 'resource' });
+  inv.addItem({ itemId: 'cement_powder', name: 'Cement Powder', icon: '🌫', stackCount: 4, maxStack: 999, category: 'resource' });
+  inv.addItem({ itemId: 'sand', name: 'Sand', icon: '🟨', stackCount: 4, maxStack: 999, category: 'resource' });
+  inv.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 4, maxStack: 999, category: 'resource' });
+  inv.addItem({ itemId: 'water', name: 'Water', icon: '🪣', stackCount: 2, maxStack: 999, category: 'resource' });
   assert.equal(craftRecipe('concrete_batch', inv, rs, 1, false).success, false);
 
   // Earn RP and unlock wood_combustion -> concrete_batching -> thermal_insulation -> pressurized_steam

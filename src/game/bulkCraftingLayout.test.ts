@@ -55,12 +55,12 @@ test('2. Ctrl + Mouse 1 (x100): crafts 100x batches with uncapped 10x3 inventory
   const stoneRecipe = CRAFTING_RECIPES.find((r) => r.id === 'stone_block_craft')!;
   assert.ok(stoneRecipe);
 
-  // 250 stone -> Ctrl+Click crafts 100 batches (200 stone -> 100 stone_block)
+  // 550 stone -> Ctrl+Click crafts 100 batches (500 stone -> 100 stone_block)
   bag.addItem({
     itemId: 'stone',
     name: 'Stone',
     icon: '🪨',
-    stackCount: 250,
+    stackCount: 550,
     maxStack: Number.MAX_SAFE_INTEGER,
     category: 'resource',
   });

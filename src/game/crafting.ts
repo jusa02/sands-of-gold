@@ -181,8 +181,9 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputToolId: 'WATERWHEEL',
     requiredResearchId: 'waterwheel_power',
     ingredients: [
-      { itemId: 'wood_block', amount: 4 },
-      { itemId: 'iron_ore', amount: 2 },
+      { itemId: 'wood_block', amount: 8 },
+      { itemId: 'iron_ore', amount: 6 },
+      { itemId: 'copper_wire', amount: 4 },
     ],
   },
   {
@@ -233,7 +234,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputMaxStack: 999,
     outputCategory: 'block',
     outputToolId: 'STONE_BLOCK',
-    ingredients: [{ itemId: 'stone', amount: 2 }],
+    ingredients: [{ itemId: 'stone', amount: 5 }],
   },
   {
     id: 'concrete_batch',
@@ -247,9 +248,10 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputUValue: 2.15,
     requiredResearchId: 'concrete_batching',
     ingredients: [
-      { itemId: 'cement_powder', amount: 2 },
-      { itemId: 'sand', amount: 2 },
-      { itemId: 'water', amount: 1 },
+      { itemId: 'cement_powder', amount: 4 },
+      { itemId: 'sand', amount: 4 },
+      { itemId: 'stone', amount: 4 },
+      { itemId: 'water', amount: 2 },
     ],
   },
   {
@@ -264,8 +266,9 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputUValue: 0.2,
     requiredResearchId: 'thermal_insulation',
     ingredients: [
-      { itemId: 'sand_gravel', amount: 2 },
-      { itemId: 'quartz_silicon', amount: 1 },
+      { itemId: 'sand_gravel', amount: 4 },
+      { itemId: 'quartz_silicon', amount: 2 },
+      { itemId: 'stone_block', amount: 1 },
     ],
   },
   {
@@ -280,8 +283,9 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputUValue: 0.05,
     requiredResearchId: 'thermal_insulation',
     ingredients: [
-      { itemId: 'insulation_block', amount: 2 },
-      { itemId: 'lead_ore', amount: 1 },
+      { itemId: 'insulation_block', amount: 4 },
+      { itemId: 'lead_ore', amount: 3 },
+      { itemId: 'copper_ore', amount: 2 },
     ],
   },
   {
@@ -296,8 +300,9 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputUValue: 0.08,
     requiredResearchId: 'thermal_insulation',
     ingredients: [
-      { itemId: 'insulation_block', amount: 2 },
-      { itemId: 'stone_block', amount: 2 },
+      { itemId: 'insulation_block', amount: 4 },
+      { itemId: 'SEAL_WALL', amount: 4 },
+      { itemId: 'copper_ore', amount: 4 },
     ],
   },
   {
@@ -311,8 +316,25 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputToolId: 'ONE_WAY_VALVE',
     requiredResearchId: 'pressurized_steam',
     ingredients: [
-      { itemId: 'stone_block', amount: 2 },
-      { itemId: 'copper_ore', amount: 1 },
+      { itemId: 'stone_block', amount: 4 },
+      { itemId: 'copper_ore', amount: 3 },
+      { itemId: 'iron_ore', amount: 2 },
+    ],
+  },
+  {
+    id: 'blower_craft',
+    name: 'Overpressure Blower',
+    outputItemId: 'BLOWER',
+    outputName: 'Blower',
+    outputIcon: '➤',
+    outputAmount: 1,
+    outputCategory: 'machine',
+    outputToolId: 'BLOWER',
+    requiredResearchId: 'pressurized_steam',
+    ingredients: [
+      { itemId: 'stone_block', amount: 4 },
+      { itemId: 'iron_ore', amount: 4 },
+      { itemId: 'copper_wire', amount: 4 },
     ],
   },
 ];
