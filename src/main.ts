@@ -28,6 +28,9 @@ import { getBlockMaxHpForCell } from './simulation/blockHealth';
 import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
+import { STORAGE_ZONE_REFRESH_INTERVAL_TICKS } from './simulation/storageZone';
+
+const explicitTankIndices = new Int32Array(256);
 import { GameHUD } from './ui/hud';
 import { computeSolidNeighborMask, computeThermalGlowRatio, hash2D } from './ui/renderDetails';
 import { isWireToolActive, stepWireOverlayAlpha } from './ui/wireOverlay';
@@ -515,6 +518,19 @@ function performUndo(): void {
 
 function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
   if (!state.started || hud.isModalOpen()) return;
+
+  if (state.activeTool === 'STORAGE_ZONE_BRUSH') {
+    if (engine.inBounds(gx, gy)) {
+      const tx = Math.floor(gx / TILE_SIZE);
+      const ty = Math.floor(gy / TILE_SIZE);
+      if (isRight) {
+        state.storageZone.eraseCircle(tx, ty, 1);
+      } else {
+        state.storageZone.paintCircle(tx, ty, 1);
+      }
+    }
+    return;
+  }
 
   const isRangedWeapon = state.activeTool === 'FLAMETHROWER' || state.activeTool === 'EXPLOSIVE_LAUNCHER';
   if (!isRangedWeapon) {
@@ -1735,6 +1751,26 @@ function renderScene(): void {
       }
     }
 
+    if (state.activeTool === 'STORAGE_ZONE_BRUSH' || state.overlayMode !== 'NONE') {
+      const { indices, count } = state.storageZone.getActiveIndices();
+      if (count > 0) {
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.24)';
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.7)';
+        ctx.lineWidth = 1;
+        for (let k = 0; k < count; k++) {
+          const ti = indices[k];
+          const tx = ti % TILES_W;
+          const ty = (ti / TILES_W) | 0;
+          if (tx < txMin || tx > txMax || ty < tyMin || ty > tyMax) continue;
+          const sx = offsetX + tx * size;
+          const sy = offsetY + ty * size;
+          ctx.fillRect(sx, sy, size, size);
+          ctx.strokeRect(sx + 0.5, sy + 0.5, Math.max(1, size - 1), Math.max(1, size - 1));
+          drawCalls += 2;
+        }
+      }
+    }
+
     // Subtle crack overlays on damaged solid blocks
     for (let ty = tyMin; ty <= tyMax; ty++) {
       for (let tx = txMin; tx <= txMax; tx++) {
@@ -2194,34 +2230,46 @@ function frame(now: number): void {
       if ((engine.tick & 15) === 0) {
         hud.syncTopBar();
       }
-      if ((engine.tick & 3) === 0) {
-        let thermalJ = 0;
-        let pressureJ = 0;
+      if (engine.tick % STORAGE_ZONE_REFRESH_INTERVAL_TICKS === 0 || state.storageZone.isDirty()) {
+        let tankCount = 0;
         const tx0 = Math.max(0, (simX0 / TILE_SIZE) | 0);
         const ty0 = Math.max(0, (simY0 / TILE_SIZE) | 0);
         const tx1 = Math.min(TILES_W - 1, (simX1 / TILE_SIZE) | 0);
         const ty1 = Math.min(TILES_H - 1, (simY1 / TILE_SIZE) | 0);
-        const ambientC = state.climate.ambientTemp;
-        for (let ty = ty0; ty <= ty1; ty++) {
-          for (let tx = tx0; tx <= tx1; tx++) {
-            const ti = ty * TILES_W + tx;
-            const p = engine.air.pressureGrid[ti];
-            if (p > 0.5) {
-              pressureJ += Math.min(5000, p) * 1000 * 0.12;
-            }
-            const tAir = engine.air.airTempGrid[ti];
-            const isTank = engine.machines[ti].type === MachineType.INSULATED_TANK;
-            if (tAir > ambientC + 5 && (isTank || engine.air.sealedMask[ti] === 0)) {
-              thermalJ += (tAir - ambientC) * (isTank ? 1800 : 120);
+        const cx0 = (tx0 / MACHINE_CHUNK_TILES) | 0;
+        const cy0 = (ty0 / MACHINE_CHUNK_TILES) | 0;
+        const cx1 = (tx1 / MACHINE_CHUNK_TILES) | 0;
+        const cy1 = (ty1 / MACHINE_CHUNK_TILES) | 0;
+        for (let cy = cy0; cy <= cy1 && tankCount < explicitTankIndices.length; cy++) {
+          for (let cx = cx0; cx <= cx1 && tankCount < explicitTankIndices.length; cx++) {
+            if (engine.chunkMachineCount[cy * MACHINE_CHUNKS_W + cx] === 0) continue;
+            const bx0 = Math.max(tx0, cx * MACHINE_CHUNK_TILES);
+            const by0 = Math.max(ty0, cy * MACHINE_CHUNK_TILES);
+            const bx1 = Math.min(tx1, (cx + 1) * MACHINE_CHUNK_TILES - 1);
+            const by1 = Math.min(ty1, (cy + 1) * MACHINE_CHUNK_TILES - 1);
+            for (let ty = by0; ty <= by1 && tankCount < explicitTankIndices.length; ty++) {
+              for (let tx = bx0; tx <= bx1 && tankCount < explicitTankIndices.length; tx++) {
+                const ti = ty * TILES_W + tx;
+                if (engine.machines[ti].type === MachineType.INSULATED_TANK) {
+                  explicitTankIndices[tankCount++] = ti;
+                }
+              }
             }
           }
         }
+        const scoped = state.storageZone.computeScopedStorageEnergy(
+          engine.air,
+          state.climate.ambientTemp,
+          explicitTankIndices,
+          tankCount
+        );
+        state.storageZone.markClean();
         const prevSummary = state.storageRegistry.getSummary();
         const prevTotal = prevSummary.thermalJ + prevSummary.pressureJ;
-        const nextTotal = thermalJ + pressureJ;
-        const rateW = (nextTotal - prevTotal) / (4 / 60);
-        state.storageRegistry.setWorldThermalStorage(thermalJ, rateW * 0.5);
-        state.storageRegistry.setWorldPressureStorage(pressureJ, rateW * 0.5);
+        const nextTotal = scoped.thermalJ + scoped.pressureJ;
+        const rateW = (nextTotal - prevTotal) / (STORAGE_ZONE_REFRESH_INTERVAL_TICKS / 60);
+        state.storageRegistry.setWorldThermalStorage(scoped.thermalJ, rateW * 0.5);
+        state.storageRegistry.setWorldPressureStorage(scoped.pressureJ, rateW * 0.5);
         hud.updateStoredEnergyHud();
       }
       hud.recordEnergySample(1 / Math.max(10, state.settings.simTickRateHz), engine.air.gridSupplyW);

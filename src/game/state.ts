@@ -27,6 +27,7 @@ import { EnergyStorageRegistry } from '../simulation/energyStorage';
 import { EnergyUpgradeSystem, EnergyUpgradesSaveState } from './energyUpgrades';
 import { GoldShopSaveState, GoldShopSystem } from './goldShop';
 import { TutorialSaveState, TutorialSystem } from './tutorial';
+import { EnergyStorageZoneMask } from '../simulation/storageZone';
 
 export type ToolId =
   | 'HAND'
@@ -83,6 +84,7 @@ export type ToolId =
   | 'ELECTROLYSIS_CELL'
   | 'CRUSHED_ORE'
   | 'GOLD_NUGGET'
+  | 'STORAGE_ZONE_BRUSH'
   | 'DEMOLISH';
 
 export type OverlayMode = 'NONE' | 'PRESSURE' | 'HEAT' | 'WIND';
@@ -173,6 +175,7 @@ export interface SaveDataV1 {
     storedGold?: number;
   }>;
   wireIndices?: number[];
+  storageZoneIndices?: number[];
 }
 
 export const SAVE_STORAGE_KEY = 'sands_of_gold_save_v1';
@@ -259,6 +262,7 @@ export class GameState {
   readonly storageRegistry = new EnergyStorageRegistry();
   readonly goldShop = new GoldShopSystem();
   readonly tutorial = new TutorialSystem();
+  readonly storageZone = new EnergyStorageZoneMask(TILES_W, TILES_H);
 
   activeTool: ToolId = 'HAND';
   placeDir: -1 | 1 = 1;
@@ -527,6 +531,7 @@ export class GameState {
       cellsRle,
       machinesList,
       wireIndices,
+      storageZoneIndices: this.storageZone.toJSON(),
     };
   }
 
@@ -558,6 +563,7 @@ export class GameState {
     this.energyUpgrades.fromJSON(data.energyUpgrades);
     this.goldShop.fromJSON(data.goldShop);
     this.tutorial.fromJSON(data.tutorial);
+    this.storageZone.fromJSON(data.storageZoneIndices);
     this.treeFarm.fromJSON(data.saplings);
     this.powerGrid.surplusEnergyJ = Math.max(0, data.gridEnergyJ ?? 0);
     if (data.godMode) {

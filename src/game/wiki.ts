@@ -787,18 +787,19 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     category: 'Power & Storage',
     summary: 'Modular energy buffers—Compressed Air (CAES), Thermal Batteries, Flywheels, and Pumped Hydro—that smooth grid spikes.',
     howToUse: [
+      'Open the Stored Energy modal and click "Paint Storage Zone" to mark tiles that count toward stored Thermal & Pressure energy.',
       'Charge during surplus Wind or Steam generation and discharge during peak demand.',
     ],
     interactions: [
-      'Flywheels absorb sudden inrush current sags; Thermal Batteries store heat for steam boiling.',
+      'Only painted storage zones and explicit Insulated Tanks count toward Stored Energy—ambient outdoor water is ignored.',
     ],
     warnings: [
-      'Overspeeding a Flywheel without bearing maintenance risks rupture.',
+      'You must paint your storage area for custom chambers to appear in the Stored Energy readout.',
     ],
-    relatedIds: ['WIND_TURBINE', 'STEAM_TURBINE', 'ELECTRIC_HEATER'],
-    keywords: ['battery', 'flywheel', 'caes', 'thermal battery', 'storage'],
+    relatedIds: ['WIND_TURBINE', 'STEAM_TURBINE', 'ELECTRIC_HEATER', 'INSULATED_TANK'],
+    keywords: ['battery', 'flywheel', 'caes', 'thermal battery', 'storage', 'zone', 'paint'],
     getLiveStats: () => [
-      { label: 'Modules', value: 'CAES / Thermal / Flywheel / Hydro' },
+      { label: 'Modules', value: 'Painted Zones / Tanks / Flywheel' },
       { label: 'Net Conservation', value: 'Realistic Losses' },
     ],
   },
@@ -811,14 +812,14 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     summary: '2×2 insulated storage vessel for hot Water, pressurized Steam, or Molten Metal with 10× slower heat loss.',
     howToUse: [
       'Place as a 2×2 vessel and fill with hot Water, Steam, or Molten Metal.',
-      'Pair with a One-Way Valve to release steam or heat on demand.',
+      'For custom insulated rooms, paint the storage area using the Paint Storage Zone tool in the Stored Energy panel.',
     ],
     interactions: [
       'Reduces thermal decay of stored fluids/gases inside its footprint (U = 0.08).',
       'Stored Molten Metal boils contacting Water into Steam and solidifies below 1050 °C.',
     ],
     warnings: [
-      'Monitor Stored Energy readout for total Thermal + Pressure + Electric reserves.',
+      'Monitor Stored Energy readout for painted-zone + tank reserves.',
     ],
     relatedIds: ['MOLTEN_METAL', 'ONE_WAY_VALVE', 'ENERGY_STORAGE', 'STEAM_TURBINE'],
     keywords: ['tank', 'insulated', 'thermal', 'storage', 'molten', 'vessel'],

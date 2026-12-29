@@ -1553,6 +1553,8 @@ export class GameHUD {
       const nextRpW = this.state.researchSystem.powerThresholdForPoint();
       const stored = this.state.storageRegistry.getSummary();
       const rateSign = stored.netChargeRateW >= 0 ? '+' : '-';
+      const paintedCount = this.state.storageZone.getPaintedCount();
+      const paintingActive = this.state.activeTool === 'STORAGE_ZONE_BRUSH';
       this.modalContainer.innerHTML = `
         <div class="modal-card energy-graph-modal">
           <div class="modal-header">
@@ -1572,11 +1574,30 @@ export class GameHUD {
             <div class="energy-graph-stat">Pressure<b>${formatStoredEnergy(stored.pressureJ)}</b></div>
             <div class="energy-graph-stat">Electric / Mech<b>${formatStoredEnergy(stored.electricMechanicalJ)}</b></div>
           </div>
+          <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:#94a3b8;">Paint a Storage Zone (${paintedCount} tiles) to track custom chambers — ambient water is ignored.</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn ${paintingActive ? 'btn-accent' : 'btn-primary'}" id="btn-paint-storage-zone" style="font-size:11px;padding:4px 10px;">🖌 ${paintingActive ? 'Painting Active' : 'Paint Storage Zone'}</button>
+              <button class="btn" id="btn-clear-storage-zone" style="font-size:11px;padding:4px 10px;" ${paintedCount > 0 ? '' : 'disabled'}>Clear Zones</button>
+            </div>
+          </div>
           <div style="margin-top:6px;font-size:11px;color:#94a3b8;text-align:right;">Net Charge/Discharge Rate: <b style="color:#f8fafc;">${rateSign}${formatWattsLabel(Math.abs(stored.netChargeRateW))}</b></div>
         </div>
       `;
       const expCanvas = this.modalContainer.querySelector('#energy-graph-expanded-canvas') as HTMLCanvasElement;
       this.drawEnergyGraphCanvas(expCanvas, true);
+      this.modalContainer.querySelector('#btn-paint-storage-zone')!.addEventListener('click', () => {
+        this.state.activeTool = 'STORAGE_ZONE_BRUSH';
+        this.closeModals();
+        this.renderHotbar();
+      });
+      this.modalContainer.querySelector('#btn-clear-storage-zone')!.addEventListener('click', () => {
+        this.state.storageZone.clear();
+        this.state.storageRegistry.setWorldThermalStorage(0, 0);
+        this.state.storageRegistry.setWorldPressureStorage(0, 0);
+        this.updateStoredEnergyHud();
+        this.renderModal();
+      });
       this.modalContainer.querySelector('#modal-close')!.addEventListener('click', () => this.closeModals());
       this.modalContainer.onclick = (e) => {
         if (e.target === this.modalContainer) {

@@ -95,7 +95,7 @@ export const TECH_TUTORIAL_DEFS: Record<string, TechTutorialDef> = {
     title: 'Thermal Insulation & Tanks',
     bullets: [
       'Place Insulation (U = 0.2) or Super Insulation (U = 0.05) to cut heat loss.',
-      'Use Insulated Tanks to store hot water or molten metal.',
+      'Use Insulated Tanks or paint a Storage Zone in the Stored Energy panel to track reserves.',
     ],
     wikiEntryIds: ['insulation_block', 'super_insulation_block', 'INSULATED_TANK'],
   },
