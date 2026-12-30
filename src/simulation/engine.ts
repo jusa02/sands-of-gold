@@ -59,6 +59,11 @@ import {
   packColor,
   pixelColorFor,
 } from './materials';
+import {
+  evaluateSteamCellState,
+  isCondensableSolidMaterial,
+  MistMoteBuffer,
+} from './vaporCondensation';
 
 export const CHUNK_SIZE = 32;
 export const CHUNKS_W = GRID_W / CHUNK_SIZE; // 75
@@ -113,6 +118,8 @@ export class SandEngine {
 
   tick = 0;
   scheduler = new SimScheduler();
+  readonly mistMotes = new MistMoteBuffer();
+  private condensationsThisTick = 0;
   lastSimCoreMs = 0;
   lastSimSecondaryMs = 0;
   lastActiveCells = 0;
@@ -552,6 +559,8 @@ export class SandEngine {
     const fallbackClimate = climate ?? new ClimateSystem();
 
     // Core always-on pass: machines, projectiles, water/powder flow, fire/evaporation, power grid
+    this.condensationsThisTick = 0;
+    this.mistMotes.step(1 / 60, fallbackClimate.wind * 12);
     this.stepMachines();
     this.stepProjectiles();
 
@@ -1393,16 +1402,58 @@ export class SandEngine {
       const tx = (x / TILE_SIZE) | 0;
       const ty = (y / TILE_SIZE) | 0;
       const airT = this.air.getAirTemp(tx, ty);
-      const localT = Math.min(this.temp[i], airT);
-      if (y <= 2 || localT < 5) {
+
+      let hasCoolSolidContact = false;
+      let contactSurfaceTempC = airT;
+      for (let d = 0; d < 4; d++) {
+        const sx = d === 0 ? x - 1 : d === 1 ? x + 1 : x;
+        const sy = d === 2 ? y - 1 : d === 3 ? y + 1 : y;
+        if (!this.inBounds(sx, sy)) continue;
+        const sMat = this.cells[sy * GRID_W + sx];
+        const isSolidMach = this.isSolidBlocked(sx, sy);
+        if (isSolidMach || isCondensableSolidMaterial(sMat)) {
+          hasCoolSolidContact = true;
+          const surfT = this.temp[sy * GRID_W + sx];
+          if (Number.isFinite(surfT)) {
+            contactSurfaceTempC = surfT;
+          }
+          break;
+        }
+      }
+
+      const res = evaluateSteamCellState({
+        y,
+        cellTempC: this.temp[i],
+        airTempC: airT,
+        life: this.life[i],
+        hasCoolSolidContact,
+        contactSurfaceTempC,
+        condensationsThisTick: this.condensationsThisTick,
+      });
+
+      if (res.action === 'despawn_top') {
+        this.cells[i] = Material.EMPTY;
+        this.life[i] = 0;
+        return;
+      }
+      if (res.action === 'condense_surface') {
         this.cells[i] = Material.WATER;
         this.life[i] = 0;
+        this.condensationsThisTick++;
         this.wakeChunkAtPixel(x, y);
         return;
       }
-      if (this.life[i] > 1) {
-        this.life[i]--;
+      if (res.action === 'dissipate') {
+        this.cells[i] = Material.EMPTY;
+        this.life[i] = 0;
+        if (res.spawnMistMote && (this.tick & 3) === 0) {
+          this.mistMotes.spawn(x, y, (this.rand() - 0.5) * 8, -4 - this.rand() * 6, 1.2);
+        }
+        return;
       }
+
+      this.temp[i] = Math.round(res.nextTempC);
+      this.life[i] = res.nextLife;
       this.wakeChunkAtPixel(x, y);
 
       const ti = ty * TILES_W + tx;

@@ -555,14 +555,14 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     name: 'Steam',
     icon: '☁',
     category: 'Heat & Fuels',
-    summary: 'Rising hot gas formed when Water boils; drives Steam Turbines and condenses back to Water below 5 °C or at the sky ceiling.',
+    summary: 'Rising hot vapor formed when Water boils; drives Steam Turbines, dilutes in open air, and condenses on cool solid surfaces.',
     howToUse: [
       'Channel rising Steam through ducts or shafts into a Steam Turbine.',
-      'Use a Condenser to recover liquid Water for closed loops.',
+      'Route vapor against a cooled roof, overhang, or Condenser (< 45 °C) to recover liquid Water droplets.',
     ],
     interactions: [
-      'Rises buoyantly and carries thermal energy upward.',
-      'Only condenses back to Water below 5 °C or upon reaching the top of the map.',
+      'Rises buoyantly, cools toward ambient air, and dissipates into brief visual mist in open air instead of raining from mid-air.',
+      'Condenses into liquid Water only when contacting a solid surface below dew point (<= 45 °C) or inside a Condenser.',
       `Open air only converts to or sustains Steam at >= ${AIR_STEAM_THRESHOLD_TEMP_C} °C (${AIR_STEAM_THRESHOLD_TEMP_K} K); liquid Water requires direct contact with a hot solid/material (>= 100 °C) to boil and never boils in air alone.`,
     ],
     warnings: [

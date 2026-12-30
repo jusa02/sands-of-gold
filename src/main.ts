@@ -2174,6 +2174,19 @@ function renderScene(): void {
     ctx.stroke();
   }
 
+  // Render brief visual-only ambient mist motes (viewport-culled, zero allocations)
+  const mist = engine.mistMotes;
+  for (let mi = 0; mi < mist.capacity; mi++) {
+    const rem = mist.life[mi];
+    if (rem <= 0) continue;
+    const mx = mist.x[mi];
+    const my = mist.y[mi];
+    if (!isPointInViewport(mx, my, camVp)) continue;
+    const alpha = Math.max(0, Math.min(0.32, (rem / Math.max(0.1, mist.maxLife[mi])) * 0.32));
+    ctx.fillStyle = `rgba(210, 228, 245, ${alpha.toFixed(2)})`;
+    ctx.fillRect(offsetX + mx * z, offsetY + my * z, Math.max(1.5, z * 0.9), Math.max(1.5, z * 0.9));
+  }
+
   // Render gravity-affected burning flamethrower droplets (viewport-culled)
   for (const d of flamethrower.droplets) {
     if (!isPointInViewport(d.x, d.y, camVp)) continue;
