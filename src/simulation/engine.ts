@@ -33,6 +33,7 @@ import {
 import { stepWaterMotion } from './waterConvection';
 import { stepStoneMillProgress } from './stoneMill';
 import { GRINDER_MAX_WATTS, stepGrinderProgress } from './grinder';
+import { stepSandGoldEntry } from './sandGoldEntry';
 import {
   CostMap,
   GRID_H,
@@ -1076,30 +1077,22 @@ export class SandEngine {
         this.wakeChunkAtPixel(x, y);
       }
     } else if (mat === Material.SAND) {
-      let waterIdx = -1;
-      if (y > 0 && this.cells[(y - 1) * GRID_W + x] === Material.WATER) waterIdx = (y - 1) * GRID_W + x;
-      else if (y + 1 < GRID_H && this.cells[(y + 1) * GRID_W + x] === Material.WATER) waterIdx = (y + 1) * GRID_W + x;
-      else if (x > 0 && this.cells[y * GRID_W + (x - 1)] === Material.WATER) waterIdx = y * GRID_W + (x - 1);
-      else if (x + 1 < GRID_W && this.cells[y * GRID_W + (x + 1)] === Material.WATER) waterIdx = y * GRID_W + (x + 1);
-
-      if (waterIdx >= 0) {
-        if (this.life[i] < 12) {
-          this.life[i]++;
-          this.wakeChunkAtPixel(x, y);
-        } else {
-          const yieldGold = this.rand() < getGoldPanningYieldChance(this.panningLevel);
-          this.life[i] = 0;
-          if (yieldGold) {
-            this.cells[waterIdx] = Material.GOLD;
-            this.life[waterIdx] = 0;
-            this.updated[waterIdx] = stamp;
-            this.wakeChunkAtPixel(x, y);
-            this.callbacks.onReaction?.('wet');
-            return;
-          }
-        }
-      } else if (this.life[i] > 0) {
-        this.life[i]--;
+      const washRes = stepSandGoldEntry(
+        this.cells,
+        this.life,
+        GRID_W,
+        GRID_H,
+        x,
+        y,
+        getGoldPanningYieldChance(this.panningLevel),
+        () => this.rand()
+      );
+      if (washRes.spawnedGold && washRes.waterIdx >= 0) {
+        this.updated[washRes.waterIdx] = stamp;
+        this.wakeChunkAtPixel(x, y);
+        this.wakeChunkAtPixel(washRes.waterIdx % GRID_W, (washRes.waterIdx / GRID_W) | 0);
+        this.callbacks.onReaction?.('wet');
+        return;
       }
     }
 

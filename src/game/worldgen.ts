@@ -257,6 +257,60 @@ export function generateWorld(engine: SandEngine, seed: number): void {
   engine.placeMachine(sinkTx - 5, groundTy - 1, 34 /* MachineType.GOLD_BASIN */, 1, {}, 0);
   engine.placeMachine(sinkTx + 8, groundTy - 2, 35 /* MachineType.GOLD_SHOP */, 1, {}, 0);
 
+  // Near-spawn resource staging deposits (left of the flat starter pad, 1032..1090)
+  // 1. Stone-lined Water test cistern (1052..1068)
+  const cisternY0 = surfaceY[1060];
+  for (let x = 1051; x <= 1069; x++) {
+    for (let y = cisternY0 - 4; y <= cisternY0 + 5; y++) {
+      if (!engine.inBounds(x, y)) continue;
+      if (x === 1051 || x === 1069 || y === cisternY0 + 5) {
+        engine.setCellQuiet(x, y, Material.STONE);
+      } else {
+        engine.setCellQuiet(x, y, Material.WATER);
+      }
+    }
+  }
+  // 2. Sand & Dirt test piles on stone pads (1072..1089)
+  const pileBaseY = surfaceY[1080];
+  for (let x = 1072; x <= 1089; x++) {
+    if (engine.inBounds(x, pileBaseY)) engine.setCellQuiet(x, pileBaseY, Material.STONE);
+    const mat = x <= 1080 ? Material.SAND : Material.DIRT;
+    for (let y = pileBaseY - 6; y < pileBaseY; y++) {
+      if (engine.inBounds(x, y) && engine.getCell(x, y) === Material.EMPTY) {
+        engine.setCellQuiet(x, y, mat);
+      }
+    }
+  }
+  // 3. Loose/minable Stone outcrop (1040..1048)
+  const stoneOutY = surfaceY[1044];
+  for (let x = 1040; x <= 1048; x++) {
+    for (let y = stoneOutY - 7; y < stoneOutY; y++) {
+      if (engine.inBounds(x, y) && engine.getCell(x, y) === Material.EMPTY) {
+        engine.setCellQuiet(x, y, Material.STONE);
+      }
+    }
+  }
+  // 4. Starter Wood tree (1034)
+  const treeBaseY = surfaceY[1034];
+  for (let h = 1; h <= 12; h++) {
+    for (let w = -1; w <= 1; w++) {
+      if (engine.inBounds(1034 + w, treeBaseY - h)) {
+        engine.setCellQuiet(1034 + w, treeBaseY - h, Material.WOOD_LOG);
+      }
+    }
+  }
+  for (let dy = -6; dy <= 2; dy++) {
+    for (let dx = -6; dx <= 6; dx++) {
+      if (dx * dx + dy * dy <= 36) {
+        const lx = 1034 + dx;
+        const ly = treeBaseY - 12 + dy;
+        if (engine.inBounds(lx, ly) && engine.getCell(lx, ly) === Material.EMPTY) {
+          engine.setCellQuiet(lx, ly, Material.LEAF);
+        }
+      }
+    }
+  }
+
   // Unified single-biome atmosphere (15°C ambient baseline, 1.0 bar)
   engine.air.reset(15);
 
