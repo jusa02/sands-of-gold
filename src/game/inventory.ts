@@ -45,6 +45,7 @@ export class InventorySystem {
   activeHotbarIndex = 0; // 0..9
   inventoryOpen = false;
   heldItem: InventoryItem | null = null;
+  onChange?: () => void;
 
   getActiveHotbarItem(): InventoryItem | null {
     return this.slots[this.activeHotbarIndex] ?? null;
@@ -86,13 +87,18 @@ export class InventorySystem {
    */
   addItem(item: InventoryItem): number {
     if (!item || !Number.isFinite(item.stackCount) || item.stackCount <= 0) return 0;
-    const maxStack = normalizeMaxStack(item.maxStack);
-    let remaining = Math.floor(item.stackCount);
+    const normalizedItem: InventoryItem =
+      item.itemId === 'wet_sand'
+        ? { ...item, itemId: 'sand', name: 'Sand', icon: '🟨', toolId: 'SAND_BLOCK' }
+        : item;
+    const maxStack = normalizeMaxStack(normalizedItem.maxStack);
+    const initial = Math.floor(normalizedItem.stackCount);
+    let remaining = initial;
 
     // 1. Fill existing matching stacks
     for (let i = 0; i < TOTAL_SLOTS && remaining > 0; i++) {
       const slot = this.slots[i];
-      if (slot && slot.itemId === item.itemId) {
+      if (slot && slot.itemId === normalizedItem.itemId) {
         const slotMax = normalizeMaxStack(slot.maxStack);
         slot.maxStack = slotMax;
         if (slot.stackCount < slotMax) {
@@ -108,11 +114,14 @@ export class InventorySystem {
     for (let i = 0; i < TOTAL_SLOTS && remaining > 0; i++) {
       if (!this.slots[i]) {
         const add = Math.min(maxStack, remaining);
-        this.slots[i] = { ...item, maxStack, stackCount: add };
+        this.slots[i] = { ...normalizedItem, maxStack, stackCount: add };
         remaining -= add;
       }
     }
 
+    if (remaining < initial) {
+      this.onChange?.();
+    }
     return remaining;
   }
 
@@ -294,6 +303,7 @@ export class InventorySystem {
         if (slot.stackCount <= 0) this.slots[i] = null;
       }
     }
+    this.onChange?.();
     return true;
   }
   /** Shift-click quick-move between hotbar (0..9) and main bag (10..79) */

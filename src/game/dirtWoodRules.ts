@@ -150,7 +150,6 @@ export interface MaterialLootDef {
 export const MATERIAL_LOOT_MAP: MaterialLootDef[] = [
   { material: 1, itemId: 'dirt', name: 'Dirt', icon: '🟫', toolId: 'DIRT_BLOCK' }, // DIRT
   { material: 2, itemId: 'sand', name: 'Sand', icon: '🟨', toolId: 'SAND_BLOCK' }, // SAND
-  { material: 4, itemId: 'wet_sand', name: 'Wet Sand', icon: '🟧' }, // WET_SAND
   { material: 7, itemId: 'gold_dust', name: 'Gold Dust', icon: '✨', toolId: 'GOLD_DUST' }, // GOLD
   { material: 30, itemId: 'crushed_ore', name: 'Crushed Ore', icon: '🪨', toolId: 'CRUSHED_ORE' }, // CRUSHED_ORE
   { material: 33, itemId: 'gold_nugget', name: 'Gold Nugget', icon: '🪙', toolId: 'GOLD_NUGGET' }, // GOLD_NUGGET

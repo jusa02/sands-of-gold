@@ -30,6 +30,7 @@ import {
   DIRT_WATER_SOAK_TICKS,
   stepDirtWaterSoak,
 } from '../game/dirtWoodRules';
+import { stepWaterMotion } from './waterConvection';
 import {
   CostMap,
   GRID_H,
@@ -1077,10 +1078,8 @@ export class SandEngine {
           const yieldGold = this.rand() < getGoldPanningYieldChance(this.panningLevel);
           this.life[i] = 0;
           if (yieldGold) {
-            this.cells[i] = Material.WET_SAND;
             this.cells[waterIdx] = Material.GOLD;
             this.life[waterIdx] = 0;
-            this.updated[i] = stamp;
             this.updated[waterIdx] = stamp;
             this.wakeChunkAtPixel(x, y);
             this.callbacks.onReaction?.('wet');
@@ -1135,6 +1134,27 @@ export class SandEngine {
         this.swapCells(x, y, x - dir, y + 1, stamp);
         return;
       }
+    } else if (mat === Material.WATER) {
+      stepWaterMotion({
+        x,
+        y,
+        width: GRID_W,
+        height: GRID_H,
+        cells: this.cells,
+        temp: this.temp,
+        getEffectiveTempC: (wx, wy) => {
+          const wi = wy * GRID_W + wx;
+          const pT = this.temp[wi];
+          const cT = this.air.getCellTemp((wx / TILE_SIZE) | 0, (wy / TILE_SIZE) | 0);
+          return Math.max(pT, cT);
+        },
+        isSolidBlocked: (wx, wy) => this.isSolidBlocked(wx, wy),
+        canDisplaceWater: (nx, ny) => this.canDisplace(mat, nx, ny),
+        canMoveDiagonally: (x1, y1, x2, y2) => this.canMoveDiagonally(x1, y1, x2, y2),
+        rand: () => this.rand(),
+        swapCells: (x1, y1, x2, y2) => this.swapCells(x1, y1, x2, y2, stamp),
+      });
+      return;
     } else if (def.state === MaterialState.LIQUID) {
       if (this.canDisplace(mat, x, y + 1)) {
         this.swapCells(x, y, x, y + 1, stamp);
@@ -1575,9 +1595,9 @@ export class SandEngine {
                     continue;
                   }
 
-                  if (mat === Material.WET_SAND || mat === Material.WET_SEED) {
+                  if (mat === Material.WET_SEED) {
                     if (tile.clogged) continue;
-                    const goldChance = mat === Material.WET_SEED ? 0.4 : 0.25;
+                    const goldChance = 0.4;
                     if (this.rand() < goldChance) {
                       if (this.inBounds(x, botY) && !this.isSolidBlocked(x, botY)) {
                         const bi = botY * GRID_W + x;

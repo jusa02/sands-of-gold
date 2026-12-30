@@ -3,7 +3,6 @@ export const enum Material {
   DIRT = 1,
   SAND = 2,
   WATER = 3,
-  WET_SAND = 4,
   RESIDUE = 5,
   BURNT_RESIDUE = 6,
   GOLD = 7,
@@ -111,19 +110,6 @@ export const MATERIALS: Record<Material, MaterialDef> = {
     color: [44, 130, 212],
     noise: 10,
     dispersion: 5,
-  },
-  [Material.WET_SAND]: {
-    id: Material.WET_SAND,
-    name: 'Wet Sand',
-    description: 'Heavy slurry. Feed into a Shaker to extract Gold.',
-    state: MaterialState.POWDER,
-    density: 65,
-    specificHeat: 2.4,
-    conductivity: 0.35,
-    flammable: false,
-    color: [148, 114, 62],
-    noise: 12,
-    dispersion: 0,
   },
   [Material.RESIDUE]: {
     id: Material.RESIDUE,
@@ -579,7 +565,6 @@ export function isDiggable(mat: Material): boolean {
   return (
     mat === Material.DIRT ||
     mat === Material.SAND ||
-    mat === Material.WET_SAND ||
     mat === Material.RESIDUE ||
     mat === Material.BURNT_RESIDUE ||
     mat === Material.GOLD ||

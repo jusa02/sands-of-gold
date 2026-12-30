@@ -1074,7 +1074,6 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           mat === Material.LEAF ||
           mat === Material.DIRT ||
           mat === Material.SAND ||
-          mat === Material.WET_SAND ||
           mat === Material.SAND_GRAVEL ||
           mat === Material.GOLD ||
           mat === Material.STONE ||

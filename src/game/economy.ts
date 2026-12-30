@@ -39,7 +39,7 @@ export class EconomyManager {
 
   addScoopedMaterial(mat: Material): void {
     if (this.godMode) return;
-    if (mat === Material.SAND || mat === Material.WET_SAND) this.inventory.SAND += 1;
+    if (mat === Material.SAND) this.inventory.SAND += 1;
     else if (mat === Material.DIRT) this.inventory.DIRT += 1;
     else if (mat === Material.STONE) this.inventory.STONE += 1;
   }

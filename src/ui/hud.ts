@@ -62,7 +62,6 @@ const HOTBAR_TOOLS: HotbarDef[] = [
 
 const FILTER_MATERIALS: Material[] = [
   Material.GOLD,
-  Material.WET_SAND,
   Material.SAND,
   Material.RESIDUE,
   Material.BURNT_RESIDUE,

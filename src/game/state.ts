@@ -319,6 +319,7 @@ export class GameState {
 
   constructor() {
     this.loadSettingsFromStorage();
+    this.bag.onChange = () => this.syncActiveToolFromHotbar();
   }
 
   setSimTickRateHz(hz: number): number {
@@ -458,6 +459,7 @@ export class GameState {
     this.economy.reset();
     this.climate.reset();
     this.bag = createEmptyInventory();
+    this.bag.onChange = () => this.syncActiveToolFromHotbar();
     this.research = createInitialResearch();
     this.researchSystem.reset();
     this.housingManager.reset();
@@ -590,8 +592,10 @@ export class GameState {
     engine.projectiles = [];
     let writeIdx = 0;
     for (let i = 0; i + 1 < data.cellsRle.length; i += 2) {
-      const count = data.cellsRle[i];
-      const mat = data.cellsRle[i + 1];
+      const rawCount = data.cellsRle[i];
+      const rawMat = data.cellsRle[i + 1];
+      const count = Number.isFinite(rawCount) && rawCount > 0 ? Math.floor(rawCount) : 0;
+      const mat = rawMat === 4 ? Material.SAND : Number.isFinite(rawMat) && rawMat >= 0 ? rawMat : Material.EMPTY;
       for (let k = 0; k < count && writeIdx < GRID_W * GRID_H; k++) {
         engine.cells[writeIdx++] = mat;
       }
@@ -610,7 +614,7 @@ export class GameState {
         }
         engine.placeMachine(m.tx, m.ty, m.type, m.dir, m.paidMaterials ?? {});
         const tile = engine.machines[m.ty * TILES_W + m.tx];
-        tile.filterMaterial = m.filterMaterial;
+        tile.filterMaterial = (m.filterMaterial as number) === 4 ? Material.SAND : m.filterMaterial;
         tile.filterMode = m.filterMode;
         if (typeof m.storedGold === 'number' && Number.isFinite(m.storedGold)) {
           tile.storedGold = Math.max(0, Math.min(tile.maxGold ?? 500, m.storedGold));
