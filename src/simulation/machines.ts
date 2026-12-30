@@ -47,6 +47,7 @@ export const enum MachineType {
   ROCK_CRUSHER = 37,
   ELECTROLYSIS_CELL = 38,
   STONE_MILL = 39,
+  GRINDER = 40,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -518,6 +519,16 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     color: '#64748b',
     accent: '#fbbf24',
   },
+  [MachineType.GRINDER]: {
+    type: MachineType.GRINDER,
+    name: 'Grinder',
+    shortName: 'Grinder',
+    description: '1×1 powered grinder (200–2000 W). Crushes falling Stone into Fine Stone scaled by supplied grid watts.',
+    cost: { STONE: 6, COPPER_ORE: 4 },
+    solidToSand: true,
+    color: '#334155',
+    accent: '#38bdf8',
+  },
 };
 
 export function isPowerConnectableMachine(type: MachineType): boolean {
@@ -537,7 +548,8 @@ export function isPowerConnectableMachine(type: MachineType): boolean {
     type === MachineType.LASER_TURRET ||
     type === MachineType.ROCK_CRUSHER ||
     type === MachineType.ELECTROLYSIS_CELL ||
-    type === MachineType.STONE_MILL
+    type === MachineType.STONE_MILL ||
+    type === MachineType.GRINDER
   );
 }
 
@@ -585,7 +597,8 @@ export function isDirectionalMachine(type: MachineType): boolean {
     type === MachineType.LASER_TURRET ||
     type === MachineType.SLUICE_BOX ||
     type === MachineType.GOLD_BASIN ||
-    type === MachineType.STONE_MILL
+    type === MachineType.STONE_MILL ||
+    type === MachineType.GRINDER
   );
 }
 

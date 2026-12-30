@@ -439,6 +439,8 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.SLUICE_BOX;
     case 'STONE_MILL':
       return MachineType.STONE_MILL;
+    case 'GRINDER':
+      return MachineType.GRINDER;
     case 'ROCK_CRUSHER':
       return MachineType.ROCK_CRUSHER;
     case 'ELECTROLYSIS_CELL':
@@ -651,6 +653,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     state.activeTool === 'STONE_BLOCK' ||
     state.activeTool === 'LOOSE_STONE' ||
     state.activeTool === 'CRUSHED_STONE' ||
+    state.activeTool === 'FINE_STONE' ||
     state.activeTool === 'COAL_BLOCK';
 
   const heldMachineType = toolToMachine(state.activeTool);
@@ -900,9 +903,19 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
-  if (state.activeTool === 'LOOSE_STONE' || state.activeTool === 'CRUSHED_STONE') {
-    const placeItemId = state.activeTool === 'LOOSE_STONE' ? 'stone' : 'crushed_stone';
-    const placeMat = state.activeTool === 'LOOSE_STONE' ? Material.LOOSE_STONE : Material.CRUSHED_STONE;
+  if (state.activeTool === 'LOOSE_STONE' || state.activeTool === 'CRUSHED_STONE' || state.activeTool === 'FINE_STONE') {
+    const placeItemId =
+      state.activeTool === 'LOOSE_STONE'
+        ? 'stone'
+        : state.activeTool === 'FINE_STONE'
+          ? 'fine_stone'
+          : 'crushed_stone';
+    const placeMat =
+      state.activeTool === 'LOOSE_STONE'
+        ? Material.LOOSE_STONE
+        : state.activeTool === 'FINE_STONE'
+          ? Material.FINE_STONE
+          : Material.CRUSHED_STONE;
     if (engine.inBounds(gx, gy)) {
       let hasEmpty = false;
       for (let dy = -1; dy <= 1 && !hasEmpty; dy++) {
@@ -1117,6 +1130,7 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           mat === Material.STONE ||
           mat === Material.LOOSE_STONE ||
           mat === Material.CRUSHED_STONE ||
+          mat === Material.FINE_STONE ||
           mat === Material.SNOW ||
           mat === Material.SEED ||
           mat === Material.WET_SEED ||
@@ -1862,6 +1876,21 @@ function renderScene(): void {
           ctx.lineTo(cx + Math.cos(angle) * size * 0.42, cy + Math.sin(angle) * size * 0.42);
           ctx.stroke();
           drawCalls++;
+        } else if (m.type === MachineType.GRINDER) {
+          const cx = sx + size / 2;
+          const cy = sy + size / 2;
+          const ratio = m.waterFlux ?? 0;
+          const angle = engine.tick * (ratio > 0 ? 0.06 + ratio * 0.45 : 0);
+          ctx.strokeStyle = ratio > 0 ? '#38bdf8' : '#64748b';
+          ctx.lineWidth = Math.max(1.5, z * 0.22);
+          ctx.beginPath();
+          ctx.arc(cx, cy, size * 0.34, 0, Math.PI * 2);
+          ctx.moveTo(cx - Math.cos(angle) * size * 0.32, cy - Math.sin(angle) * size * 0.32);
+          ctx.lineTo(cx + Math.cos(angle) * size * 0.32, cy + Math.sin(angle) * size * 0.32);
+          ctx.moveTo(cx - Math.sin(angle) * size * 0.32, cy + Math.cos(angle) * size * 0.32);
+          ctx.lineTo(cx + Math.sin(angle) * size * 0.32, cy - Math.cos(angle) * size * 0.32);
+          ctx.stroke();
+          drawCalls++;
         } else if (m.type === MachineType.WATERWHEEL) {
           if (m.anchorDx === 0 && m.anchorDy === 0) {
             const mw = 2 * size;
@@ -2244,6 +2273,7 @@ function renderScene(): void {
       state.activeTool === 'STONE_BLOCK' ||
       state.activeTool === 'LOOSE_STONE' ||
       state.activeTool === 'CRUSHED_STONE' ||
+      state.activeTool === 'FINE_STONE' ||
       state.activeTool === 'LEAVES_BLOCK' ||
       state.activeTool === 'COAL_BLOCK'
     ) {

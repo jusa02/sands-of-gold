@@ -168,6 +168,7 @@ export const MATERIAL_LOOT_MAP: MaterialLootDef[] = [
   { material: 8, itemId: 'stone', name: 'Stone', icon: '🪨', toolId: 'LOOSE_STONE' }, // STONE
   { material: 34, itemId: 'stone', name: 'Stone', icon: '🪨', toolId: 'LOOSE_STONE' }, // LOOSE_STONE
   { material: 35, itemId: 'crushed_stone', name: 'Crushed Stone', icon: '🩶', toolId: 'CRUSHED_STONE' }, // CRUSHED_STONE
+  { material: 36, itemId: 'fine_stone', name: 'Fine Stone', icon: '🌫', toolId: 'FINE_STONE' }, // FINE_STONE
   { material: 15, itemId: 'snow', name: 'Snow', icon: '❄' }, // SNOW
   { material: 12, itemId: 'seed', name: 'Seed', icon: '🌱' }, // SEED
   { material: 13, itemId: 'seed', name: 'Seed', icon: '🌱' }, // WET_SEED

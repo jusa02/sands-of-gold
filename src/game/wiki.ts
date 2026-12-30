@@ -1354,6 +1354,39 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     getLiveStats: () => [{ label: 'Max Stack', value: `${findItemMeta('crushed_stone')?.maxStack ?? 999}` }],
   },
 
+  grinder: {
+    id: 'grinder',
+    name: 'Grinder',
+    icon: '⚒',
+    category: 'Power & Storage',
+    summary: 'Powered 1×1 stone grinder (200–2000 W). Crushes falling Stone into Fine Stone proportionally to supplied grid watts.',
+    howToUse: [
+      'Connect copper_wire to the main battery / Research Hub.',
+      'Supply at least 200 W (scales smoothly up to 2000 W); drop Loose Stone on top.',
+    ],
+    interactions: ['Outputs Fine Stone underneath; excess Stone queues above if blocked.'],
+    warnings: ['Stalls at 0% throughput below 200 W or when disconnected.'],
+    relatedIds: ['stone', 'fine_stone', 'copper_wire'],
+    keywords: ['grinder', '200w', '2000w', 'fine_stone', 'power'],
+    unlockRequirement: { researchId: 'grinder_crushing' },
+    getLiveStats: () => [{ label: 'Operating Band', value: '200 W – 2000 W' }],
+  },
+
+  fine_stone: {
+    id: 'fine_stone',
+    name: 'Fine Stone',
+    icon: '🌫',
+    category: 'Resources',
+    summary: 'Pulverized stone powder produced by a powered Grinder. Lighter than Dirt and crafts into Sand.',
+    howToUse: ['Collect from a Grinder output or place with Mouse 2.'],
+    interactions: ['Lighter than Dirt (density 47 < 52); crafts 1:1 into Sand.'],
+    warnings: [],
+    relatedIds: ['grinder', 'sand'],
+    keywords: ['fine', 'stone', 'powder', 'grinder'],
+    unlockRequirement: { researchId: 'grinder_crushing' },
+    getLiveStats: () => [{ label: 'Max Stack', value: `${findItemMeta('fine_stone')?.maxStack ?? 999}` }],
+  },
+
   stone_block: {
     id: 'stone_block',
     name: 'Stone Block',

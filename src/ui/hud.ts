@@ -982,6 +982,16 @@ export class GameHUD {
         status = machine.gridConnected === false
           ? `Disconnected — route wire to main battery • Spin: ${pct}% (0 W to grid)`
           : `Output: ${w} W • Spin: ${pct}% — Hold Left-Click with Hand to crank.`;
+      } else if (machine.type === MachineType.GRINDER) {
+        const w = Math.round(machine.outputW ?? 0);
+        const pct = Math.round((machine.waterFlux ?? 0) * 100);
+        if (machine.gridConnected === false) {
+          status = 'Disconnected — route wire to main battery (0% throughput)';
+        } else if (w < 200) {
+          status = `Low Power (<200 W): ${w} W / 200–2000 W • Stalled (0%)`;
+        } else {
+          status = `Power: ${w} W (200–2000 W) • Throughput: ${pct}%`;
+        }
       } else if (machine.type === MachineType.WATERWHEEL) {
         const w = Math.round(machine.outputW ?? 0);
         const pct = Math.round((machine.spinRate ?? 0) * 100);

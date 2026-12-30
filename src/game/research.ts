@@ -14,6 +14,7 @@ export type Tier1NodeId =
   | 'pressurized_steam'
   | 'sluice_refining'
   | 'stone_milling'
+  | 'grinder_crushing'
   | 'ore_crushing_smelting'
   | 'electrolysis_refining';
 
@@ -108,6 +109,15 @@ export const TIER1_RESEARCH_NODES: ResearchNodeDef[] = [
     pointCost: 1,
     prerequisites: [],
     unlocksLabel: 'Stone Mill & Crushed Stone',
+  },
+  {
+    id: 'grinder_crushing',
+    tier: 1,
+    name: 'Powered Grinder (200–2000 W)',
+    description: 'Unlocks the Grinder (200–2000 W power-scaled throughput) and Fine Stone.',
+    pointCost: 1,
+    prerequisites: ['stone_milling'],
+    unlocksLabel: 'Grinder & Fine Stone',
   },
   {
     id: 'ore_crushing_smelting',
@@ -342,6 +352,8 @@ export const TOOL_RESEARCH_REQUIREMENTS: Record<string, Tier1NodeId> = {
   COLLECTOR: 'sluice_refining',
   STONE_MILL: 'stone_milling',
   CRUSHED_STONE: 'stone_milling',
+  GRINDER: 'grinder_crushing',
+  FINE_STONE: 'grinder_crushing',
   SEAL_WALL: 'concrete_batching',
   AIRLOCK: 'housing_trade',
   INSULATION_BLOCK: 'thermal_insulation',

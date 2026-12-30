@@ -34,6 +34,7 @@ export const enum Material {
   GOLD_NUGGET = 33,
   LOOSE_STONE = 34,
   CRUSHED_STONE = 35,
+  FINE_STONE = 36,
 }
 
 export const enum MaterialState {
@@ -516,6 +517,19 @@ export const MATERIALS: Record<Material, MaterialDef> = {
     noise: 14,
     dispersion: 0,
   },
+  [Material.FINE_STONE]: {
+    id: Material.FINE_STONE,
+    name: 'Fine Stone',
+    description: 'Fine pulverized stone powder produced by a powered Grinder (200–2000 W).',
+    state: MaterialState.POWDER,
+    density: 47,
+    specificHeat: 0.86,
+    conductivity: 1.05,
+    flammable: false,
+    color: [168, 174, 184],
+    noise: 10,
+    dispersion: 0,
+  },
 };
 
 export const MATERIAL_LIST: MaterialDef[] = Object.values(MATERIALS);
@@ -600,6 +614,7 @@ export function isDiggable(mat: Material): boolean {
     mat === Material.CRUSHED_ORE ||
     mat === Material.LOOSE_STONE ||
     mat === Material.CRUSHED_STONE ||
+    mat === Material.FINE_STONE ||
     mat === Material.STONE ||
     mat === Material.SEED ||
     mat === Material.WET_SEED ||

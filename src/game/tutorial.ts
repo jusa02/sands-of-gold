@@ -126,6 +126,15 @@ export const TECH_TUTORIAL_DEFS: Record<string, TechTutorialDef> = {
     ],
     wikiEntryIds: ['stone_mill', 'crushed_stone'],
   },
+  grinder_crushing: {
+    techId: 'grinder_crushing',
+    title: 'Powered Grinder (200–2000 W)',
+    bullets: [
+      'Route copper_wire to the Grinder (requires >= 200 W; scales up to 2000 W).',
+      'Drop Loose Stone onto the top face to output Fine Stone underneath.',
+    ],
+    wikiEntryIds: ['grinder', 'fine_stone'],
+  },
   ore_crushing_smelting: {
     techId: 'ore_crushing_smelting',
     title: 'Tier 2: Rock Crusher & Smelting',
