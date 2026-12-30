@@ -32,6 +32,8 @@ export const enum Material {
   MOLTEN_GOLD = 31,
   MOLTEN_SLAG = 32,
   GOLD_NUGGET = 33,
+  LOOSE_STONE = 34,
+  CRUSHED_STONE = 35,
 }
 
 export const enum MaterialState {
@@ -488,6 +490,32 @@ export const MATERIALS: Record<Material, MaterialDef> = {
     noise: 14,
     dispersion: 0,
   },
+  [Material.LOOSE_STONE]: {
+    id: Material.LOOSE_STONE,
+    name: 'Loose Stone',
+    description: 'Granular mined stone. Falls like powder and settles above heavier Dirt.',
+    state: MaterialState.POWDER,
+    density: 46,
+    specificHeat: 0.85,
+    conductivity: 1.4,
+    flammable: false,
+    color: [142, 148, 158],
+    noise: 16,
+    dispersion: 0,
+  },
+  [Material.CRUSHED_STONE]: {
+    id: Material.CRUSHED_STONE,
+    name: 'Crushed Stone',
+    description: 'Fine crushed stone/gravel produced by a Stone Mill or Rock Crusher.',
+    state: MaterialState.POWDER,
+    density: 48,
+    specificHeat: 0.88,
+    conductivity: 1.1,
+    flammable: false,
+    color: [115, 120, 128],
+    noise: 14,
+    dispersion: 0,
+  },
 };
 
 export const MATERIAL_LIST: MaterialDef[] = Object.values(MATERIALS);
@@ -570,6 +598,8 @@ export function isDiggable(mat: Material): boolean {
     mat === Material.GOLD ||
     mat === Material.GOLD_NUGGET ||
     mat === Material.CRUSHED_ORE ||
+    mat === Material.LOOSE_STONE ||
+    mat === Material.CRUSHED_STONE ||
     mat === Material.STONE ||
     mat === Material.SEED ||
     mat === Material.WET_SEED ||

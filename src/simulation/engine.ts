@@ -31,6 +31,7 @@ import {
   stepDirtWaterSoak,
 } from '../game/dirtWoodRules';
 import { stepWaterMotion } from './waterConvection';
+import { stepStoneMillProgress } from './stoneMill';
 import {
   CostMap,
   GRID_H,
@@ -695,6 +696,14 @@ export class SandEngine {
     }
     if (mover === Material.GOLD && tDef.state === MaterialState.POWDER && targetMat !== Material.GOLD) {
       return this.rand() < 0.12;
+    }
+    if (
+      mDef.state === MaterialState.POWDER &&
+      tDef.state === MaterialState.POWDER &&
+      (targetMat === Material.LOOSE_STONE || targetMat === Material.CRUSHED_STONE) &&
+      mDef.density > tDef.density
+    ) {
+      return true;
     }
     return false;
   }
@@ -1840,7 +1849,8 @@ export class SandEngine {
                       mat === Material.IRON_ORE ||
                       mat === Material.COPPER_ORE ||
                       mat === Material.LEAD_ORE ||
-                      mat === Material.SAND_GRAVEL
+                      mat === Material.SAND_GRAVEL ||
+                      mat === Material.LOOSE_STONE
                     ) {
                       let prog = Number.isFinite(tile.spinRate) ? tile.spinRate! : 0;
                       prog += vRatio * 0.05;
@@ -1864,6 +1874,51 @@ export class SandEngine {
                   }
                 }
                 if (!crushed && (tile.spinRate ?? 0) > 0) {
+                  tile.spinRate = Math.max(0, (tile.spinRate ?? 0) - 0.02);
+                }
+                break;
+              }
+
+              case MachineType.STONE_MILL: {
+                if (tile.anchorDx !== 0 || tile.anchorDy !== 0) break;
+                const rot = tile.rotation ?? 0;
+                const hasPower =
+                  this.tracePowerNetworkFrom(tx, ty).connectedToSink &&
+                  Number.isFinite(this.air.gridVoltageRatio) &&
+                  this.air.gridVoltageRatio > 0.05;
+                const vRatio = hasPower ? Math.max(0, this.air.gridVoltageRatio) : 0;
+                tile.gridConnected = hasPower;
+
+                let processed = false;
+                for (let slot = 0; slot < TILE_SIZE; slot++) {
+                  const inX =
+                    rot === 0 || rot === 2 ? x0 + slot : rot === 1 ? x0 - 1 : x0 + TILE_SIZE;
+                  const inY =
+                    rot === 0 ? y0 - 1 : rot === 2 ? y0 + TILE_SIZE : y0 + slot;
+                  const outX =
+                    rot === 0 || rot === 2 ? x0 + slot : rot === 1 ? x0 + TILE_SIZE : x0 - 1;
+                  const outY =
+                    rot === 0 ? y0 + TILE_SIZE : rot === 2 ? y0 - 1 : y0 + slot;
+                  if (!this.inBounds(inX, inY) || !this.inBounds(outX, outY)) continue;
+                  const ti = inY * GRID_W + inX;
+                  const bi = outY * GRID_W + outX;
+                  const inMat = this.cells[ti] as Material;
+                  if (inMat !== Material.LOOSE_STONE && inMat !== Material.STONE) continue;
+                  const outMat = this.cells[bi] as Material;
+                  const res = stepStoneMillProgress(tile.spinRate ?? 0, inMat, outMat, vRatio);
+                  tile.spinRate = res.nextProg;
+                  if (res.crushed) {
+                    this.cells[ti] = Material.EMPTY;
+                    this.cells[bi] = Material.CRUSHED_STONE;
+                    tile.activeTick = this.tick;
+                    this.wakeChunkAtPixel(inX, inY);
+                    this.wakeChunkAtPixel(outX, outY);
+                    this.callbacks.onReaction?.('shaker');
+                  }
+                  processed = true;
+                  break;
+                }
+                if (!processed && (tile.spinRate ?? 0) > 0) {
                   tile.spinRate = Math.max(0, (tile.spinRate ?? 0) - 0.02);
                 }
                 break;

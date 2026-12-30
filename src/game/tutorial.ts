@@ -117,6 +117,15 @@ export const TECH_TUTORIAL_DEFS: Record<string, TechTutorialDef> = {
     ],
     wikiEntryIds: ['sluice_box'],
   },
+  stone_milling: {
+    techId: 'stone_milling',
+    title: 'Early Stone Milling',
+    bullets: [
+      'Drop mined loose Stone onto a Stone Mill to crush it passively (0 W) into Crushed Stone.',
+      'Connect copper_wire for 4.5× faster milling; craft Crushed Stone into Sand.',
+    ],
+    wikiEntryIds: ['stone_mill', 'crushed_stone'],
+  },
   ore_crushing_smelting: {
     techId: 'ore_crushing_smelting',
     title: 'Tier 2: Rock Crusher & Smelting',

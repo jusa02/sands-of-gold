@@ -13,6 +13,7 @@ export type Tier1NodeId =
   | 'housing_trade'
   | 'pressurized_steam'
   | 'sluice_refining'
+  | 'stone_milling'
   | 'ore_crushing_smelting'
   | 'electrolysis_refining';
 
@@ -98,6 +99,15 @@ export const TIER1_RESEARCH_NODES: ResearchNodeDef[] = [
     pointCost: 1,
     prerequisites: ['wood_combustion'],
     unlocksLabel: 'Sluice Box (2×1)',
+  },
+  {
+    id: 'stone_milling',
+    tier: 1,
+    name: 'Early Stone Milling',
+    description: 'Unlocks the Stone Mill (works passively at 0 W on gravity-fed stone, or faster with power) and Crushed Stone.',
+    pointCost: 1,
+    prerequisites: [],
+    unlocksLabel: 'Stone Mill & Crushed Stone',
   },
   {
     id: 'ore_crushing_smelting',
@@ -312,6 +322,7 @@ export const TIER0_FREE_TOOLS = new Set<string>([
   'GOLD_BASIN',
   'GOLD_SHOP',
   'GOLD_DUST',
+  'LOOSE_STONE',
   'STORAGE_ZONE_BRUSH',
 ]);
 
@@ -329,6 +340,8 @@ export const TOOL_RESEARCH_REQUIREMENTS: Record<string, Tier1NodeId> = {
   SLUICE_BOX: 'sluice_refining',
   SHAKER: 'sluice_refining',
   COLLECTOR: 'sluice_refining',
+  STONE_MILL: 'stone_milling',
+  CRUSHED_STONE: 'stone_milling',
   SEAL_WALL: 'concrete_batching',
   AIRLOCK: 'housing_trade',
   INSULATION_BLOCK: 'thermal_insulation',

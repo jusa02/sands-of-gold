@@ -437,6 +437,8 @@ function toolToMachine(tool: ToolId): MachineType {
       return MachineType.GOLD_SHOP;
     case 'SLUICE_BOX':
       return MachineType.SLUICE_BOX;
+    case 'STONE_MILL':
+      return MachineType.STONE_MILL;
     case 'ROCK_CRUSHER':
       return MachineType.ROCK_CRUSHER;
     case 'ELECTROLYSIS_CELL':
@@ -647,6 +649,8 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     state.activeTool === 'SAPLING' ||
     state.activeTool === 'WOOD_BLOCK' ||
     state.activeTool === 'STONE_BLOCK' ||
+    state.activeTool === 'LOOSE_STONE' ||
+    state.activeTool === 'CRUSHED_STONE' ||
     state.activeTool === 'COAL_BLOCK';
 
   const heldMachineType = toolToMachine(state.activeTool);
@@ -896,6 +900,40 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
+  if (state.activeTool === 'LOOSE_STONE' || state.activeTool === 'CRUSHED_STONE') {
+    const placeItemId = state.activeTool === 'LOOSE_STONE' ? 'stone' : 'crushed_stone';
+    const placeMat = state.activeTool === 'LOOSE_STONE' ? Material.LOOSE_STONE : Material.CRUSHED_STONE;
+    if (engine.inBounds(gx, gy)) {
+      let hasEmpty = false;
+      for (let dy = -1; dy <= 1 && !hasEmpty; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = gx + dx;
+          const py = gy + dy;
+          if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
+            hasEmpty = true;
+            break;
+          }
+        }
+      }
+      if (hasEmpty && tryConsumeForPlacement(state.bag, placeItemId, state.economy.godMode)) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const px = gx + dx;
+            const py = gy + dy;
+            if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
+              engine.setCell(px, py, placeMat);
+              engine.wakeChunkAtPixel(px, py);
+            }
+          }
+        }
+        state.syncActiveToolFromHotbar();
+        hud.renderHotbar();
+        sfx.playPlace(false);
+      }
+    }
+    return;
+  }
+
   if (state.activeTool === 'LEAVES_BLOCK') {
     if (engine.inBounds(gx, gy)) {
       let hasEmpty = false;
@@ -1077,6 +1115,8 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           mat === Material.SAND_GRAVEL ||
           mat === Material.GOLD ||
           mat === Material.STONE ||
+          mat === Material.LOOSE_STONE ||
+          mat === Material.CRUSHED_STONE ||
           mat === Material.SNOW ||
           mat === Material.SEED ||
           mat === Material.WET_SEED ||
@@ -2202,6 +2242,8 @@ function renderScene(): void {
       state.activeTool === 'SAND_BLOCK' ||
       state.activeTool === 'WOOD_BLOCK' ||
       state.activeTool === 'STONE_BLOCK' ||
+      state.activeTool === 'LOOSE_STONE' ||
+      state.activeTool === 'CRUSHED_STONE' ||
       state.activeTool === 'LEAVES_BLOCK' ||
       state.activeTool === 'COAL_BLOCK'
     ) {

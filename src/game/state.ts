@@ -83,6 +83,9 @@ export type ToolId =
   | 'ROCK_CRUSHER'
   | 'ELECTROLYSIS_CELL'
   | 'CRUSHED_ORE'
+  | 'CRUSHED_STONE'
+  | 'LOOSE_STONE'
+  | 'STONE_MILL'
   | 'GOLD_NUGGET'
   | 'STORAGE_ZONE_BRUSH'
   | 'DEMOLISH';

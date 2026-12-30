@@ -165,7 +165,9 @@ export const MATERIAL_LOOT_MAP: MaterialLootDef[] = [
   { material: 24, itemId: 'sulfur', name: 'Sulfur', icon: '🟡' }, // SULFUR
   { material: 25, itemId: 'lead_ore', name: 'Lead Ore', icon: '⬛' }, // LEAD_ORE
   { material: 26, itemId: 'quartz_silicon', name: 'Quartz/Silicon', icon: '💎' }, // QUARTZ_SILICON
-  { material: 8, itemId: 'stone', name: 'Stone', icon: '🪨' }, // STONE
+  { material: 8, itemId: 'stone', name: 'Stone', icon: '🪨', toolId: 'LOOSE_STONE' }, // STONE
+  { material: 34, itemId: 'stone', name: 'Stone', icon: '🪨', toolId: 'LOOSE_STONE' }, // LOOSE_STONE
+  { material: 35, itemId: 'crushed_stone', name: 'Crushed Stone', icon: '🩶', toolId: 'CRUSHED_STONE' }, // CRUSHED_STONE
   { material: 15, itemId: 'snow', name: 'Snow', icon: '❄' }, // SNOW
   { material: 12, itemId: 'seed', name: 'Seed', icon: '🌱' }, // SEED
   { material: 13, itemId: 'seed', name: 'Seed', icon: '🌱' }, // WET_SEED

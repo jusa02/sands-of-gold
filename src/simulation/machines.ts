@@ -46,6 +46,7 @@ export const enum MachineType {
   SLUICE_BOX = 36,
   ROCK_CRUSHER = 37,
   ELECTROLYSIS_CELL = 38,
+  STONE_MILL = 39,
 }
 
 export type FilterMode = 'ALLOW' | 'BLOCK';
@@ -507,6 +508,16 @@ export const MACHINE_DEFS: Record<MachineType, MachineDef> = {
     color: '#0f766e',
     accent: '#2dd4bf',
   },
+  [MachineType.STONE_MILL]: {
+    type: MachineType.STONE_MILL,
+    name: 'Stone Mill',
+    shortName: 'Mill',
+    description: '1×1 gravity crusher. Passively crushes falling Stone into Crushed Stone (0 W), or 4.5× faster with power. Press R to rotate output.',
+    cost: { WOOD: 4, STONE: 4 },
+    solidToSand: true,
+    color: '#64748b',
+    accent: '#fbbf24',
+  },
 };
 
 export function isPowerConnectableMachine(type: MachineType): boolean {
@@ -525,7 +536,8 @@ export function isPowerConnectableMachine(type: MachineType): boolean {
     type === MachineType.AIR_CANNON ||
     type === MachineType.LASER_TURRET ||
     type === MachineType.ROCK_CRUSHER ||
-    type === MachineType.ELECTROLYSIS_CELL
+    type === MachineType.ELECTROLYSIS_CELL ||
+    type === MachineType.STONE_MILL
   );
 }
 
@@ -572,7 +584,8 @@ export function isDirectionalMachine(type: MachineType): boolean {
     type === MachineType.AIR_CANNON ||
     type === MachineType.LASER_TURRET ||
     type === MachineType.SLUICE_BOX ||
-    type === MachineType.GOLD_BASIN
+    type === MachineType.GOLD_BASIN ||
+    type === MachineType.STONE_MILL
   );
 }
 
