@@ -41,13 +41,21 @@ test('2. Recycling scales with new costs: refunds floor(cost * 0.5) per ingredie
   assert.equal(bag.getCount('SEAL_WALL'), 2);
   assert.equal(bag.getCount('copper_ore'), 2);
 
-  // Fire striker (cost 1 stone, 1 wood_log) -> refunds 0 of each
-  const strikerRecycle = recycleItemStack(
-    { itemId: 'fire_striker', name: 'Fire Striker', icon: '🔥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'FIRE_STRIKER' },
+  // Flint & Steel (cost 10 iron_ore) -> refunds 5 iron_ore
+  const flintRecycle = recycleItemStack(
+    { itemId: 'flint_and_steel', name: 'Flint & Steel', icon: '🔥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'FLINT_AND_STEEL', durability: 30, maxDurability: 30 },
     bag
   );
-  assert.equal(strikerRecycle.recycled, true);
-  assert.equal(strikerRecycle.refunded.length, 0);
+  assert.equal(flintRecycle.recycled, true);
+  assert.equal(bag.getCount('iron_ore'), 5);
+
+  // Wood block (cost 1 wood_log) -> refunds 0
+  const woodRecycle = recycleItemStack(
+    { itemId: 'wood_block', name: 'Wood Block', icon: '🟫', stackCount: 1, maxStack: 99, category: 'block', toolId: 'WOOD_BLOCK' },
+    bag
+  );
+  assert.equal(woodRecycle.recycled, true);
+  assert.equal(woodRecycle.refunded.length, 0);
 });
 
 test('3. Bulk crafting affordability: Shift (x10) and Ctrl (x100) cap cleanly to maxAffordable with no NaN', () => {

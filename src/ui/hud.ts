@@ -18,6 +18,7 @@ import {
 import { STARTER_TUTORIAL_STEPS } from '../game/tutorial';
 import { TIER1_RESEARCH_NODES } from '../game/research';
 import { computeResearchTreeLayout } from '../game/researchTreeLayout';
+import { computeConditionColor } from '../simulation/flintAndSteel';
 import { craftRecipe, getCraftableRecipes, recycleItemStack, resolveCraftBatchCount } from '../game/crafting';
 import { BAG_COLS, BAG_ROWS, formatStackCount } from '../game/inventory';
 import { KEYBIND_ACTIONS, KeybindAction, isModifierOnlyKey } from '../game/keybinds';
@@ -462,8 +463,13 @@ export class GameHUD {
     slot.className = `tool-slot${isActive ? ' active' : ''}`;
     slot.style.position = 'relative';
     slot.draggable = Boolean(item);
+    const hasDur = Boolean(
+      item && typeof item.maxDurability === 'number' && Number.isFinite(item.maxDurability) && item.maxDurability > 0
+    );
+    const cond = hasDur && item ? computeConditionColor(item.durability ?? item.maxDurability!, item.maxDurability!) : null;
+    const durRem = hasDur && item ? Math.max(0, Math.floor(item.durability ?? item.maxDurability!)) : 0;
     slot.title = item
-      ? `${item.name}${item.stackCount > 1 ? ` (x${item.stackCount.toLocaleString()})` : ''}${isHotbar ? ` [${keyLabel}]` : ' — Drag to Hotbar or Click'}`
+      ? `${item.name}${item.stackCount > 1 ? ` (x${item.stackCount.toLocaleString()})` : ''}${hasDur ? ` (${durRem}/${item.maxDurability})` : ''}${isHotbar ? ` [${keyLabel}]` : ' — Drag to Hotbar or Click'}`
       : isHotbar
         ? `Empty Hotbar Slot [${keyLabel}]`
         : 'Empty Bag Slot';
@@ -474,6 +480,7 @@ export class GameHUD {
         <span class="slot-icon" data-icon-scale="0.8">${item.icon}</span>
         <span style="font-size:9px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42px;pointer-events:none;">${item.name}</span>
         ${item.stackCount > 1 ? `<span style="position:absolute;bottom:1px;right:3px;font-size:9px;color:#fde047;font-weight:700;pointer-events:none;text-shadow:0 1px 2px #000;">${formatStackCount(item.stackCount)}</span>` : ''}
+        ${cond ? `<span class="slot-condition-track" style="position:absolute;left:4px;right:4px;bottom:2px;height:3px;border-radius:2px;background:rgba(15,23,42,0.85);overflow:hidden;pointer-events:none;"><span class="slot-condition-fill" style="display:block;height:100%;width:${Math.round(cond.ratio * 100)}%;background:${cond.cssColor};"></span></span>` : ''}
       `
       : `
         ${isHotbar ? `<span class="tool-key">${keyLabel}</span>` : ''}

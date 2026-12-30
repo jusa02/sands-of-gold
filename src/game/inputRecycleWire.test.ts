@@ -69,14 +69,13 @@ test('2. Stationary hold: Mouse 1/2 hold operates on fixed ticks without mouse m
 test('3. Recycle refund math: Math.floor(req * 0.5) per ingredient, 0 when req is 1', () => {
   const inv = new InventorySystem();
 
-  // fire_striker: 1 stone + 1 wood_log -> Math.floor(1 * 0.5) = 0 refund
-  const strikerRes = recycleItemStack(
-    { itemId: 'fire_striker', name: 'Fire Striker', icon: '🔥', stackCount: 1, maxStack: 1, category: 'tool' },
+  // wood_block: 1 wood_log -> Math.floor(1 * 0.5) = 0 refund
+  const woodRes = recycleItemStack(
+    { itemId: 'wood_block', name: 'Wood Block', icon: '🟫', stackCount: 1, maxStack: 99, category: 'block' },
     inv
   );
-  assert.equal(strikerRes.recycled, true);
-  assert.equal(strikerRes.refunded.length, 0);
-  assert.equal(inv.getCount('stone'), 0);
+  assert.equal(woodRes.recycled, true);
+  assert.equal(woodRes.refunded.length, 0);
   assert.equal(inv.getCount('wood_log'), 0);
 
   // hand_crank: 2 wood_block + 2 stone -> 1 wood_block + 1 stone refund

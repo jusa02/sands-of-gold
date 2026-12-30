@@ -1454,23 +1454,23 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     ],
   },
 
-  fire_striker: {
-    id: 'fire_striker',
-    name: 'Fire Striker',
+  flint_and_steel: {
+    id: 'flint_and_steel',
+    name: 'Flint & Steel',
     icon: '🔥',
     category: 'Tools',
-    summary: 'Tier 0 spark tool crafted from 1 Stone + 1 Wood Log. Ignites Leaves as kindling and Wood Logs for sustained fire.',
+    summary: '30-use ignition tool crafted from 10 Iron Ore. Fires a short mouse-aimed cone of sparks to ignite Leaves, Wood, and Coal.',
     howToUse: [
-      'Craft from 1 Stone + 1 Wood Log (no research required).',
-      'Equip in the hotbar and Left-Click on Leaves or Wood to spark First Fire.',
+      'Craft from 10 Iron Ore.',
+      'Equip in the hotbar and Left-Click toward your cursor to fire a spark burst (1 use per strike; breaks after 30 uses).',
     ],
     interactions: ['Ignites Leaves rapidly as kindling, which then heats and ignites adjacent Wood Logs.'],
-    warnings: [],
-    relatedIds: ['leaves', 'wood_log', 'FIRE'],
-    keywords: ['fire', 'striker', 'ignition', 'kindling', 'tier 0'],
+    warnings: ['Breaks permanently when its green-to-red condition bar reaches 0 / 30.'],
+    relatedIds: ['leaves', 'wood_log', 'FIRE', 'iron_ore'],
+    keywords: ['flint', 'steel', 'spark', 'ignition', 'durability'],
     getLiveStats: () => [
-      { label: 'Leaf Ignition', value: `${LEAF_IGNITION_TEMP_C} °C` },
-      { label: 'Wood Ignition', value: `${WOOD_IGNITION_TEMP_C} °C` },
+      { label: 'Durability', value: '30 uses' },
+      { label: 'Leaf / Wood Ignition', value: `${LEAF_IGNITION_TEMP_C} / ${WOOD_IGNITION_TEMP_C} °C` },
     ],
   },
 
@@ -1616,7 +1616,7 @@ const WIKI_ENTRIES_MAP: Record<string, WikiEntry> = {
     howToUse: ['Craft 2 Wood Blocks from 1 Wood Log and place from your hotbar to build early shelters.'],
     interactions: ['Flammable; burns if exposed to open fire.'],
     warnings: ['Low fire resistance—upgrade to Concrete Batching for furnaces.'],
-    relatedIds: ['wood_log', 'fire_striker', 'concrete'],
+    relatedIds: ['wood_log', 'flint_and_steel', 'concrete'],
     keywords: ['wood', 'block', 'building', 'tier 0'],
     getLiveStats: () => [
       { label: 'Craft Recipe', value: '1 Wood Log -> 2 Wood Block' },

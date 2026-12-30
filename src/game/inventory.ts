@@ -13,6 +13,8 @@ export interface InventoryItem {
   isCable?: boolean;
   wiringLayer?: boolean;
   isPlaceable?: boolean;
+  durability?: number;
+  maxDurability?: number;
 }
 
 export const HOTBAR_SIZE = 10;
@@ -36,7 +38,25 @@ export function formatStackCount(count: number): string {
 }
 
 export function cloneItem(item: InventoryItem): InventoryItem {
-  return { ...item, maxStack: normalizeMaxStack(item.maxStack) };
+  const maxDur =
+    typeof item.maxDurability === 'number' && Number.isFinite(item.maxDurability) && item.maxDurability > 0
+      ? Math.floor(item.maxDurability)
+      : undefined;
+  const dur =
+    maxDur !== undefined
+      ? Math.max(
+          0,
+          Math.min(
+            maxDur,
+            typeof item.durability === 'number' && Number.isFinite(item.durability) ? Math.floor(item.durability) : maxDur
+          )
+        )
+      : undefined;
+  return {
+    ...item,
+    maxStack: normalizeMaxStack(item.maxStack),
+    ...(maxDur !== undefined ? { maxDurability: maxDur, durability: dur } : {}),
+  };
 }
 
 export class InventorySystem {
@@ -90,22 +110,35 @@ export class InventorySystem {
     const normalizedItem: InventoryItem =
       item.itemId === 'wet_sand'
         ? { ...item, itemId: 'sand', name: 'Sand', icon: '🟨', toolId: 'SAND_BLOCK' }
-        : item;
+        : item.itemId === 'fire_striker'
+          ? {
+              ...item,
+              itemId: 'flint_and_steel',
+              name: 'Flint & Steel',
+              icon: '🔥',
+              toolId: 'FLINT_AND_STEEL',
+              maxStack: 1,
+              durability: 30,
+              maxDurability: 30,
+            }
+          : item;
     const maxStack = normalizeMaxStack(normalizedItem.maxStack);
     const initial = Math.floor(normalizedItem.stackCount);
     let remaining = initial;
 
-    // 1. Fill existing matching stacks
-    for (let i = 0; i < TOTAL_SLOTS && remaining > 0; i++) {
-      const slot = this.slots[i];
-      if (slot && slot.itemId === normalizedItem.itemId) {
-        const slotMax = normalizeMaxStack(slot.maxStack);
-        slot.maxStack = slotMax;
-        if (slot.stackCount < slotMax) {
-          const space = slotMax - slot.stackCount;
-          const add = Math.min(space, remaining);
-          slot.stackCount += add;
-          remaining -= add;
+    // 1. Fill existing matching stacks (non-stacking maxStack===1 tools never merge)
+    if (maxStack > 1) {
+      for (let i = 0; i < TOTAL_SLOTS && remaining > 0; i++) {
+        const slot = this.slots[i];
+        if (slot && slot.itemId === normalizedItem.itemId) {
+          const slotMax = normalizeMaxStack(slot.maxStack);
+          slot.maxStack = slotMax;
+          if (slot.stackCount < slotMax) {
+            const space = slotMax - slot.stackCount;
+            const add = Math.min(space, remaining);
+            slot.stackCount += add;
+            remaining -= add;
+          }
         }
       }
     }
@@ -114,7 +147,8 @@ export class InventorySystem {
     for (let i = 0; i < TOTAL_SLOTS && remaining > 0; i++) {
       if (!this.slots[i]) {
         const add = Math.min(maxStack, remaining);
-        this.slots[i] = { ...normalizedItem, maxStack, stackCount: add };
+        const cloned = cloneItem({ ...normalizedItem, maxStack, stackCount: add });
+        this.slots[i] = cloned;
         remaining -= add;
       }
     }
@@ -306,6 +340,28 @@ export class InventorySystem {
     this.onChange?.();
     return true;
   }
+
+  consumeActiveSlotDurability(amount = 1): { consumed: boolean; destroyed: boolean; remaining: number } {
+    const idx = this.activeHotbarIndex;
+    const slot = this.slots[idx];
+    if (!slot || typeof slot.maxDurability !== 'number' || !Number.isFinite(slot.maxDurability) || slot.maxDurability <= 0) {
+      return { consumed: false, destroyed: false, remaining: 0 };
+    }
+    const step = Number.isFinite(amount) && amount > 0 ? Math.floor(amount) : 1;
+    const cur =
+      typeof slot.durability === 'number' && Number.isFinite(slot.durability)
+        ? Math.floor(slot.durability)
+        : Math.floor(slot.maxDurability);
+    const next = cur - step;
+    if (next <= 0) {
+      this.slots[idx] = null;
+      this.onChange?.();
+      return { consumed: true, destroyed: true, remaining: 0 };
+    }
+    slot.durability = next;
+    this.onChange?.();
+    return { consumed: true, destroyed: false, remaining: next };
+  }
   /** Shift-click quick-move between hotbar (0..9) and main bag (10..79) */
   quickMoveSlot(idx: number): boolean {
     if (idx < 0 || idx >= TOTAL_SLOTS) return false;
@@ -354,7 +410,7 @@ export const HOTBAR_DEFAULT_ITEMS: InventoryItem[] = [
 
 export const BAG_DEFAULT_ITEMS: InventoryItem[] = [
   { itemId: 'explosive_launcher', name: 'Blast Launcher', icon: '💥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'EXPLOSIVE_LAUNCHER' },
-  { itemId: 'fire_striker', name: 'Fire Striker', icon: '🔥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'FIRE_STRIKER' },
+  { itemId: 'flint_and_steel', name: 'Flint & Steel', icon: '🔥', stackCount: 1, maxStack: 1, category: 'tool', toolId: 'FLINT_AND_STEEL', durability: 30, maxDurability: 30 },
   { itemId: 'wood_block', name: 'Wood Block', icon: '🪵', stackCount: 16, maxStack: 999, category: 'block', toolId: 'WOOD_BLOCK' },
   { itemId: 'CONVEYOR', name: 'Conveyor', icon: '→', stackCount: 10, maxStack: 99, category: 'machine', toolId: 'CONVEYOR' },
   { itemId: 'PUMP', name: 'Pump', icon: '⏏', stackCount: 4, maxStack: 99, category: 'pipe', toolId: 'PUMP' },

@@ -12,6 +12,11 @@ import {
   SandEngine,
 } from './simulation/engine';
 import {
+  FLINT_AND_STEEL_COOLDOWN_MS,
+  computeAimedSparkCone,
+} from './simulation/flintAndSteel';
+let flintLastStrikeMs = 0;
+import {
   GRID_H,
   GRID_W,
   MACHINE_DEFS,
@@ -778,13 +783,42 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
     return;
   }
 
-  if (state.activeTool === 'FIRE_STRIKER') {
-    if (engine.inBounds(gx, gy)) {
+  if (state.activeTool === 'FLINT_AND_STEEL') {
+    const now = performance.now();
+    if (now - flintLastStrikeMs < FLINT_AND_STEEL_COOLDOWN_MS) return;
+    flintLastStrikeMs = now;
+    leftDown = false; // 1 click = 1 charge
+
+    const px = player.x + player.w / 2;
+    const py = player.y + player.h / 2;
+    const sparks = computeAimedSparkCone(px, py, gx, gy, 4, 155, 0.2);
+    for (const sp of sparks) {
+      flamethrower.droplets.push({
+        x: px,
+        y: py,
+        vx: sp.vx,
+        vy: sp.vy,
+        life: 0.28,
+        maxLife: 0.28,
+        temperatureC: 900,
+      });
+    }
+    if (engine.inBounds(gx, gy) && Math.hypot(gx - px, gy - py) <= 64) {
       const strike = tryStrikeFireAtCell(engine.cells, engine.life, GRID_W, GRID_H, gx, gy, 3);
       if (strike.ignitedLeaves + strike.ignitedWood + strike.ignitedCoal + strike.sparksSpawned > 0) {
         engine.wakeChunkAtPixel(gx, gy);
-        sfx.playPlace(false);
       }
+    }
+    sfx.playPlace(false);
+
+    if (!state.economy.godMode) {
+      const dur = state.bag.consumeActiveSlotDurability(1);
+      if (dur.destroyed) {
+        sfx.playDig();
+        state.addFloatingText(px, py - 10, 'Flint & Steel broke!', '#f87171');
+        state.syncActiveToolFromHotbar();
+      }
+      hud.renderHotbar();
     }
     return;
   }

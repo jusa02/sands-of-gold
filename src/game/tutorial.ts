@@ -58,7 +58,7 @@ export const TECH_TUTORIAL_DEFS: Record<string, TechTutorialDef> = {
     techId: 'wood_combustion',
     title: 'Wood Combustion & Boilers',
     bullets: [
-      'Ignite leaves or wood with Fire Striker to build early heat.',
+      'Ignite leaves or wood with Flint & Steel to build early heat.',
       'Boil water in contact with >= 100 °C surfaces to make steam.',
     ],
     wikiEntryIds: ['BURNER', 'STEAM', 'COAL'],

@@ -31,7 +31,7 @@ import { EnergyStorageZoneMask } from '../simulation/storageZone';
 
 export type ToolId =
   | 'HAND'
-  | 'FIRE_STRIKER'
+  | 'FLINT_AND_STEEL'
   | 'WOOD_BLOCK'
   | 'STONE_BLOCK'
   | 'DIRT_BLOCK'

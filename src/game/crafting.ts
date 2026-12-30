@@ -198,18 +198,17 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ingredients: [{ itemId: 'copper_ore', amount: 1 }],
   },
   {
-    id: 'fire_striker_craft',
-    name: 'Fire Striker',
-    outputItemId: 'fire_striker',
-    outputName: 'Fire Striker',
+    id: 'flint_and_steel_craft',
+    name: 'Flint & Steel',
+    outputItemId: 'flint_and_steel',
+    outputName: 'Flint & Steel',
     outputIcon: '🔥',
     outputAmount: 1,
     outputMaxStack: 1,
     outputCategory: 'tool',
-    outputToolId: 'FIRE_STRIKER',
+    outputToolId: 'FLINT_AND_STEEL',
     ingredients: [
-      { itemId: 'stone', amount: 1 },
-      { itemId: 'wood_log', amount: 1 },
+      { itemId: 'iron_ore', amount: 10 },
     ],
   },
   {
@@ -548,17 +547,41 @@ export function craftRecipe(
   }
 
   const totalOut = recipe.outputAmount * count;
-  const leftover = inventory.addItem({
-    itemId: recipe.outputItemId,
-    name: recipe.outputName,
-    icon: recipe.outputIcon,
-    stackCount: totalOut,
-    maxStack: recipe.outputMaxStack ?? 999,
-    category: recipe.outputCategory,
-    toolId: recipe.outputToolId,
-    uValue: recipe.outputUValue,
-  });
-  const added = totalOut - leftover;
+  const meta = ALL_REGISTERED_ITEMS.find((x) => x.itemId === recipe.outputItemId);
+  const durProps =
+    meta?.maxDurability && meta.maxDurability > 0
+      ? { durability: meta.maxDurability, maxDurability: meta.maxDurability }
+      : {};
+  let added = 0;
+  if ((recipe.outputMaxStack ?? 999) <= 1 && totalOut > 1) {
+    for (let k = 0; k < totalOut; k++) {
+      const left = inventory.addItem({
+        itemId: recipe.outputItemId,
+        name: recipe.outputName,
+        icon: recipe.outputIcon,
+        stackCount: 1,
+        maxStack: 1,
+        category: recipe.outputCategory,
+        toolId: recipe.outputToolId,
+        uValue: recipe.outputUValue,
+        ...durProps,
+      });
+      if (left === 0) added++;
+    }
+  } else {
+    const leftover = inventory.addItem({
+      itemId: recipe.outputItemId,
+      name: recipe.outputName,
+      icon: recipe.outputIcon,
+      stackCount: totalOut,
+      maxStack: recipe.outputMaxStack ?? 999,
+      category: recipe.outputCategory,
+      toolId: recipe.outputToolId,
+      uValue: recipe.outputUValue,
+      ...durProps,
+    });
+    added = totalOut - leftover;
+  }
 
   return { success: added > 0, produced: added };
 }

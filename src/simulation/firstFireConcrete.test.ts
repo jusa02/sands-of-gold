@@ -20,16 +20,15 @@ import {
   tryStrikeFireAtCell,
 } from './firstFireConcrete.ts';
 
-test('1. Ignition & kindling: fire_striker ignites leaves quickly; wood sustains heat longer per 1 kg baseline', () => {
+test('1. Ignition & kindling: flint_and_steel ignites leaves quickly; wood sustains heat longer per 1 kg baseline', () => {
   const inv = new InventorySystem();
   const rs = new ResearchSystem();
-  inv.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 1, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
-  inv.addItem({ itemId: 'wood_log', name: 'Wood Log', icon: '🪵', stackCount: 1, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
+  inv.addItem({ itemId: 'iron_ore', name: 'Iron Ore', icon: '🪨', stackCount: 10, maxStack: UNLIMITED_MAX_STACK, category: 'resource' });
 
-  // Tier 0 fire_striker crafts with no research required
-  const craftRes = craftRecipe('fire_striker_craft', inv, rs, 1, false);
+  // Tier 0 flint_and_steel crafts with no research required
+  const craftRes = craftRecipe('flint_and_steel_craft', inv, rs, 1, false);
   assert.equal(craftRes.success, true);
-  assert.equal(inv.getCount('fire_striker'), 1);
+  assert.equal(inv.getCount('flint_and_steel'), 1);
 
   const w = 10;
   const h = 10;
@@ -135,7 +134,7 @@ test('4. Stability & Wiki sync: no NaN/negative progress and Wiki entries match 
   stepConcreteCuring(mix, 1.0);
   assert.equal(mix.cured, true);
 
-  assert.ok(getWikiEntry('fire_striker'));
+  assert.ok(getWikiEntry('flint_and_steel'));
   assert.ok(getWikiEntry('cement_powder'));
   assert.ok(getWikiEntry('limestone')?.getLiveStats().some((s) => s.value.includes(String(CALCINATION_TEMP_C))));
 });
