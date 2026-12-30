@@ -2,6 +2,7 @@ import { generateCoalClumps } from '../simulation/coalFlamethrower';
 import { SandEngine } from '../simulation/engine';
 import { GRID_H, GRID_W, TILE_SIZE, TILES_H, TILES_W, createEmptyMachineTile } from '../simulation/machines';
 import { Material } from '../simulation/materials';
+import { stageNearSpawnMetals, UNDERGROUND_ORE_PALETTE } from './spawnMetals';
 
 /** Sky height offset (+576px = +144 tiles) for a 4x taller sky */
 const SKY_Y = 576;
@@ -157,18 +158,8 @@ export function generateWorld(engine: SandEngine, seed: number): void {
     }
   }
 
-  // 6. Scatter expanded mineral/ore veins, Gold veins, and Coal clumps (10-50 tiles below spawn)
-  const orePalette = [
-    Material.GOLD,
-    Material.LIMESTONE,
-    Material.SAND_GRAVEL,
-    Material.IRON_ORE,
-    Material.COPPER_ORE,
-    Material.SULFUR,
-    Material.LEAD_ORE,
-    Material.QUARTZ_SILICON,
-    Material.DIRT,
-  ];
+  // 6. Scatter mineral/ore veins (no natural gold) and Coal clumps (10-50 tiles below spawn)
+  const orePalette = UNDERGROUND_ORE_PALETTE as readonly Material[];
   for (let k = 0; k < 180; k++) {
     const cx = 40 + engine.randInt(GRID_W - 80);
     const cy = SKY_Y + 230 + engine.randInt(GRID_H - SKY_Y - 270);
@@ -198,8 +189,8 @@ export function generateWorld(engine: SandEngine, seed: number): void {
 
   // 6B. Surface Trees (Tier 0/1 choppable wood fuel)
   for (let tx = 80; tx < GRID_W - 80; tx += 52 + engine.randInt(38)) {
-    // Keep immediate spawn pad & water lakes clear
-    if ((tx >= 1095 && tx <= 1165) || (tx >= 1180 && tx <= 1295) || (tx >= 360 && tx <= 480) || (tx >= 1840 && tx <= 1970)) {
+    // Keep immediate spawn pad, near-spawn staging/metals, & water lakes clear
+    if ((tx >= 990 && tx <= 1165) || (tx >= 1180 && tx <= 1295) || (tx >= 360 && tx <= 480) || (tx >= 1840 && tx <= 1970)) {
       continue;
     }
     const sy = surfaceY[tx];
@@ -310,6 +301,11 @@ export function generateWorld(engine: SandEngine, seed: number): void {
       }
     }
   }
+
+  // 5. Near-spawn metal outcrops (iron_ore, copper_ore, lead_ore at x=996..1025)
+  stageNearSpawnMetals(engine.cells, GRID_W, GRID_H, surfaceY, (x, y, mat) => {
+    engine.setCellQuiet(x, y, mat as Material);
+  });
 
   // Unified single-biome atmosphere (15°C ambient baseline, 1.0 bar)
   engine.air.reset(15);
