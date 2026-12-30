@@ -225,18 +225,6 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ingredients: [{ itemId: 'wood_log', amount: 1 }],
   },
   {
-    id: 'stone_block_craft',
-    name: 'Stone Block',
-    outputItemId: 'stone_block',
-    outputName: 'Stone Block',
-    outputIcon: '🪨',
-    outputAmount: 1,
-    outputMaxStack: 999,
-    outputCategory: 'block',
-    outputToolId: 'STONE_BLOCK',
-    ingredients: [{ itemId: 'stone', amount: 5 }],
-  },
-  {
     id: 'concrete_batch',
     name: 'Concrete Batching',
     outputItemId: 'SEAL_WALL',
@@ -268,7 +256,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     ingredients: [
       { itemId: 'sand_gravel', amount: 4 },
       { itemId: 'quartz_silicon', amount: 2 },
-      { itemId: 'stone_block', amount: 1 },
+      { itemId: 'stone', amount: 1 },
     ],
   },
   {
@@ -316,7 +304,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputToolId: 'ONE_WAY_VALVE',
     requiredResearchId: 'pressurized_steam',
     ingredients: [
-      { itemId: 'stone_block', amount: 4 },
+      { itemId: 'stone', amount: 4 },
       { itemId: 'copper_ore', amount: 3 },
       { itemId: 'iron_ore', amount: 2 },
     ],
@@ -332,7 +320,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputToolId: 'BLOWER',
     requiredResearchId: 'pressurized_steam',
     ingredients: [
-      { itemId: 'stone_block', amount: 4 },
+      { itemId: 'stone', amount: 4 },
       { itemId: 'iron_ore', amount: 4 },
       { itemId: 'copper_wire', amount: 4 },
     ],
@@ -348,7 +336,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputToolId: 'PUMP',
     requiredResearchId: 'pressurized_steam',
     ingredients: [
-      { itemId: 'stone_block', amount: 4 },
+      { itemId: 'stone', amount: 4 },
       { itemId: 'iron_ore', amount: 4 },
       { itemId: 'copper_ore', amount: 2 },
     ],
@@ -364,7 +352,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputToolId: 'PIPE',
     requiredResearchId: 'pressurized_steam',
     ingredients: [
-      { itemId: 'stone_block', amount: 2 },
+      { itemId: 'stone', amount: 2 },
       { itemId: 'copper_ore', amount: 2 },
     ],
   },
@@ -378,7 +366,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCategory: 'machine',
     outputToolId: 'GOLD_BASIN',
     ingredients: [
-      { itemId: 'stone_block', amount: 2 },
+      { itemId: 'stone', amount: 2 },
       { itemId: 'wood_block', amount: 2 },
     ],
   },
@@ -392,7 +380,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputCategory: 'machine',
     outputToolId: 'GOLD_SHOP',
     ingredients: [
-      { itemId: 'stone_block', amount: 4 },
+      { itemId: 'stone', amount: 4 },
       { itemId: 'wood_block', amount: 4 },
     ],
   },
@@ -408,7 +396,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     requiredResearchId: 'sluice_refining',
     ingredients: [
       { itemId: 'wood_block', amount: 6 },
-      { itemId: 'stone_block', amount: 2 },
+      { itemId: 'stone', amount: 2 },
     ],
   },
   {
@@ -451,7 +439,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     outputToolId: 'GRINDER',
     requiredResearchId: 'grinder_crushing',
     ingredients: [
-      { itemId: 'stone_block', amount: 4 },
+      { itemId: 'stone', amount: 4 },
       { itemId: 'copper_ore', amount: 4 },
       { itemId: 'copper_wire', amount: 4 },
     ],

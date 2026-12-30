@@ -52,35 +52,35 @@ test('1. Shift + Mouse 1 (x10): crafts 10x batches or caps cleanly to affordable
 test('2. Ctrl + Mouse 1 (x100): crafts 100x batches with uncapped 10x3 inventory stacking and no NaN', () => {
   const bag = new InventorySystem();
   const research = new ResearchSystem();
-  const stoneRecipe = CRAFTING_RECIPES.find((r) => r.id === 'stone_block_craft')!;
-  assert.ok(stoneRecipe);
+  const woodRecipe = CRAFTING_RECIPES.find((r) => r.id === 'wood_block_craft')!;
+  assert.ok(woodRecipe);
 
-  // 550 stone -> Ctrl+Click crafts 100 batches (500 stone -> 100 stone_block)
+  // 150 wood_log -> Ctrl+Click crafts 100 batches (100 wood_log -> 200 wood_block)
   bag.addItem({
-    itemId: 'stone',
-    name: 'Stone',
-    icon: '🪨',
-    stackCount: 550,
+    itemId: 'wood_log',
+    name: 'Wood Log',
+    icon: '🪵',
+    stackCount: 150,
     maxStack: Number.MAX_SAFE_INTEGER,
     category: 'resource',
   });
   assert.equal(getRequestedCraftMultiplier({ ctrlKey: true }), 100);
   assert.equal(getRequestedCraftMultiplier({ metaKey: true }), 100);
 
-  const info = resolveCraftBatchCount(stoneRecipe, bag, research, { ctrlKey: true }, false);
+  const info = resolveCraftBatchCount(woodRecipe, bag, research, { ctrlKey: true }, false);
   assert.equal(info.requested, 100);
   assert.equal(info.executed, 100);
 
-  const res = craftRecipe(stoneRecipe.id, bag, research, info.executed, false);
+  const res = craftRecipe(woodRecipe.id, bag, research, info.executed, false);
   assert.equal(res.success, true);
-  assert.equal(res.produced, 100);
-  assert.equal(bag.getCount('stone'), 50);
-  assert.equal(bag.getCount('stone_block'), 100);
-  assert.ok(Number.isFinite(bag.getCount('stone')));
-  assert.ok(Number.isFinite(bag.getCount('stone_block')));
+  assert.equal(res.produced, 200);
+  assert.equal(bag.getCount('wood_log'), 50);
+  assert.equal(bag.getCount('wood_block'), 200);
+  assert.ok(Number.isFinite(bag.getCount('wood_log')));
+  assert.ok(Number.isFinite(bag.getCount('wood_block')));
 
   // NaN batch guard
-  const badRes = craftRecipe(stoneRecipe.id, bag, research, Number.NaN, false);
+  const badRes = craftRecipe(woodRecipe.id, bag, research, Number.NaN, false);
   assert.equal(badRes.success, false);
 });
 

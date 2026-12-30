@@ -14,15 +14,6 @@ test('1. Heavier recipe enforcement: rejects short ingredients and consumes new 
   const rs = new ResearchSystem();
   rs.unlockAll();
 
-  // Stone block requires 5 stone -> 1
-  bag.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 4, maxStack: Number.MAX_SAFE_INTEGER, category: 'resource' });
-  assert.equal(craftRecipe('stone_block_craft', bag, rs, 1, false).success, false);
-
-  bag.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 1, maxStack: Number.MAX_SAFE_INTEGER, category: 'resource' });
-  assert.equal(craftRecipe('stone_block_craft', bag, rs, 1, false).success, true);
-  assert.equal(bag.getCount('stone'), 0);
-  assert.equal(bag.getCount('stone_block'), 1);
-
   // Concrete requires 4 cement_powder + 4 sand + 4 stone + 2 water -> 4 SEAL_WALL
   bag.addItem({ itemId: 'cement_powder', name: 'Cement Powder', icon: '🌫', stackCount: 4, maxStack: Number.MAX_SAFE_INTEGER, category: 'resource' });
   bag.addItem({ itemId: 'sand', name: 'Sand', icon: '🟨', stackCount: 4, maxStack: Number.MAX_SAFE_INTEGER, category: 'resource' });
@@ -39,14 +30,6 @@ test('1. Heavier recipe enforcement: rejects short ingredients and consumes new 
 
 test('2. Recycling scales with new costs: refunds floor(cost * 0.5) per ingredient and 0 for cost 1', () => {
   const bag = new InventorySystem();
-
-  // Stone block (cost 5 stone) -> refunds floor(5 * 0.5) = 2 stone
-  const stoneBlockRecycle = recycleItemStack(
-    { itemId: 'stone_block', name: 'Stone Block', icon: '🪨', stackCount: 1, maxStack: 999, category: 'block', toolId: 'STONE_BLOCK' },
-    bag
-  );
-  assert.equal(stoneBlockRecycle.recycled, true);
-  assert.equal(bag.getCount('stone'), 2);
 
   // Insulated tank (cost 4 insulation_block, 4 SEAL_WALL, 4 copper_ore) -> refunds 2 of each
   const tankRecycle = recycleItemStack(
@@ -70,22 +53,23 @@ test('2. Recycling scales with new costs: refunds floor(cost * 0.5) per ingredie
 test('3. Bulk crafting affordability: Shift (x10) and Ctrl (x100) cap cleanly to maxAffordable with no NaN', () => {
   const bag = new InventorySystem();
   const rs = new ResearchSystem();
-  const stoneRecipe = CRAFTING_RECIPES.find((r) => r.id === 'stone_block_craft')!;
+  const crankRecipe = CRAFTING_RECIPES.find((r) => r.id === 'hand_crank_craft')!;
 
-  // 37 stone -> maxAffordable is floor(37 / 5) = 7
-  bag.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 37, maxStack: Number.MAX_SAFE_INTEGER, category: 'resource' });
+  // 15 wood_block + 15 stone -> maxAffordable is floor(15 / 2) = 7
+  bag.addItem({ itemId: 'wood_block', name: 'Wood Block', icon: '🟫', stackCount: 15, maxStack: Number.MAX_SAFE_INTEGER, category: 'block' });
+  bag.addItem({ itemId: 'stone', name: 'Stone', icon: '🪨', stackCount: 15, maxStack: Number.MAX_SAFE_INTEGER, category: 'resource' });
 
-  const shiftBatch = resolveCraftBatchCount(stoneRecipe, bag, rs, { shiftKey: true }, false);
+  const shiftBatch = resolveCraftBatchCount(crankRecipe, bag, rs, { shiftKey: true }, false);
   assert.equal(shiftBatch.requested, 10);
   assert.equal(shiftBatch.executed, 7);
 
-  const ctrlBatch = resolveCraftBatchCount(stoneRecipe, bag, rs, { ctrlKey: true }, false);
+  const ctrlBatch = resolveCraftBatchCount(crankRecipe, bag, rs, { ctrlKey: true }, false);
   assert.equal(ctrlBatch.requested, 100);
   assert.equal(ctrlBatch.executed, 7);
 
-  const res = craftRecipe(stoneRecipe.id, bag, rs, ctrlBatch.executed, false);
+  const res = craftRecipe(crankRecipe.id, bag, rs, ctrlBatch.executed, false);
   assert.equal(res.success, true);
   assert.equal(res.produced, 7);
-  assert.equal(bag.getCount('stone'), 2);
-  assert.equal(bag.getCount('stone_block'), 7);
+  assert.equal(bag.getCount('stone'), 1);
+  assert.equal(bag.getCount('hand_crank'), 7);
 });

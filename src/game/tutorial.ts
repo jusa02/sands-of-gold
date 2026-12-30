@@ -79,7 +79,7 @@ export const TECH_TUTORIAL_DEFS: Record<string, TechTutorialDef> = {
       'Bare-handed gathering now mines faster with bonus stone yield.',
       'Stack with Gold Shop Mining Power upgrades for rapid digging.',
     ],
-    wikiEntryIds: ['stone_block'],
+    wikiEntryIds: ['stone'],
   },
   concrete_batching: {
     techId: 'concrete_batching',

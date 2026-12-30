@@ -59,7 +59,7 @@ test('2. Crafting gate: pumps and pipes cannot be crafted before research, and u
   const tut = new TutorialSystem();
 
   // Give plenty of ingredients for pump_craft and pipe_craft
-  for (const id of ['stone_block', 'iron_ore', 'copper_ore']) {
+  for (const id of ['stone', 'iron_ore', 'copper_ore']) {
     const meta = BAG_DEFAULT_ITEMS.find((it) => it.itemId === id)!;
     bag.addItem({ ...meta, stackCount: 50 });
   }

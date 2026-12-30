@@ -17,6 +17,7 @@ import {
 } from '../game/wiki';
 import { STARTER_TUTORIAL_STEPS } from '../game/tutorial';
 import { TIER1_RESEARCH_NODES } from '../game/research';
+import { computeResearchTreeLayout } from '../game/researchTreeLayout';
 import { craftRecipe, getCraftableRecipes, recycleItemStack, resolveCraftBatchCount } from '../game/crafting';
 import { BAG_COLS, BAG_ROWS, formatStackCount } from '../game/inventory';
 import { KEYBIND_ACTIONS, KeybindAction, isModifierOnlyKey } from '../game/keybinds';
@@ -93,6 +94,7 @@ export class GameHUD {
   private wikiSearch = '';
   private wikiSelectedId = 'SEAL_WALL';
   private wikiCollapsedCategories = new Set<WikiCategory>();
+  private researchTreeZoom = 1;
   private hoveredSlotItemId: string | null = null;
   private controlsStatusMsg = '';
   private legendEl!: HTMLElement;
@@ -1731,36 +1733,29 @@ export class GameHUD {
                 <div style="font-weight:700;color:#38bdf8;">Energy Research (${rs.researchPoints} RP)</div>
                 <div style="font-size:12px;color:#94a3b8;">Auto RP Power: <b>${curWatts} W</b> / <b>${nextThresholdW} W</b> (scale ^${rs.researchCostExponent}) &bull; Grid Energy: <b>${availKJ} kJ</b> (Next: ${nextCostKJ} kJ)</div>
               </div>
-              <button class="btn ${canBuyRP ? 'btn-primary' : ''}" id="btn-buy-rp" ${canBuyRP ? '' : 'disabled'}>Convert Energy &rarr; +1 RP</button>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button class="btn" id="btn-rt-zoom-out" title="Zoom Out">−</button>
+                <span style="font-size:11px;color:#cbd5e1;min-width:40px;text-align:center;">${Math.round(this.researchTreeZoom * 100)}%</span>
+                <button class="btn" id="btn-rt-zoom-in" title="Zoom In">+</button>
+                <button class="btn" id="btn-rt-zoom-reset" title="Reset Zoom">Reset</button>
+                <button class="btn ${canBuyRP ? 'btn-primary' : ''}" id="btn-buy-rp" ${canBuyRP ? '' : 'disabled'}>Convert Energy &rarr; +1 RP</button>
+              </div>
             </div>
 
-            <div class="research-tree-wrap">
+            <div class="research-tree-wrap" id="research-tree-wrap">
               ${(() => {
-                const pos: Record<string, { x: number; y: number }> = {
-                  wood_combustion: { x: 20, y: 165 },
-                  waterwheel_power: { x: 245, y: 16 },
-                  mining_efficiency: { x: 245, y: 118 },
-                  concrete_batching: { x: 245, y: 220 },
-                  sluice_refining: { x: 245, y: 325 },
-                  housing_trade: { x: 470, y: 16 },
-                  thermal_insulation: { x: 470, y: 165 },
-                  ore_crushing_smelting: { x: 470, y: 325 },
-                  pressurized_steam: { x: 695, y: 165 },
-                  electrolysis_refining: { x: 920, y: 245 },
-                };
-                const nodeW = 190;
-                const nodeH = 90;
+                const layout = computeResearchTreeLayout(TIER1_RESEARCH_NODES);
                 const edges: string[] = [];
                 for (const n of TIER1_RESEARCH_NODES) {
-                  const to = pos[n.id];
+                  const to = layout.boxes[n.id];
                   if (!to) continue;
                   for (const pid of n.prerequisites) {
-                    const from = pos[pid];
+                    const from = layout.boxes[pid];
                     if (!from) continue;
-                    const x1 = from.x + nodeW;
-                    const y1 = from.y + nodeH / 2;
+                    const x1 = from.x + from.width;
+                    const y1 = from.y + from.height / 2;
                     const x2 = to.x;
-                    const y2 = to.y + nodeH / 2;
+                    const y2 = to.y + to.height / 2;
                     const active = god || rs.isUnlocked(pid);
                     const stroke = active ? '#38bdf8' : '#475569';
                     const midX = (x1 + x2) / 2;
@@ -1770,7 +1765,7 @@ export class GameHUD {
                   }
                 }
                 const cards = TIER1_RESEARCH_NODES.map((n) => {
-                  const p = pos[n.id] ?? { x: 20, y: 20 };
+                  const p = layout.boxes[n.id];
                   const unlocked = god || rs.isUnlocked(n.id);
                   const unmet = rs.getUnmetPrerequisites(n.id);
                   const prereqsMet = unmet.length === 0;
@@ -1779,7 +1774,7 @@ export class GameHUD {
                     .map((uid) => TIER1_RESEARCH_NODES.find((x) => x.id === uid)?.name ?? uid)
                     .join(', ');
                   return `
-                    <div class="research-tree-node ${unlocked ? 'unlocked' : prereqsMet ? 'available' : 'locked'}" style="left:${p.x}px;top:${p.y}px;width:${nodeW}px;min-height:${nodeH}px;">
+                    <div class="research-tree-node ${unlocked ? 'unlocked' : prereqsMet ? 'available' : 'locked'}" style="left:${p.x}px;top:${p.y}px;width:${p.width}px;height:${p.height}px;">
                       <div class="research-tree-title">${n.name}</div>
                       <div class="research-tree-desc">${n.description}</div>
                       <div class="research-tree-footer">
@@ -1795,8 +1790,8 @@ export class GameHUD {
                   `;
                 }).join('');
                 return `
-                  <div class="research-tree-canvas">
-                    <svg class="research-tree-svg" viewBox="0 0 1120 440" width="1120" height="440">
+                  <div class="research-tree-canvas" style="width:${layout.canvasWidth}px;height:${layout.canvasHeight}px;transform:scale(${this.researchTreeZoom});">
+                    <svg class="research-tree-svg" viewBox="0 0 ${layout.canvasWidth} ${layout.canvasHeight}" width="${layout.canvasWidth}" height="${layout.canvasHeight}">
                       <defs>
                         <marker id="rt-arrow-on" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
                           <path d="M0,0 L8,4 L0,8 Z" fill="#38bdf8" />
@@ -1815,6 +1810,45 @@ export class GameHUD {
           </div>
         </div>
       `;
+
+      this.modalContainer.querySelector('#btn-rt-zoom-in')?.addEventListener('click', () => {
+        this.researchTreeZoom = Math.min(1.5, Math.round((this.researchTreeZoom + 0.15) * 100) / 100);
+        this.renderModal();
+      });
+      this.modalContainer.querySelector('#btn-rt-zoom-out')?.addEventListener('click', () => {
+        this.researchTreeZoom = Math.max(0.55, Math.round((this.researchTreeZoom - 0.15) * 100) / 100);
+        this.renderModal();
+      });
+      this.modalContainer.querySelector('#btn-rt-zoom-reset')?.addEventListener('click', () => {
+        this.researchTreeZoom = 1;
+        this.renderModal();
+      });
+      const rtWrap = this.modalContainer.querySelector('#research-tree-wrap') as HTMLElement | null;
+      if (rtWrap) {
+        let panDown = false;
+        let panStartX = 0;
+        let panStartY = 0;
+        let panScrollLeft = 0;
+        let panScrollTop = 0;
+        rtWrap.addEventListener('mousedown', (ev) => {
+          if ((ev.target as HTMLElement).closest('button')) return;
+          panDown = true;
+          panStartX = ev.clientX;
+          panStartY = ev.clientY;
+          panScrollLeft = rtWrap.scrollLeft;
+          panScrollTop = rtWrap.scrollTop;
+        });
+        rtWrap.addEventListener('mousemove', (ev) => {
+          if (!panDown) return;
+          rtWrap.scrollLeft = panScrollLeft - (ev.clientX - panStartX);
+          rtWrap.scrollTop = panScrollTop - (ev.clientY - panStartY);
+        });
+        const stopPan = () => {
+          panDown = false;
+        };
+        rtWrap.addEventListener('mouseup', stopPan);
+        rtWrap.addEventListener('mouseleave', stopPan);
+      }
 
       this.modalContainer.querySelector('#modal-close')!.addEventListener('click', () => this.closeModals());
       this.modalContainer.querySelector('#tab-res-tech')?.addEventListener('click', () => {

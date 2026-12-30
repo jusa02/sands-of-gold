@@ -684,15 +684,18 @@ body,
   overflow: auto;
   border: 1px solid rgba(148, 163, 184, 0.2);
   border-radius: 10px;
-  background: rgba(2, 6, 23, 0.55);
-  padding: 12px;
+  background: rgba(2, 6, 23, 0.65);
+  padding: 16px;
+  cursor: grab;
+}
+
+.research-tree-wrap:active {
+  cursor: grabbing;
 }
 
 .research-tree-canvas {
   position: relative;
-  width: 1120px;
-  height: 440px;
-  margin: 0 auto;
+  transform-origin: 0 0;
 }
 
 .research-tree-svg {
@@ -706,11 +709,13 @@ body,
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 7px 9px;
-  border-radius: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
   border: 1px solid #334155;
-  background: rgba(15, 23, 42, 0.92);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  background: rgba(15, 23, 42, 0.94);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .research-tree-node.unlocked {
