@@ -231,3 +231,128 @@ export function collectMinedMaterialsIntoBag(
   return totalAdded;
 }
 
+/**
+ * Tracks player-placed wood_block units across multi-cell placements so mining
+ * them back returns at most 1 wood_block per placed unit (never duplicating).
+ */
+export class WoodConservationTracker {
+  private nextUnitId = 1;
+  private readonly cellToUnit = new Map<number, number>();
+  private readonly unitRemaining = new Map<number, number>();
+  private readonly harvestedPlacedCells = new Set<number>();
+
+  registerPlacedWoodUnit(cellIndices: number[]): number {
+    if (!cellIndices || cellIndices.length === 0) return 0;
+    const unitId = this.nextUnitId++;
+    this.unitRemaining.set(unitId, 1);
+    for (const idx of cellIndices) {
+      if (Number.isInteger(idx) && idx >= 0) {
+        this.harvestedPlacedCells.delete(idx);
+        this.cellToUnit.set(idx, unitId);
+      }
+    }
+    return unitId;
+  }
+
+  harvestWoodCells(cellIndices: number[]): { placedWoodBlocks: number; naturalWoodCount: number } {
+    let placedWoodBlocks = 0;
+    let naturalWoodCount = 0;
+    for (const idx of cellIndices) {
+      if (!Number.isInteger(idx) || idx < 0) continue;
+      const unitId = this.cellToUnit.get(idx);
+      if (unitId !== undefined) {
+        this.cellToUnit.delete(idx);
+        this.harvestedPlacedCells.add(idx);
+        const rem = this.unitRemaining.get(unitId) ?? 0;
+        if (Number.isFinite(rem) && rem > 0) {
+          this.unitRemaining.set(unitId, rem - 1);
+          placedWoodBlocks += 1;
+        }
+      } else if (!this.harvestedPlacedCells.has(idx)) {
+        naturalWoodCount += 1;
+      }
+    }
+    return { placedWoodBlocks, naturalWoodCount };
+  }
+
+  clearCell(idx: number): void {
+    this.cellToUnit.delete(idx);
+    this.harvestedPlacedCells.delete(idx);
+  }
+
+  clear(): void {
+    this.cellToUnit.clear();
+    this.unitRemaining.clear();
+    this.harvestedPlacedCells.clear();
+    this.nextUnitId = 1;
+  }
+
+  getActiveUnitCount(): number {
+    let count = 0;
+    for (const rem of this.unitRemaining.values()) {
+      if (Number.isFinite(rem) && rem > 0) count++;
+    }
+    return count;
+  }
+}
+
+export function collectDugMaterialsWithWoodConservation(
+  scooped: number[],
+  dugIndices: number[],
+  bag: InventorySystem,
+  woodTracker: WoodConservationTracker,
+  stoneYieldMultiplier = 1,
+  randFn: () => number = Math.random,
+  saplingDropChance = SAPLING_DROP_CHANCE
+): number {
+  if (!scooped || scooped.length === 0) return 0;
+  const woodIndices: number[] = [];
+  const otherMats: number[] = [];
+
+  for (let i = 0; i < scooped.length; i++) {
+    const mat = scooped[i];
+    if (mat === 19) {
+      const idx = i < dugIndices.length ? dugIndices[i] : -1;
+      if (idx >= 0) {
+        woodIndices.push(idx);
+      } else {
+        otherMats.push(mat);
+      }
+    } else {
+      otherMats.push(mat);
+    }
+  }
+
+  let totalAdded = 0;
+  if (woodIndices.length > 0) {
+    const { placedWoodBlocks, naturalWoodCount } = woodTracker.harvestWoodCells(woodIndices);
+    if (Number.isFinite(placedWoodBlocks) && placedWoodBlocks > 0) {
+      bag.addItem({
+        itemId: 'wood_block',
+        name: 'Wood Block',
+        icon: '🪵',
+        stackCount: placedWoodBlocks,
+        maxStack: UNLIMITED_MAX_STACK,
+        category: 'block',
+        toolId: 'WOOD_BLOCK',
+      });
+      totalAdded += placedWoodBlocks;
+    }
+    for (let k = 0; k < naturalWoodCount; k++) {
+      otherMats.push(19);
+    }
+  }
+
+  if (otherMats.length > 0) {
+    totalAdded += collectMinedMaterialsIntoBag(
+      otherMats,
+      bag,
+      stoneYieldMultiplier,
+      randFn,
+      saplingDropChance
+    );
+  }
+  return totalAdded;
+}
+
+

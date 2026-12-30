@@ -34,13 +34,18 @@ import { BiomeWorld } from './simulation/biomes';
 import { FlamethrowerSystem } from './simulation/coalFlamethrower';
 import { applyWaterBrush } from './simulation/waterBrush';
 import { STORAGE_ZONE_REFRESH_INTERVAL_TICKS } from './simulation/storageZone';
-import { findItemIdForTool, tryConsumeForPlacement, tryPlaceMachineFromBagOrEconomy } from './game/machinePlacement';
+import { findItemIdForTool, pickupRemovedMachineIntoBag, tryConsumeForPlacement, tryPlaceMachineFromBagOrEconomy } from './game/machinePlacement';
 
 const explicitTankIndices = new Int32Array(256);
 import { GameHUD } from './ui/hud';
 import { computeSolidNeighborMask, computeThermalGlowRatio, hash2D } from './ui/renderDetails';
 import { isWireToolActive, stepWireOverlayAlpha } from './ui/wireOverlay';
-import { canPlaceInventoryItemInWorld, collectMinedMaterialsIntoBag, getGatherProfile } from './game/dirtWoodRules';
+import {
+  canPlaceInventoryItemInWorld,
+  collectDugMaterialsWithWoodConservation,
+  getGatherProfile,
+  WoodConservationTracker,
+} from './game/dirtWoodRules';
 import { tryStrikeFireAtCell } from './simulation/firstFireConcrete';
 import { getReachCircleRadiusScreenPx, isWithinReachTiles } from './game/energyUpgrades';
 import { computeNextHotbarIndex, computeZoomedCamera, resolveWheelAction, shouldScrollHotbarForWheelTarget } from './ui/hotbarWheel';
@@ -48,6 +53,7 @@ import { SimScheduler } from './simulation/scheduler';
 import { createCameraViewport, isPointInViewport, VisualAnimationManager } from './ui/visualCulling';
 
 const visualManager = new VisualAnimationManager();
+const woodConservation = new WoodConservationTracker();
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d', { alpha: false })!;
@@ -489,7 +495,7 @@ function demolishAtTile(tx: number, ty: number): void {
       state.addFloatingText(tx * TILE_SIZE + 2, ty * TILE_SIZE - 8, `+${refundGold} Gold Dust`, '#fbbf24');
     }
   }
-  const refunded = state.economy.refund90(removed.paidMaterials);
+  const pickup = pickupRemovedMachineIntoBag(removed.type, removed.paidMaterials, state.bag, state.economy);
   state.pushUndo({
     tx,
     ty,
@@ -498,12 +504,15 @@ function demolishAtTile(tx: number, ty: number): void {
     prevPaid: removed.paidMaterials,
     newType: MachineType.NONE,
   });
-  const parts = Object.entries(refunded)
+  const parts = Object.entries(pickup.refundedEconomy)
     .map(([k, v]) => `+${v} ${RESOURCE_LABELS[k as ResourceKey]}`)
     .join(' ');
-  if (parts) {
+  if (pickup.addedItem && pickup.itemName) {
+    state.addFloatingText(tx * TILE_SIZE + 2, ty * TILE_SIZE, `+1 ${pickup.itemName}`, '#4ade80');
+  } else if (parts) {
     state.addFloatingText(tx * TILE_SIZE + 2, ty * TILE_SIZE, parts, '#4ade80');
   }
+  state.syncActiveToolFromHotbar();
   sfx.playPlace(true);
   hud.renderHotbar();
   hud.syncTopBar();
@@ -515,7 +524,8 @@ function performUndo(): void {
   if (act.newType !== MachineType.NONE) {
     const removed = engine.removeMachine(act.tx, act.ty);
     if (removed) {
-      state.economy.refund90(removed.paidMaterials);
+      pickupRemovedMachineIntoBag(removed.type, removed.paidMaterials, state.bag, state.economy);
+      state.syncActiveToolFromHotbar();
       sfx.playPlace(true);
     }
   } else if (act.prevType !== MachineType.NONE && state.economy.canAfford(act.prevType)) {
@@ -726,7 +736,8 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
       return;
     }
     if (state.activeTool === 'COPPER_WIRE' && engine.hasWire(tx, ty) && engine.removeWire(tx, ty)) {
-      state.economy.refund90({ STONE: 1 });
+      pickupRemovedMachineIntoBag(MachineType.COPPER_WIRE, {}, state.bag, state.economy);
+      state.syncActiveToolFromHotbar();
       sfx.playPlace(true);
       hud.renderHotbar();
       return;
@@ -770,11 +781,14 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
         const scooped = engine.digCircle(gx, gy, digRadius, lockedDigMaterial);
         if (scooped.length > 0) {
           for (const m of scooped) state.economy.addScoopedMaterial(m);
-          collectMinedMaterialsIntoBag(
+          collectDugMaterialsWithWoodConservation(
             scooped,
+            engine.lastDugIndices,
             state.bag,
+            woodConservation,
             profile.stoneYieldMultiplier + state.goldShop.getMiningYieldBonus()
           );
+          state.syncActiveToolFromHotbar();
           sfx.playDig();
           hud.renderHotbar();
         }
@@ -1052,15 +1066,18 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
         }
       }
       if (hasEmpty && tryConsumeForPlacement(state.bag, 'wood_block', state.economy.godMode)) {
+        const placedIndices: number[] = [];
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
             const px = gx + dx;
             const py = gy + dy;
             if (engine.inBounds(px, py) && engine.getCell(px, py) === Material.EMPTY && engine.getMachineAtPixel(px, py)?.type !== MachineType.RESEARCH_SINK) {
               engine.setCell(px, py, Material.WOOD_LOG);
+              placedIndices.push(py * GRID_W + px);
             }
           }
         }
+        woodConservation.registerPlacedWoodUnit(placedIndices);
         state.syncActiveToolFromHotbar();
         hud.renderHotbar();
         sfx.playPlace(false);
@@ -1203,11 +1220,14 @@ function applyActiveToolAt(gx: number, gy: number, isRight: boolean): void {
           for (const m of scooped) {
             state.economy.addScoopedMaterial(m);
           }
-          collectMinedMaterialsIntoBag(
+          collectDugMaterialsWithWoodConservation(
             scooped,
+            engine.lastDugIndices,
             state.bag,
+            woodConservation,
             profile.stoneYieldMultiplier + state.goldShop.getMiningYieldBonus()
           );
+          state.syncActiveToolFromHotbar();
           sfx.playDig();
           hud.renderHotbar();
         }

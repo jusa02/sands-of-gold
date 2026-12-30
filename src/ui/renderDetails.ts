@@ -43,8 +43,13 @@ export function getDeterministicMicroShade(matId: number, gx: number, gy: number
     return (h & 3) === 0 ? -6 : 3;
   }
 
-  // DIRT (1) & SAND (2) & SAND_GRAVEL (21): fine granular variation
-  if (matId === 1 || matId === 2 || matId === 21) {
+  // CRUSHED_STONE (35): lighter dusty aggregate with speckled highlights
+  if (matId === 35) {
+    return (h & 7) === 0 ? 15 : (h & 7) === 1 ? -6 : ((h & 3) - 1) * 3;
+  }
+
+  // DIRT (1), SAND (2), SAND_GRAVEL (21), LOOSE_STONE (34), FINE_STONE (36): fine granular variation
+  if (matId === 1 || matId === 2 || matId === 21 || matId === 34 || matId === 36) {
     return ((h & 7) - 3) * 3;
   }
 

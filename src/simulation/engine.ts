@@ -444,6 +444,8 @@ export class SandEngine {
     );
   }
 
+  lastDugIndices: number[] = [];
+
   /** Dig particles in a circular radius, optionally restricted to a single material */
   digCircle(
     cx: number,
@@ -452,6 +454,7 @@ export class SandEngine {
     onlyMat: Material | null = null
   ): Material[] {
     const collected: Material[] = [];
+    this.lastDugIndices = [];
     const r2 = radius * radius;
     const x0 = Math.max(0, Math.floor(cx - radius));
     const x1 = Math.min(GRID_W - 1, Math.ceil(cx + radius));
@@ -471,6 +474,7 @@ export class SandEngine {
         if (onlyMat !== null && mat !== onlyMat) continue;
         if (isDiggable(mat)) {
           collected.push(mat);
+          this.lastDugIndices.push(i);
           this.cells[i] = Material.EMPTY;
           this.life[i] = 0;
           this.wakeChunkAtPixel(x, y);
