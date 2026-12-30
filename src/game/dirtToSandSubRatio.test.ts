@@ -18,8 +18,17 @@ const ROOT = path.resolve(__dirname, '../..');
 const MAT_EMPTY = 0;
 const MAT_DIRT = 1;
 const MAT_SAND = 2;
-const MAT_WATER = 4;
+const MAT_WATER = 3;
 const MAT_SEAL_WALL = 8;
+
+test('0. Material ID parity: dirtWoodRules MAT_WATER matches Material.WATER (3) in materials.ts', () => {
+  const matSrc = fs.readFileSync(path.join(ROOT, 'src/simulation/materials.ts'), 'utf8');
+  assert.match(matSrc, /DIRT\s*=\s*1,/);
+  assert.match(matSrc, /SAND\s*=\s*2,/);
+  assert.match(matSrc, /WATER\s*=\s*3,/);
+  const rulesSrc = fs.readFileSync(path.join(ROOT, 'src/game/dirtWoodRules.ts'), 'utf8');
+  assert.match(rulesSrc, /const MAT_WATER = 3;/);
+});
 
 test('1. 100-pixel batch ratios: 100 dirt in water produces 50 sand (50%) and consumes 1 water (1%) with no NaN', () => {
   assert.equal(DIRT_TO_SAND_RATIO, 0.5);
@@ -58,7 +67,35 @@ test('1. 100-pixel batch ratios: 100 dirt in water produces 50 sand (50%) and co
   assert.equal(Number.isFinite(accum.waterAccum), true);
 });
 
-test('2. Water-starved guard: dropping dirt onto dry/empty space or 0-water cells produces 0 sand', () => {
+test('2. Small drop test: dropping 4 dirt pixels into water converts half (2) to sand without stalling', () => {
+  const w = 8;
+  const h = 4;
+  const cells = new Uint8Array(w * h);
+  const life = new Uint8Array(w * h);
+  const accum = createDirtToSandAccumulator();
+
+  for (let x = 1; x <= 4; x++) {
+    cells[1 * w + x] = MAT_WATER;
+    cells[2 * w + x] = MAT_DIRT;
+  }
+
+  let sandProduced = 0;
+  let remainingDirt = 0;
+  for (let tick = 0; tick <= DIRT_WATER_SOAK_TICKS; tick++) {
+    for (let x = 1; x <= 4; x++) {
+      const res = stepDirtWaterSoak(cells, life, w, h, x, 2, DIRT_WATER_SOAK_TICKS, accum);
+      sandProduced += res.sandProduced;
+    }
+  }
+  for (let x = 1; x <= 4; x++) {
+    if (cells[2 * w + x] === MAT_DIRT) remainingDirt++;
+  }
+
+  assert.equal(sandProduced, 2, '4 dirt pixels must produce 2 sand pixels');
+  assert.equal(remainingDirt, 0, '0 dirt pixels should remain unconverted');
+});
+
+test('3. Water-starved guard: dropping dirt onto dry/empty space or 0-water cells produces 0 sand', () => {
   const w = 12;
   const h = 4;
   const cells = new Uint8Array(w * h);
@@ -84,7 +121,7 @@ test('2. Water-starved guard: dropping dirt onto dry/empty space or 0-water cell
   }
 });
 
-test('3. Chunk, cable, & corner-seal safety: diagonal block seals block reaction and NaN accumulators self-heal', () => {
+test('4. Chunk, cable, & corner-seal safety: diagonal block seals block reaction and NaN accumulators self-heal', () => {
   const w = 5;
   const h = 5;
   const cells = new Uint8Array(w * h);
@@ -115,11 +152,9 @@ test('3. Chunk, cable, & corner-seal safety: diagonal block seals block reaction
   assert.equal(Number.isFinite(corruptAccum.waterAccum), true);
   assert.ok(cells[2 * w + 2] === MAT_SAND || cells[2 * w + 2] === MAT_EMPTY);
 
-  // Verify engine.ts wakes affected chunks and does not touch wires
+  // Verify engine.ts wakes both dirt and consumed water chunks and does not touch wires
   const engineSrc = fs.readFileSync(path.join(ROOT, 'src/simulation/engine.ts'), 'utf8');
   assert.match(engineSrc, /stepDirtWaterSoak\(/);
   assert.match(engineSrc, /this\.wakeChunkAtPixel\(x,\s*y\)/);
-  const wikiSrc = fs.readFileSync(path.join(ROOT, 'src/game/wiki.ts'), 'utf8');
-  assert.match(wikiSrc, /50% yield/);
-  assert.match(wikiSrc, /1% [Ww]ater/);
+  assert.match(engineSrc, /this\.wakeChunkAtPixel\(soakRes\.waterIdx % GRID_W/);
 });

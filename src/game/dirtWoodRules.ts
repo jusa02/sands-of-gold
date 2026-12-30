@@ -31,7 +31,7 @@ export function canPlaceInventoryItemInWorld(itemId: string | null | undefined):
 
 /**
  * Pure helper mirroring SandEngine's dirt-to-sand conversion when submerged or
- * touching cardinal liquid water (material IDs: DIRT=1, SAND=2, WATER=4, EMPTY=0).
+ * touching cardinal liquid water (material IDs: DIRT=1, SAND=2, WATER=3, EMPTY=0).
  * Uses a 50% dirt-to-sand yield (other 50% dissolves as fines) and 1% water burn ratio.
  */
 export function stepDirtWaterSoak(
@@ -49,7 +49,7 @@ export function stepDirtWaterSoak(
   const MAT_EMPTY = 0;
   const MAT_DIRT = 1;
   const MAT_SAND = 2;
-  const MAT_WATER = 4;
+  const MAT_WATER = 3;
 
   if (x < 0 || x >= width || y < 0 || y >= height) {
     return { converted: false, sandProduced: 0, consumedWater: false, waterIdx: -1 };

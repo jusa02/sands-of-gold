@@ -18,7 +18,7 @@ test('1. Dirt-to-sand conversion: dirt next to water converts to sand after soak
   const life = new Uint8Array(w * h);
   const MAT_DIRT = 1;
   const MAT_SAND = 2;
-  const MAT_WATER = 4;
+  const MAT_WATER = 3;
 
   // Place dirt at (4, 4) with water directly above at (4, 3)
   cells[4 * w + 4] = MAT_DIRT;
